@@ -89,7 +89,7 @@ private:
     PlaylistHost *playlistHost_ = nullptr;
     FolderScanner *scanner_ = nullptr;
     Player::State state_ = Player::State::Idle;
-    QString path_, error_;
+    QString path_;
     QSize videoSize_;
     WindowSizePolicy sizePolicy_ = WindowSizePolicy::LastGeometry;
     double lastVideoScale_ = 1;

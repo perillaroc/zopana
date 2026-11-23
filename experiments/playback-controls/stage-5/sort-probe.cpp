@@ -18,7 +18,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
 #include <QListView>
 #include <QLocale>
 #include <QMenu>
@@ -29,6 +28,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 
 #include <windows.h>
@@ -259,16 +259,23 @@ void Suite::interfaces()
     host.setVisible(true, false);
     auto *button = panel.findChild<QToolButton *>("playlistSortButton");
     auto *progress = panel.findChild<QProgressBar *>("playlistSortProgress");
-    auto *order = panel.findChild<QLabel *>("playlistSortOrder");
     const auto *rightClick = panel.findChild<QMenu *>("playlistContextMenu");
     const auto *mainPlay = window.findChild<QMenu *>("playMenu");
-    const auto sameCommand = [&](const QObject *parent) {
-        const auto *sorting = parent->findChild<QMenu *>("playlistSortMenu", Qt::FindDirectChildrenOnly);
+    const auto sameCommand = [&](const QMenu *sorting) {
         return sorting && sorting->actions().contains(act(PlayerActions::SortAgain))
             && sorting->actions().at(1)->menu()->actions().contains(act(PlayerActions::SortDurationDesc));
     };
-    check(button && button->isVisible() && rightClick && mainPlay && sameCommand(rightClick) && sameCommand(mainPlay)
-        && sameCommand(button), "toolbar, main menu and context menu share sort commands");
+    auto *order = button ? button->menu() : nullptr;
+    check(button && button->isVisible() && rightClick && mainPlay && sameCommand(order)
+        && rightClick->actions().contains(order->menuAction()) && sameCommand(mainPlay->findChild<QMenu *>("playlistSortMenu")),
+        "toolbar, main menu and context menu share sort commands");
+    bool openedInFooter = false;
+    QTimer::singleShot(100, order, [order, &openedInFooter] {
+        openedInFooter = order->isVisible();
+        order->close();
+    });
+    QTest::mouseClick(button, Qt::LeftButton);
+    ready([&] { return openedInFooter; }, "footer sort icon opens the playlist sorting menu");
     check(!act(PlayerActions::SortDurationDesc)->isEnabled() && act(PlayerActions::SortDurationDesc)->shortcuts().isEmpty(),
         "empty queue doesn't reorder; sorting has no default shortcut");
     const auto ids = add({"未播放 第02集.mp4", "playing-long.mp4", "audio.m4a"});
@@ -298,9 +305,9 @@ void Suite::interfaces()
             && model.item(ids[1])->subtitles == QStringList{file("external.srt")} && transportCommands == before,
             "reorder preserves playback, pause, position and subtitle without a transport command");
     }
-    check(rows(model) == ids && order->text().contains("添加顺序"), "added order restores the original insertion order and is shown");
+    check(rows(model) == ids && order->title().contains("添加顺序"), "added order restores the original insertion order and is shown");
     act(PlayerActions::ReverseQueue)->trigger();
-    check(rows(model) == (QList<quint64>{ids[2], ids[1], ids[0]}) && order->text() == "手动顺序"
+    check(rows(model) == (QList<quint64>{ids[2], ids[1], ids[0]}) && order->title().contains("手动顺序")
         && !queue.shuffleEnabled(), "reverse directly inverts the visible rows; shuffle mode stays off");
     queue.next();
     loaded(ids[0]);
@@ -312,7 +319,7 @@ void Suite::interfaces()
     host.window()->resize(260, 320);
     ready([&] {
         return button->window() == host.window() && button->isVisible()
-            && panel.width() == 260 && order->geometry().right() < panel.width();
+            && panel.width() == 260 && panel.rect().contains(button->geometry());
     }, "sorting fits in the minimum width detached list");
     auto preferences = session.preferences();
     preferences.shortcuts[act(PlayerActions::SortAgain)->objectName()] = QStringList{"Ctrl+Alt+F8"};

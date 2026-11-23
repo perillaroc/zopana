@@ -39,4 +39,8 @@
 <file>icons/lucide/eye.svg</file>
 <file>icons/lucide/pin-off.svg</file>
 <file>icons/lucide/copy.svg</file>
+<file>icons/lucide/panel-right-open.svg</file>
+<file>icons/lucide/panel-right-close.svg</file>
+<file>icons/lucide/list-ordered.svg</file>
+<file>icons/lucide/repeat.svg</file>
 </qresource></RCC>

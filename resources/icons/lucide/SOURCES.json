@@ -269,6 +269,34 @@
       "gitBlob": "f62ce99c1f34989a5f70cd15192f8adf9140f4ed",
       "sha256": "ea80e566c7a12628a447cb53179b19aea4f60b9143e2becd0d0f20bf260e5718",
       "modifications": null
+    },
+    {
+      "upstream": "icons/panel-right-open.svg",
+      "local": "resources/icons/lucide/panel-right-open.svg",
+      "gitBlob": "613e58973fbac788d2b148cbc0fea4e7c0bcd993",
+      "sha256": "7cea098473914c767e3a17561626df816a886de878cc943da79ae95bf726c9f0",
+      "modifications": null
+    },
+    {
+      "upstream": "icons/panel-right-close.svg",
+      "local": "resources/icons/lucide/panel-right-close.svg",
+      "gitBlob": "bcd34cbf15bf4cede3907c38a90304ae0cef0b86",
+      "sha256": "48b9f4f84d55f99d6e4b7dc9e31937f687bc6aca223c003d7f3bd8bab6526c0b",
+      "modifications": null
+    },
+    {
+      "upstream": "icons/list-ordered.svg",
+      "local": "resources/icons/lucide/list-ordered.svg",
+      "gitBlob": "0a45e2f670dd3e8774189f504dc1fbbd5adcd1d4",
+      "sha256": "df549e10677b86c9a9f07c0c696b40a4937019212e73bc982a4e8dae7c557d8f",
+      "modifications": null
+    },
+    {
+      "upstream": "icons/repeat.svg",
+      "local": "resources/icons/lucide/repeat.svg",
+      "gitBlob": "b8dccd713923a2d2f254b303458df2bb2cd60af9",
+      "sha256": "6b67b8707e6a3107a1ccad48716bd93fc5e95e8d91f2bff5eec64f62cc7dfc4b",
+      "modifications": null
     }
   ]
 }

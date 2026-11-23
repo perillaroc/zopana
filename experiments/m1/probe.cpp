@@ -144,7 +144,7 @@ public:
             auto *seek = widget<QSlider>("seekSlider");
             contained &= bar->rect().contains(QRect(seek->mapTo(bar, QPoint()), seek->size()));
             for (auto *label : {widget<QLabel>("currentTimeLabel"), widget<QLabel>("durationTimeLabel")})
-                contained &= label->width() >= label->fontMetrics().horizontalAdvance(label->text());
+                contained &= !label->isVisible() || label->width() >= label->fontMetrics().horizontalAdvance(label->text());
             check(tag + " layout fits", contained && disjoint, {{"barWidth", bar->width()}, {"buttonCount", rectangles.size()}});
             check(tag + " accessible controls", named && large);
             check(tag + " custom window bar", window.windowFlags().testFlag(Qt::FramelessWindowHint)
@@ -156,8 +156,13 @@ public:
             bool ordered = true;
             for (auto name : {"playPauseButton", "stopButton", "backButton", "forwardButton", "openButton", "currentTimeLabel", "durationTimeLabel"}) {
                 auto *control = widget<QWidget>(name);
-                ordered &= control->isVisible() && lastX < control->x();
-                lastX = control->x();
+                const int x = control->mapTo(bar, QPoint()).x();
+                const bool time = control->objectName().endsWith("TimeLabel");
+                ordered &= control->isVisible() == (!time || state == Player::State::Loaded);
+                if (control->isVisible()) {
+                    ordered &= lastX < x;
+                    lastX = x;
+                }
             }
             check(tag + " playback buttons and times stay in order", ordered);
             screenshot(tag);
@@ -183,7 +188,9 @@ public:
         check("legacy QShortcuts removed", window.findChildren<QShortcut *>().isEmpty());
         check("button uses shared action", widget<QToolButton>("playPauseButton")->defaultAction() == action("play.toggle"));
         check("empty state disables media actions", !action("play.toggle")->isEnabled() && !action("view.reset")->isEnabled() && !widget<QSlider>("seekSlider")->isEnabled());
-        check("unknown duration displayed", widget<QLabel>("durationTimeLabel")->text() == "--:--");
+        check("startup video area and time labels are clear", !window.findChild<QWidget *>("stateCard")
+            && !widget<QLabel>("playerOsd")->isVisible() && !widget<QLabel>("currentTimeLabel")->isVisible()
+            && !widget<QLabel>("durationTimeLabel")->isVisible());
         layoutMatrix("idle");
         openFromKeyboard("grid.mp4");
         QTest::keyClick(video, Qt::Key_Space);
@@ -302,23 +309,30 @@ public:
         require("audio loaded", until([this] { return state == Player::State::Loaded; })); QTest::qWait(100);
         check("audio disables video reset", !action("view.reset")->isEnabled()); screenshot("audio");
         player.openFile(fixtures + "/broken.mkv");
-        check("loading state shown synchronously", widget<QLabel>("cardTitle")->text().contains(QStringLiteral("正在打开")));
+        auto *osd = widget<QLabel>("playerOsd");
+        check("loading state shown synchronously", osd->isVisible() && osd->text().contains(QStringLiteral("正在打开")));
         screenshot("loading");
         require("corrupt file errors", until([this] { return state == Player::State::Error; }));
-        auto *card = widget<QWidget>("stateCard");
-        const auto point = card->mapTo(&window, QPoint(10, 10));
+        const auto point = osd->mapTo(&window, QPoint(10, 10));
         const auto errorFrame = window.grab();
         const QPoint physical(qRound(point.x() * errorFrame.devicePixelRatio()), qRound(point.y() * errorFrame.devicePixelRatio()));
-        check("error page retains dark background after theme restore", errorFrame.toImage().pixelColor(physical) == QColor(Theme::Window));
+        check("error is shown in the upper-left OSD after theme restore", osd->isVisible()
+            && osd->text().contains(QStringLiteral("无法打开文件")) && osd->x() == 24 && osd->y() == 24
+            && errorFrame.toImage().pixelColor(physical) == QColor(Theme::Surface));
+        check("file menu offers retry after an error", widget<QMenu>("fileMenu")->actions().contains(action("file.retry"))
+            && action("file.retry")->isVisible());
         check("error clears old capabilities", !action("play.toggle")->isEnabled() && !action("view.reset")->isEnabled() && !seek->isEnabled() && action("file.retry")->isEnabled());
         layoutMatrix("error");
         openFromKeyboard("grid.mp4");
         command({"stop", "keep-playlist"}); require("external stop reaches idle", until([this] { return state == Player::State::Idle; }));
-        check("stopped state is replayable", widget<QLabel>("cardTitle")->text() == QStringLiteral("已停止") && action("play.toggle")->isEnabled()); screenshot("stopped");
+        check("stopped state is replayable", osd->isVisible() && osd->text() == QStringLiteral("已停止")
+            && action("play.toggle")->isEnabled() && !widget<QLabel>("currentTimeLabel")->isVisible()); screenshot("stopped");
         action("play.toggle")->trigger(); require("replay from stopped", until([this] { return state == Player::State::Loaded; }));
         command({"set", "speed", "8"}); command({"seek", "15.7", "absolute+exact"}); command({"set", "pause", "no"});
         require("natural EOF reached", until([this] { return state == Player::State::Ended; }));
-        check("EOF state is replayable", action("play.toggle")->isEnabled() && widget<QLabel>("cardTitle")->text() == QStringLiteral("播放完毕")); screenshot("ended");
+        check("EOF state is replayable", action("play.toggle")->isEnabled() && osd->isVisible()
+            && (osd->text() == QStringLiteral("播放完毕") || osd->text() == QStringLiteral("播放列表已结束"))
+            && !widget<QLabel>("currentTimeLabel")->isVisible()); screenshot("ended");
     }
 
     bool save()

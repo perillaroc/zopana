@@ -175,7 +175,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
 
     auto *file = menu->addMenu(QStringLiteral("文件(&F)"));
     file->setObjectName("fileMenu");
-    file->addAction(action(PlayerActions::Open)); file->addAction(action(PlayerActions::Add)); file->addAction(action(PlayerActions::AddFolder));
+    for (auto id : {PlayerActions::Open, PlayerActions::Retry, PlayerActions::Add, PlayerActions::AddFolder}) file->addAction(action(id));
     file->addSeparator();
     for (auto id : {PlayerActions::OpenPlaylistFile, PlayerActions::AppendPlaylistFile, PlayerActions::ExportPlaylistFile}) file->addAction(action(id));
     file->addSeparator(); file->addAction(action(PlayerActions::Quit));
@@ -639,7 +639,7 @@ void MainWindow::changeEvent(QEvent *event)
 
 void MainWindow::updateMedia(Player::State state, const QString &path, const QString &error)
 {
-    state_ = state; path_ = path; error_ = error;
+    state_ = state; path_ = path;
     const QString file = QFileInfo(path).fileName();
     setWindowTitle(file.isEmpty() ? QCoreApplication::applicationName() : file + QStringLiteral(" — ") + QCoreApplication::applicationName());
     static_cast<WindowTitle *>(title_)->setTitle(file.isEmpty() ? QCoreApplication::applicationName() : file);
@@ -655,10 +655,25 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
         position_ = 0; durationSeconds_ = 0; paused_ = false;
     } else if (state == Player::State::Ended) position_ = durationSeconds_;
     updateTimeline();
+    controls_->setTimeVisible(state == Player::State::Loaded);
     updatePresentation();
-    if (state == Player::State::Error) {
-        if (!player_.automaticOpen()) surface_->showOsd("error", QStringLiteral("无法打开文件：%1").arg(error), 3000);
+    switch (state) {
+    case Player::State::Idle:
+        if (!file.isEmpty()) surface_->showOsd("playback", QStringLiteral("已停止"));
+        break;
+    case Player::State::Loading:
+        surface_->showOsd("loading", QStringLiteral("正在打开… %1").arg(file), 3000);
+        break;
+    case Player::State::Loaded:
+        surface_->dismissOsd("loading");
+        break;
+    case Player::State::Ended:
+        surface_->showOsd("playback", QStringLiteral("播放完毕"));
+        break;
+    case Player::State::Error:
+        surface_->showOsd("error", QStringLiteral("无法打开文件：%1\n%2").arg(file, error), 4000);
         revealControls();
+        break;
     }
 }
 
@@ -667,27 +682,9 @@ void MainWindow::updatePresentation()
     const bool loaded = state_ == Player::State::Loaded;
     const bool replayable = !path_.isEmpty() && (state_ == Player::State::Ended || state_ == Player::State::Idle);
     actions_->setMediaState(loaded, paused_, replayable, loaded && !videoSize_.isEmpty(), state_ == Player::State::Error);
+    actions_->get(PlayerActions::Retry)->setVisible(state_ == Player::State::Error);
     if (!loaded && playlist_->model().rowCount() && state_ == Player::State::Idle) actions_->get(PlayerActions::PlayPause)->setEnabled(true);
     actions_->get(PlayerActions::Stop)->setEnabled(loaded || state_ == Player::State::Loading);
-    const QString file = QFileInfo(path_).fileName();
-    switch (state_) {
-    case Player::State::Idle:
-        surface_->present(path_.isEmpty() ? QStringLiteral("打开视频，开始观看") : QStringLiteral("已停止"),
-            path_.isEmpty() ? QStringLiteral("支持常见本地媒体格式\n按 Ctrl+O 选择文件") : file,
-            actions_->get(replayable ? PlayerActions::PlayPause : PlayerActions::Open));
-        break;
-    case Player::State::Loading:
-        surface_->present(QStringLiteral("正在打开…"), file, nullptr); break;
-    case Player::State::Error:
-        surface_->present(QStringLiteral("无法打开此文件"), file + '\n' + error_,
-            actions_->get(PlayerActions::Retry), actions_->get(PlayerActions::Open)); break;
-    case Player::State::Ended:
-        surface_->present(QStringLiteral("播放完毕"), file, actions_->get(PlayerActions::PlayPause), actions_->get(PlayerActions::Open)); break;
-    case Player::State::Loaded:
-        if (videoSize_.isEmpty()) surface_->present(QStringLiteral("音频播放"), file, nullptr);
-        else surface_->showVideo();
-        break;
-    }
 }
 
 void MainWindow::showLicenses()
@@ -869,7 +866,10 @@ void MainWindow::updatePlaylistActions()
     }
     actions_->get(PlayerActions::QueueUp)->setEnabled(up); actions_->get(PlayerActions::QueueDown)->setEnabled(down);
     actions_->get(PlayerActions::Playlist)->setChecked(playlistHost_->visible());
-    actions_->get(PlayerActions::PlaylistMode)->setText(playlistHost_->detached() ? QStringLiteral("停靠回主窗口") : QStringLiteral("独立窗口"));
+    auto *mode = actions_->get(PlayerActions::PlaylistMode);
+    const bool detached = playlistHost_->detached();
+    mode->setText(detached ? QStringLiteral("停靠回主窗口") : QStringLiteral("独立窗口"));
+    mode->setProperty("iconName", detached ? "panel-right-open" : "panel-right-close");
     actions_->refreshIcons();
 }
 

@@ -9,6 +9,7 @@ class QLabel;
 class QLineEdit;
 class QModelIndex;
 class QProgressBar;
+class QToolButton;
 class PlayerActions;
 class PlaylistFilter;
 class PlaylistModel;
@@ -45,7 +46,8 @@ private:
     QList<quint64> rememberedIds_;
     quint64 rememberedCurrent_ = 0;
     bool applyingFilter_ = false;
-    QLabel *empty_, *count_, *sortOrder_;
+    QLabel *count_;
+    QToolButton *sortButton_;
     QWidget *scan_, *sortProgressRow_;
     QProgressBar *sortProgress_;
     QElapsedTimer progressUpdate_;

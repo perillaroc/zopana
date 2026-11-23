@@ -16,9 +16,11 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStyleOptionFocusRect>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -35,6 +37,50 @@ constexpr struct Direction {
     {{-1, 0}, "←", "向左平移", "panLeft", 1, 0},
     {{1, 0}, "→", "向右平移", "panRight", 1, 2},
     {{0, 1}, "↓", "向下平移", "panDown", 2, 1}
+};
+
+class RotationSwitch final : public QCheckBox
+{
+public:
+    using QCheckBox::QCheckBox;
+
+    QSize sizeHint() const override
+    {
+        return {trackWidth + gap + fontMetrics().horizontalAdvance(text()) + 2 * inset,
+                qMax(trackHeight, fontMetrics().height()) + 2 * inset};
+    }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+    bool hitButton(const QPoint &point) const override { return rect().contains(point); }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const auto colors = palette();
+        const QRectF track(inset, (height() - trackHeight) / 2.0, trackWidth, trackHeight);
+        painter.setPen(colors.color(isChecked() ? QPalette::Highlight : QPalette::ButtonText));
+        painter.setBrush(colors.color(isChecked() ? QPalette::Highlight : QPalette::Button));
+        painter.drawRoundedRect(track, trackHeight / 2.0, trackHeight / 2.0);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colors.color(isChecked() ? QPalette::HighlightedText : QPalette::ButtonText));
+        const qreal radius = trackHeight / 2.0 - 3;
+        const qreal centerX = isChecked() ? track.right() - trackHeight / 2.0 : track.left() + trackHeight / 2.0;
+        painter.drawEllipse(QPointF(centerX, track.center().y()), radius, radius);
+        style()->drawItemText(&painter, rect().adjusted(inset + trackWidth + gap, 0, -inset, 0),
+            Qt::AlignLeft | Qt::AlignVCenter, colors, isEnabled(), text(), QPalette::WindowText);
+        if (hasFocus()) {
+            QStyleOptionFocusRect option;
+            option.initFrom(this);
+            option.rect = rect().adjusted(1, 1, -1, -1);
+            option.backgroundColor = colors.color(QPalette::Window);
+            style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, this);
+        }
+    }
+
+private:
+    static constexpr int trackWidth = 34, trackHeight = 18, gap = 8, inset = 3;
 };
 
 QToolButton *toolButton(const char *name)
@@ -214,12 +260,12 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     connect(actions.get(Id::LoopClear), &QAction::triggered, notice_, &QWidget::hide);
     layout->addWidget(loop);
 
-    auto *autoRotate = new QCheckBox(QStringLiteral("自动将横向视频顺时针旋转 90°"));
+    auto *autoRotate = new RotationSwitch(QStringLiteral("自动将横向视频顺时针旋转 90°"));
     autoRotate->setObjectName("autoRotateLandscapeCheck");
     autoRotate->setChecked(player_.autoRotateLandscape());
     connect(autoRotate, &QCheckBox::toggled, &player_, &Player::setAutoRotateLandscape);
     connect(&player_, &Player::autoRotateLandscapeChanged, autoRotate, &QCheckBox::setChecked);
-    layout->addWidget(autoRotate);
+    layout->addWidget(autoRotate, 0, Qt::AlignLeft);
     layout->addStretch();
     return page;
 }

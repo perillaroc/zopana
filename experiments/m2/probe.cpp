@@ -177,7 +177,9 @@ public:
             {{"position", number("time-pos")}, {"endTarget", player.lastPosition()}});
         open(); command({"set", "speed", "8"}); command({"seek", "15.7", "absolute+exact"}); player.setPaused(false);
         require("EOF distinct from user stop", until([this] { return state == Player::State::Ended; }));
-        check("EOF presents replay", widget<QLabel>("cardTitle")->text() == QStringLiteral("播放完毕"));
+        const auto completion = widget<QLabel>("playerOsd")->text();
+        check("EOF reports completion and allows replay", action("play.toggle")->isEnabled()
+            && (completion == QStringLiteral("播放完毕") || completion == QStringLiteral("播放列表已结束")));
         command({"set", "speed", "1"}); action("play.toggle")->trigger(); require("replay after EOF", until([this] { return state == Player::State::Loaded; }));
         player.setPaused(true); until([this] { return flag("pause"); });
     }

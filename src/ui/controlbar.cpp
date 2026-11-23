@@ -325,10 +325,15 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     back->setObjectName("backButton"); forward->setObjectName("forwardButton");
     row->addWidget(back); row->addWidget(forward);
     row->addWidget(button(actions.get(PlayerActions::Open), "openButton"));
-    row->addSpacing(4);
-    row->addWidget(current_);
-    row->addWidget(new QLabel("/"));
-    row->addWidget(duration_);
+    timeDisplay_ = new QWidget;
+    auto *timeLayout = new QHBoxLayout(timeDisplay_);
+    timeLayout->setContentsMargins(4, 0, 0, 0);
+    timeLayout->setSpacing(row->spacing());
+    timeLayout->addWidget(current_);
+    timeLayout->addWidget(new QLabel("/"));
+    timeLayout->addWidget(duration_);
+    row->addWidget(timeDisplay_);
+    setTimeVisible(false);
     row->addStretch();
     rateButton_ = new QToolButton;
     rateButton_->setObjectName("playbackRateButton");
@@ -377,6 +382,8 @@ void ControlBar::updateSeekDescription()
     seek_->setToolTip(description);
     seek_->setAccessibleDescription(description);
 }
+
+void ControlBar::setTimeVisible(bool visible) { timeDisplay_->setVisible(visible); }
 
 void ControlBar::showTime(double seconds) { current_->setText(timestamp(seconds)); }
 

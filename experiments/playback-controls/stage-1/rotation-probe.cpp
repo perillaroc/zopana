@@ -277,9 +277,9 @@ private:
             });
         };
         const auto generation = player_.generation();
-        check->click();
+        QTest::mouseClick(check, Qt::LeftButton, Qt::NoModifier, QPoint(20, check->height() / 2));
         require(shows(landscape, 90) && player_.generation() == generation, "enabling auto rotation turns the current landscape video clockwise");
-        check->click();
+        QTest::keyClick(check, Qt::Key_Space);
         require(shows(landscape, 0) && player_.generation() == generation, "disabling auto rotation restores the current orientation");
         check->click();
         action(PlayerActions::ControlWindowToggle)->setChecked(false);

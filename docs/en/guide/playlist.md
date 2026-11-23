@@ -29,11 +29,11 @@ The default filters for **Open File** and **Add Media Files** (添加媒体文�
 
 Press **P** or click the playlist button to show or hide it. In a wide window, drag the divider to resize the docked list. In a narrow window or full screen, the list opens as an overlay on the video.
 
-Click **Separate Window** (独立窗口) in the playlist header to float the list in a window you can move and resize. It shares a taskbar item with the main window. The floating list hides when you minimize the main window and reappears when you restore it. To hide it, close the floating window or press **Ctrl+W** with the playlist active.
+Click the **Separate Window** (独立窗口) icon in the playlist header to float the list in a window you can move and resize. Click the **Dock to Main Window** (停靠回主窗口) icon in the same spot to dock it again. It shares a taskbar item with the main window. The floating list hides when you minimize the main window and reappears when you restore it. To hide it, close the floating window or press **Ctrl+W** with the playlist active.
 
 ## Search the playlist {#filter-playlist}
 
-Use the search box at the top of the list to match filenames, full paths, or media titles that have been read. Search is case-insensitive. The list shows the match count and total. Clear the query to restore the full list and the previous selection. With a Chinese input method, use Space or Enter in the search box to choose a candidate.
+Use the search box at the bottom of the list to match filenames, full paths, or media titles that have been read. Search is case-insensitive. The list shows the match count and total. Clear the query to restore the full list and the previous selection. With a Chinese input method, use Space or Enter in the search box to choose a candidate.
 
 While filtering, double-click or press **Enter** to play a visible selected item. Press **Delete** to remove visible selected items. Hidden entries still participate in sequential and shuffled playback. Drag reordering and **Ctrl+↑/↓** are disabled while filtering. Files dropped onto the list go to the end of the full queue. Clear the query to insert or reorder at a specific position.
 
@@ -57,7 +57,7 @@ Over the video, press **PageUp/PageDown** to play the previous or next item. Rig
 
 ## Sort, reverse, and shuffle the list {#sort-playlist}
 
-Click **Sort** (排序) in the playlist, or choose **Sort Playlist** (列表排序) in the Playback (播放) menu or the playlist context menu. Choose ascending or descending order and a field.
+Click the **Sort Playlist** (列表排序) icon at the bottom of the playlist, or choose it in the Playback (播放) menu or the playlist context menu. Choose ascending or descending order and a field.
 
 | Field | Sort order |
 | --- | --- |
@@ -77,7 +77,7 @@ Sorting runs when you request it. Appending, inserting, or dragging items places
 
 Open **Playback → Repeat Mode** (播放 → 循环模式) or press **Ctrl+R** over the video to cycle through the repeat modes. Toggle **Shuffle Playback** (随机播放) independently in the Playback menu or with **Ctrl+Shift+R**. The defaults are Repeat Off and Shuffle Off.
 
-The playlist toolbar shows the current repeat mode and shuffle state. Click the repeat button to cycle through the modes or the shuffle button to toggle shuffle. Use the playlist context menu to select a repeat mode directly or toggle shuffle. These commands work for docked, overlay, and separate playlists, even when the list is empty.
+Click the repeat icon at the bottom of the playlist to cycle through the modes. Hover over it to see the current mode. Right-click the playlist to select a repeat mode directly or toggle shuffle. These commands work for docked, overlay, and separate playlists, even when the list is empty.
 
 | Repeat mode | Shuffle off | Shuffle on |
 | --- | --- | --- |

@@ -200,15 +200,16 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
         r.check("restart restores shortcut overrides",actions->get(PlayerActions::PlayPause)->shortcut()==QKeySequence("Ctrl+P"));
         const auto *menu=window.findChild<QMenu *>("recentFilesMenu");
         r.require("enabled history remains accessible in the File menu after restart",session.preferences().recordHistory && history.entries().size()>=8 && menu && menu->isEnabled() && menu->actions().size()==history.entries().size());
-        auto *card=window.findChild<QWidget *>("stateCard"); bool showsRecent=false;
-        for(auto *button:card->findChildren<QToolButton *>()) showsRecent|=button->isVisible() && menu->actions().contains(button->defaultAction());
-        r.check("startup card has no recent files with history enabled",card->isVisible() && !showsRecent);
+        r.check("startup has no center card with history enabled",!window.findChild<QWidget *>("stateCard"));
         r.check("restart geometry remains visible",window.screen()->availableGeometry().intersects(window.frameGeometry()) && host->window()->screen()->availableGeometry().intersects(host->window()->frameGeometry()));
         QTest::mouseClick(maximize,Qt::LeftButton);
         r.require("restore button leaves maximized mode",until([&] { return !window.isMaximized(); }));
         QTest::qWait(80);
         r.check("restore button returns to the original window size",window.size()==normalSize,{{"width",window.width()},{"height",window.height()}});
-        const auto normal=window.geometry(); window.resize(640,400); QTest::qWait(80); auto *bar=window.findChild<QWidget *>("controlBar"); r.check("startup card fits narrow window above controls",card->y()>=0 && card->geometry().bottom()<bar->y()); window.grab().save(r.output+"/startup-640.png"); window.setGeometry(normal); window.showMaximized();
+        const auto normal=window.geometry(); window.resize(640,400); QTest::qWait(80);
+        r.check("narrow startup keeps the time labels hidden",!window.findChild<QLabel *>("currentTimeLabel")->isVisible()
+            && !window.findChild<QLabel *>("durationTimeLabel")->isVisible());
+        window.grab().save(r.output+"/startup-640.png"); window.setGeometry(normal); window.showMaximized();
     } else {
         for(int i=0;i<8;++i) { const auto path=r.output+QString("/persist/recent-%1.mkv").arg(i); write(path,"restart recent fixture"); history.remember(path,0,16); }
         player.openFile(fixtures+"/grid.mp4"); r.require("restart writer media ready",until([&] { return player.state()==Player::State::Loaded && video->canCapture(); })); player.setPaused(true); video->zoomSteps(5); player.setMediaProperty("speed",2.0);

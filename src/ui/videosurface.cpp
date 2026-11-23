@@ -2,13 +2,11 @@
 #include "videowidget.h"
 
 #include <QAction>
-#include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
 #include <QPixmap>
 #include <QResizeEvent>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent), video_(video)
 {
@@ -25,21 +23,6 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     referenceNotice_->setTextFormat(Qt::PlainText);
     referenceNotice_->setMargin(10);
     referenceNotice_->hide();
-    card_ = new QWidget(this); card_->setObjectName("stateCard");
-    auto *layout = new QVBoxLayout(card_); layout->setContentsMargins(24, 20, 24, 20); layout->setSpacing(14);
-    title_ = new QLabel; title_->setObjectName("cardTitle"); title_->setAlignment(Qt::AlignCenter);
-    title_->setTextFormat(Qt::PlainText); title_->setWordWrap(true);
-    body_ = new QLabel; body_->setObjectName("cardBody"); body_->setAlignment(Qt::AlignCenter);
-    body_->setTextFormat(Qt::PlainText); body_->setWordWrap(true);
-    layout->addWidget(title_); layout->addWidget(body_);
-    auto *row = new QHBoxLayout; row->addStretch();
-    primary_ = new QToolButton; primary_->setObjectName("cardPrimary");
-    secondary_ = new QToolButton; secondary_->setObjectName("cardSecondary");
-    for (auto *button : {primary_, secondary_}) {
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly); button->setMinimumHeight(36);
-        button->setFocusPolicy(Qt::StrongFocus); row->addWidget(button);
-    }
-    row->addStretch(); layout->addLayout(row);
     osd_ = new QLabel(this); osd_->setObjectName("playerOsd"); osd_->setTextFormat(Qt::PlainText);
     osd_->setAttribute(Qt::WA_TransparentForMouseEvents); osd_->setWordWrap(true);
     osd_->setAutoFillBackground(true); osd_->setMargin(10); osd_->hide();
@@ -67,13 +50,12 @@ void VideoSurface::showOsd(const QString &kind, const QString &text, int millise
     if (kind == "zoom" && osd_->isVisible() && osd_->property("kind") == "reference") return;
     captureFolder_->hide();
     osd_->setProperty("kind", kind); osd_->setText(text); osd_->setAccessibleDescription(text);
-    osd_->setFixedWidth(qMin(480, qMax(180, width() - 48))); osd_->adjustSize();
     positionNotices();
     osd_->show(); osd_->raise(); osdTimer_.start(milliseconds);
 }
-bool VideoSurface::dismissOsd()
+bool VideoSurface::dismissOsd(const QString &kind)
 {
-    if (!osd_->isVisible()) return false;
+    if (osd_->isHidden() || (!kind.isEmpty() && osd_->property("kind") != kind)) return false;
     osdTimer_.stop(); osd_->hide(); captureFolder_->hide(); return true;
 }
 void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
@@ -82,18 +64,6 @@ void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
     captureFolder_->setDefaultAction(openFolder); captureFolder_->setAccessibleName(openFolder->text());
     captureFolder_->adjustSize(); captureFolder_->show(); captureFolder_->raise();
 }
-
-void VideoSurface::present(const QString &title, const QString &body, QAction *primary, QAction *secondary)
-{
-    title_->setText(title); body_->setText(body);
-    for (auto [button, action] : {std::pair{primary_, primary}, {secondary_, secondary}}) {
-        if (action) { button->setDefaultAction(action); button->setAccessibleName(action->text()); }
-        button->setVisible(action != nullptr);
-    }
-    card_->show(); card_->raise(); arrange();
-}
-
-void VideoSurface::showVideo() { card_->hide(); }
 
 void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice)
 {
@@ -116,6 +86,10 @@ void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice)
 
 void VideoSurface::positionNotices()
 {
+    const int maxWidth = qBound(1, width() - 48, 480);
+    const int textWidth = osd_->fontMetrics().size(Qt::TextExpandTabs, osd_->text()).width();
+    osd_->setFixedWidth(qMin(maxWidth, textWidth + 2 * osd_->margin() + 4));
+    osd_->resize(osd_->width(), osd_->heightForWidth(osd_->width()));
     referenceNotice_->move(24, overlayTop());
     osd_->move(24, referenceNotice_->isHidden() ? overlayTop() : referenceNotice_->geometry().bottom() + 7);
     captureFolder_->move(24, osd_->geometry().bottom() + 6);
@@ -132,10 +106,7 @@ void VideoSurface::arrange()
     }
     video_->setGeometry(viewport);
     referenceImage_->setGeometry(viewport);
-    const int width = qMin(520, qMax(200, this->width() - 48));
-    card_->setFixedWidth(width);
-    card_->adjustSize();
-    card_->move((this->width() - card_->width()) / 2, (viewport.height() - card_->height()) / 2);
+    positionNotices();
 }
 
 void VideoSurface::resizeEvent(QResizeEvent *event) { QWidget::resizeEvent(event); arrange(); }

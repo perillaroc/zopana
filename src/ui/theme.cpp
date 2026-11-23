@@ -75,15 +75,14 @@ QMenu::item { padding:7px 24px 7px 28px; border-radius:3px; }
 QMenu::item:disabled { color:palette(disabled,button-text); }
 QMenu::separator { height:1px; background:palette(mid); margin:5px; }
 QToolButton { color:palette(button-text); border:1px solid transparent; border-bottom-width:2px; border-radius:5px; padding:6px; }
-QToolButton[playlistOrderControl="true"] { border-color:palette(mid); }
 QToolButton:hover { background:palette(alternate-base); }
 QToolButton:pressed, QToolButton:checked { background:palette(mid); }
 QToolButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlight); }
 QToolButton:disabled { color:palette(disabled,button-text); }
 QToolButton::menu-indicator { image:none; }
-QToolButton#playPauseButton, QToolButton#cardPrimary { background:palette(highlight); color:palette(highlighted-text); }
-QToolButton#playPauseButton:disabled, QToolButton#cardPrimary:disabled { background:palette(alternate-base); }
-QToolButton#playPauseButton[keyboardFocus="true"]:focus, QToolButton#cardPrimary[keyboardFocus="true"]:focus { border-bottom-color:palette(highlighted-text); }
+QToolButton#playPauseButton { background:palette(highlight); color:palette(highlighted-text); }
+QToolButton#playPauseButton:disabled { background:palette(alternate-base); }
+QToolButton#playPauseButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlighted-text); }
 QToolButton#windowCloseButton:hover { background:#a82b35; color:white; }
 QWidget#controlWindow QGroupBox { border:1px solid palette(mid); border-radius:6px; margin-top:9px; }
 QWidget#controlWindow QGroupBox::title { subcontrol-origin:margin; left:10px; padding:0 4px; }
@@ -93,11 +92,9 @@ QWidget#controlWindow QToolButton:pressed, QWidget#controlWindow QToolButton:che
 QWidget#controlWindow QToolButton:disabled { background:palette(window); }
 QWidget#controlWindow QToolButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlight); }
 QLabel#controlPanPad { background:palette(button); border:1px dashed palette(mid); border-radius:5px; }
-QLabel#zoomLabel, QLabel#rateLabel, QLabel#cardBody { color:palette(placeholder-text); }
+QLabel#zoomLabel, QLabel#rateLabel { color:palette(placeholder-text); }
 QListView#playlistView { outline:0; selection-background-color:palette(mid); selection-color:palette(text); }
-QWidget#stateCard { background:palette(window); border:1px solid palette(mid); border-radius:8px; }
 QLabel#playerOsd, QLabel#referenceFrameNotice { background:palette(button); color:palette(text); border:1px solid palette(mid); border-radius:6px; }
-QLabel#cardTitle { font-size:20px; font-weight:600; }
 QSlider { border:2px solid transparent; outline:0; }
 QSlider::groove:horizontal { height:4px; background:palette(mid); border-radius:2px; }
 QSlider::sub-page:horizontal { background:palette(highlight); border-radius:2px; }

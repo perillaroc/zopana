@@ -35,12 +35,12 @@ constexpr Definition definitions[] = {
     {"window.shortcuts", "快捷键帮助", "keyboard"},
     {"file.add", "添加文件", "list-plus"}, {"file.addFolder", "添加文件夹", "folder-plus"}, {"file.cancelScan", "取消扫描", ""},
     {"play.previous", "上一项", "skip-back"}, {"play.next", "下一项", "skip-forward"},
-    {"window.playlist", "播放列表", "list-video"}, {"window.playlistMode", "独立窗口", ""}, {"window.closePlaylist", "隐藏列表窗口", ""},
+    {"window.playlist", "播放列表", "list-video"}, {"window.playlistMode", "独立窗口", "panel-right-close"}, {"window.closePlaylist", "隐藏列表窗口", ""},
     {"queue.playSelected", "播放所选", "play"}, {"queue.removeSelected", "移除所选", ""},
     {"queue.moveUp", "上移", ""}, {"queue.moveDown", "下移", ""}, {"queue.clear", "清空列表", ""},
     {"queue.order.sequential", "不循环", ""}, {"queue.order.single", "单个循环", ""},
     {"queue.order.list", "全部循环", ""}, {"queue.order.random", "旧版随机播放（开启全部循环和随机）", ""},
-    {"queue.repeat.cycle", "切换循环模式", ""}, {"queue.shuffle.toggle", "随机播放", ""},
+    {"queue.repeat.cycle", "切换循环模式", "repeat"}, {"queue.shuffle.toggle", "随机播放", ""},
     {"audio.nextTrack","下一音轨",""}, {"audio.delayLess","音频提前 0.1 秒",""}, {"audio.delayMore","音频推迟 0.1 秒",""}, {"audio.delayReset","音频延迟归零",""},
     {"sub.load","加载外挂字幕…","captions"}, {"sub.toggle","显示字幕",""}, {"sub.nextTrack","下一字幕轨",""},
     {"sub.delayLess","字幕提前 0.1 秒",""}, {"sub.delayMore","字幕推迟 0.1 秒",""}, {"sub.delayReset","字幕延迟归零",""},
@@ -66,7 +66,7 @@ constexpr Definition definitions[] = {
     {"queue.sort.folder.desc","所在文件夹",""}, {"queue.sort.path.desc","完整路径",""}, {"queue.sort.fileSize.desc","文件大小",""},
     {"queue.sort.modifiedTime.desc","修改时间",""}, {"queue.sort.createdTime.desc","创建时间",""}, {"queue.sort.duration.desc","时长",""},
     {"queue.sort.resolution.desc","分辨率",""}, {"queue.sort.addedOrder.desc","添加顺序",""},
-    {"queue.sort.again","按上次条件重新排序",""}, {"queue.sort.reverse","反转当前顺序",""},
+    {"queue.sort.again","按上次条件重新排序","list-ordered"}, {"queue.sort.reverse","反转当前顺序",""},
     {"queue.sort.shuffle","随机打乱列表",""}, {"queue.sort.cancel","取消排序",""},
     {"window.controls", "控制窗口", "sliders-horizontal"},
     {"chapter.previous", "上一章", ""}, {"chapter.next", "下一章", ""},
@@ -266,6 +266,10 @@ QMenu *PlayerActions::playlistSortMenu(QWidget *parent) const
 {
     auto *menu = new QMenu(QStringLiteral("列表排序"), parent);
     menu->setObjectName("playlistSortMenu");
+    auto *sortAgain = get(SortAgain);
+    const auto updateIcon = [menu, sortAgain] { menu->setIcon(sortAgain->icon()); };
+    connect(sortAgain, &QAction::changed, menu, updateIcon);
+    updateIcon();
     for (auto direction : {SortDirection::Ascending, SortDirection::Descending}) {
         auto *group = menu->addMenu(directionText(direction));
         for (int field = 0; field < sortFields; ++field) group->addAction(get(sortAction({SortField(field), direction})));

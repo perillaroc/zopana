@@ -156,47 +156,23 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     auto makeButton = [&actions](PlayerActions::Id id, const QString &name, bool text = false) {
         auto *button = new QToolButton; button->setDefaultAction(actions.get(id)); button->setObjectName(name);
         button->setMinimumSize(32, 32); button->setFocusPolicy(Qt::StrongFocus);
+        button->setIconSize({18, 18});
         if (text) button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         button->setAccessibleName(actions.get(id)->text()); button->setAccessibleDescription(actions.get(id)->toolTip());
         QObject::connect(actions.get(id), &QAction::changed, button, [button, action = actions.get(id)] {
             button->setAccessibleName(action->text()); button->setAccessibleDescription(action->toolTip());
         }); return button;
     };
-    header->addWidget(makeButton(PlayerActions::PlaylistMode, "playlistModeButton", true));
+    header->addWidget(makeButton(PlayerActions::PlaylistMode, "playlistModeButton"));
     header->addWidget(makeButton(PlayerActions::Playlist, "hidePlaylistButton")); layout->addLayout(header);
     search_ = new QLineEdit;
     search_->setObjectName("playlistSearch");
     search_->setAccessibleName(QStringLiteral("搜索播放列表"));
-    search_->setPlaceholderText(QStringLiteral("搜索文件名、路径或媒体标题"));
+    search_->setPlaceholderText(QStringLiteral("搜索列表"));
+    search_->setToolTip(QStringLiteral("搜索文件名、路径或媒体标题"));
+    search_->setAccessibleDescription(search_->toolTip());
     search_->setClearButtonEnabled(true);
     search_->setAcceptDrops(false);
-    layout->addWidget(search_);
-    auto *playbackOrder = new QHBoxLayout;
-    auto *repeat = makeButton(PlayerActions::RepeatCycle, "playlistRepeatButton", true);
-    auto *shuffle = makeButton(PlayerActions::ShuffleToggle, "playlistShuffleButton", true);
-    for (auto *button : {repeat, shuffle}) {
-        button->setProperty("playlistOrderControl", true);
-        playbackOrder->addWidget(button, 1);
-    }
-    layout->addLayout(playbackOrder);
-    auto *sorting = new QHBoxLayout;
-    auto *sortButton = new QToolButton;
-    sortButton->setObjectName("playlistSortButton");
-    sortButton->setText(QStringLiteral("排序"));
-    sortButton->setAccessibleName(QStringLiteral("列表排序"));
-    sortButton->setMinimumHeight(32);
-    sortButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    sortButton->setFocusPolicy(Qt::StrongFocus);
-    sortButton->setPopupMode(QToolButton::InstantPopup);
-    sortButton->setMenu(actions.playlistSortMenu(sortButton));
-    sorting->addWidget(sortButton);
-    sortOrder_ = new QLabel;
-    sortOrder_->setObjectName("playlistSortOrder");
-    sorting->addWidget(sortOrder_, 1);
-    layout->addLayout(sorting);
-    setSortOrder({});
-    empty_ = new QLabel(QStringLiteral("播放列表为空\n添加文件或拖入媒体")); empty_->setObjectName("playlistEmpty");
-    empty_->setAlignment(Qt::AlignCenter); empty_->setWordWrap(true); layout->addWidget(empty_);
     view_ = new PlaylistView;
     view_->setObjectName("playlistView"); view_->setAccessibleName(QStringLiteral("播放列表"));
     view_->setModel(filter_); view_->setSelectionMode(QAbstractItemView::ExtendedSelection); view_->setUniformItemSizes(true);
@@ -224,14 +200,11 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     for (auto id : {PlayerActions::OpenPlaylistFile, PlayerActions::AppendPlaylistFile, PlayerActions::ExportPlaylistFile}) menu->addAction(actions.get(id));
     menu->addSeparator();
     actions.addPlaybackOrderActions(*menu);
-    menu->addMenu(actions.playlistSortMenu(menu));
+    auto *sortMenu = actions.playlistSortMenu(menu);
+    menu->addMenu(sortMenu);
     view_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(view_, &QWidget::customContextMenuRequested, this, [this, menu](QPoint point) {
         menu->popup(view_->viewport()->mapToGlobal(point.x() < 0 ? view_->visualRect(view_->currentIndex()).center() : point));
-    });
-    empty_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(empty_, &QWidget::customContextMenuRequested, this, [this, menu](QPoint point) {
-        menu->popup(empty_->mapToGlobal(point));
     });
     scan_ = new QWidget; auto *scanLayout = new QHBoxLayout(scan_); scanLayout->setContentsMargins(0, 0, 0, 0);
     auto *progress = new QProgressBar; progress->setRange(0, 0); progress->setAccessibleName(QStringLiteral("正在扫描文件夹")); scanLayout->addWidget(progress, 1);
@@ -247,7 +220,28 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     sortProgressLayout->addWidget(makeButton(PlayerActions::CancelSort, "playlistCancelSortButton", true));
     layout->addWidget(sortProgressRow_);
     sortProgressRow_->hide();
-    auto *footer = new QHBoxLayout; footer->addWidget(makeButton(PlayerActions::Add, "addFilesButton", true)); footer->addWidget(makeButton(PlayerActions::AddFolder, "addFolderButton", true)); layout->addLayout(footer);
+    auto *footer = new QHBoxLayout;
+    footer->setSpacing(4);
+    sortButton_ = new QToolButton;
+    sortButton_->setObjectName("playlistSortButton");
+    sortButton_->setMenu(sortMenu);
+    sortButton_->setPopupMode(QToolButton::InstantPopup);
+    sortButton_->setMinimumSize(32, 32);
+    sortButton_->setIconSize({18, 18});
+    sortButton_->setFocusPolicy(Qt::StrongFocus);
+    const auto updateSortButton = [this, sortMenu] {
+        sortButton_->setIcon(sortMenu->icon());
+        sortButton_->setToolTip(sortMenu->title());
+        sortButton_->setAccessibleName(sortMenu->title());
+    };
+    connect(sortMenu->menuAction(), &QAction::changed, sortButton_, updateSortButton);
+    footer->addWidget(sortButton_);
+    footer->addWidget(makeButton(PlayerActions::RepeatCycle, "playlistRepeatButton"));
+    footer->addWidget(makeButton(PlayerActions::Add, "addFilesButton"));
+    footer->addWidget(makeButton(PlayerActions::AddFolder, "addFolderButton"));
+    footer->addWidget(search_, 1);
+    layout->addLayout(footer);
+    setSortOrder({});
     connect(&model, &QAbstractItemModel::rowsInserted, this, &PlaylistPanel::updateList);
     connect(&model, &QAbstractItemModel::rowsRemoved, this, &PlaylistPanel::updateList);
     connect(&model, &QAbstractItemModel::modelReset, this, [this] {
@@ -322,8 +316,6 @@ void PlaylistPanel::updateList()
     const int visible = filter_->rowCount(), total = model_.rowCount();
     count_->setText(filtered() ? QStringLiteral("播放列表 · %1 / %2 项").arg(visible).arg(total)
         : QStringLiteral("播放列表 · %1 项").arg(total));
-    empty_->setText(total ? QStringLiteral("没有匹配的项目") : QStringLiteral("播放列表为空\n添加文件或拖入媒体"));
-    empty_->setVisible(!visible);
     emit selectionChanged();
 }
 
@@ -342,7 +334,7 @@ void PlaylistPanel::setScanning(bool busy) { scan_->setVisible(busy); }
 
 void PlaylistPanel::setSortOrder(std::optional<PlaylistSort> sort)
 {
-    sortOrder_->setText(PlayerActions::sortLabel(sort));
+    sortButton_->menu()->setTitle(QStringLiteral("列表排序（%1）").arg(PlayerActions::sortLabel(sort)));
 }
 
 void PlaylistPanel::setSortProgress(int done, int total, bool verifying)

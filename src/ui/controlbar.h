@@ -18,6 +18,7 @@ class ControlBar final : public QWidget
 public:
     explicit ControlBar(PlayerActions &actions, QWidget *parent = nullptr);
     void setTimeline(double position, double duration, bool seekable);
+    void setTimeVisible(bool visible);
     void setChapters(const QVector<MediaChapter> &chapters);
     void setCurrentChapter(qsizetype chapter);
     void setVolume(double volume);
@@ -45,6 +46,7 @@ private:
     PlayerActions &actions_;
     SeekSlider *seek_;
     QSlider *volume_;
+    QWidget *timeDisplay_;
     QLabel *current_, *duration_;
     QToolButton *play_, *volumeButton_, *rateButton_;
     bool muted_ = false;

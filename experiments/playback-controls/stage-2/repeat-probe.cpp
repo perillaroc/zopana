@@ -17,6 +17,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QMenu>
 #include <QSaveFile>
@@ -94,35 +95,37 @@ public:
         auto *panel = window_.findChild<PlaylistPanel *>();
         auto *host = window_.findChild<PlaylistHost *>();
         auto *repeat = panel->findChild<QToolButton *>("playlistRepeatButton");
-        auto *shuffle = panel->findChild<QToolButton *>("playlistShuffleButton");
+        auto *shuffle = action(PlayerActions::ShuffleToggle);
+        auto *modeButton = panel->findChild<QToolButton *>("playlistModeButton");
+        auto *search = panel->findChild<QLineEdit *>("playlistSearch");
         auto *mainMenu = window_.findChild<QMenu *>("playerMenu");
         auto *play = window_.findChild<QMenu *>("playMenu");
         auto *context = panel->findChild<QMenu *>("playlistContextMenu");
-        require(repeat && shuffle && mainMenu && play && context, "all playlist playback controls exist");
+        require(repeat && modeButton && search && mainMenu && play && context && !repeat->icon().isNull()
+                    && !panel->findChild<QToolButton *>("playlistShuffleButton"), "playlist exposes a repeat icon and menu-only shuffle");
         auto *mainRepeat = play->findChild<QMenu *>("repeatModeMenu");
         auto *contextRepeat = context->findChild<QMenu *>("repeatModeMenu");
-        require(mainRepeat && contextRepeat && repeat->defaultAction() == action(PlayerActions::RepeatCycle)
-                    && shuffle->defaultAction() == action(PlayerActions::ShuffleToggle), "toolbar uses the shared playback actions");
+        require(mainRepeat && contextRepeat && repeat->defaultAction() == action(PlayerActions::RepeatCycle),
+                "repeat button uses the shared action");
         for (auto *menu : {mainRepeat, contextRepeat}) {
             const auto entries = menu->actions();
             require(entries.size() == 5 && entries[0] == repeatAction(RepeatMode::None)
                         && entries[1] == repeatAction(RepeatMode::One) && entries[2] == repeatAction(RepeatMode::All)
                         && entries[3]->isSeparator() && entries[4] == repeat->defaultAction(), "both menus use the same repeat choices");
         }
-        require(play->actions().contains(shuffle->defaultAction()) && context->actions().contains(shuffle->defaultAction()),
-                "both menus use the toolbar's shuffle action");
+        require(play->actions().contains(shuffle) && context->actions().contains(shuffle), "both menus use the same shuffle action");
 
         const auto state = [&](RepeatMode mode, bool enabled) {
             checkMode(mode, enabled);
             const auto modeText = repeatAction(mode)->text();
             const auto shuffleText = enabled ? QStringLiteral("随机播放：开") : QStringLiteral("随机播放：关");
             const auto title = QStringLiteral("循环模式（%1）").arg(modeText);
-            require(repeat->text() == modeText && shuffle->text() == shuffleText && shuffle->isChecked() == enabled
+            require(repeat->toolTip().contains(modeText) && shuffle->iconText() == shuffleText && shuffle->isChecked() == enabled
                         && mainRepeat->title() == title && contextRepeat->title() == title,
-                    "toolbar labels and submenu titles reflect playback state");
+                    "repeat tooltip and menu entries reflect playback state");
             require(repeat->isEnabled() && shuffle->isEnabled() && mainRepeat->isEnabled() && contextRepeat->isEnabled()
                         && repeatAction(mode)->isEnabled() && !repeat->accessibleName().isEmpty()
-                        && repeat->accessibleDescription().contains(modeText) && shuffle->accessibleDescription().contains(shuffleText),
+                        && repeat->accessibleDescription().contains(modeText),
                     "controls are enabled and accessible with their current state");
         };
         const auto openContext = [&](QWidget *target) {
@@ -141,12 +144,13 @@ public:
         state(RepeatMode::None, false);
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::One, false);
-        QTest::mouseClick(shuffle, Qt::LeftButton);
+        require(!panel->findChild<QLabel *>("playlistEmpty") && panel->view()->model()->rowCount() == 0,
+                "empty playlist view is clear");
+        openContext(panel->view()->viewport());
+        clickMenu(context, shuffle);
         state(RepeatMode::One, true);
-        auto *empty = panel->findChild<QLabel *>("playlistEmpty");
-        require(empty && empty->isVisible(), "empty playlist message visible");
-        openContext(empty);
-        clickMenu(context, shuffle->defaultAction());
+        openContext(panel->view()->viewport());
+        clickMenu(context, shuffle);
         state(RepeatMode::One, false);
         require(queue_->model().rowCount() == 0 && player_.generation() == emptyGeneration, "empty controls submit no load");
 
@@ -165,21 +169,31 @@ public:
         state(RepeatMode::All, false);
         mainMenu->popup(menuButton->mapToGlobal(QPoint(0, menuButton->height())));
         openSubmenu(mainMenu, play);
-        clickMenu(play, shuffle->defaultAction());
+        clickMenu(play, shuffle);
         state(RepeatMode::All, true);
         video_->setFocus();
         QTest::keyClick(video_, Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier);
         state(RepeatMode::All, false);
         screenshot(panel, "docked");
 
-        host->setDetached(true);
+        const auto dockedIcon = modeButton->icon().cacheKey();
+        require(!modeButton->icon().isNull() && modeButton->toolButtonStyle() == Qt::ToolButtonIconOnly,
+                "playlist header uses a dock mode icon");
+        QTest::mouseClick(modeButton, Qt::LeftButton);
         auto *floating = host->window();
         floating->resize(floating->minimumSize());
         require(until([&] { return floating->isVisible() && panel->window() == floating; }), "independent playlist visible");
-        requireControlsFit(panel, repeat, shuffle);
+        require(modeButton->icon().cacheKey() != dockedIcon && modeButton->toolTip().contains(QStringLiteral("停靠回主窗口")),
+                "detached mode offers the dock-back icon");
+        requireControlsFit(panel, search);
+        search->setText(QStringLiteral("no-matching-item"));
+        require(panel->view()->model()->rowCount() == 0 && panel->findChild<QLabel *>("playlistCount")->text().contains("0 / 2"),
+                "footer search filters the list and updates the count");
+        search->clear();
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::None, false);
-        QTest::mouseClick(shuffle, Qt::LeftButton);
+        openContext(panel->view()->viewport());
+        clickMenu(context, shuffle);
         state(RepeatMode::None, true);
         screenshot(floating, "independent-minimum");
         openContext(panel->view()->viewport());
@@ -188,11 +202,12 @@ public:
         clickMenu(contextRepeat, repeatAction(RepeatMode::One));
         state(RepeatMode::One, true);
 
-        host->setDetached(false);
+        QTest::mouseClick(modeButton, Qt::LeftButton);
         window_.resize(640, 400);
         require(until([&] { return host->overlayVisible(); }), "narrow playlist overlay visible");
-        requireControlsFit(panel, repeat, shuffle);
-        QTest::mouseClick(shuffle, Qt::LeftButton);
+        requireControlsFit(panel, search);
+        openContext(panel->view()->viewport());
+        clickMenu(context, shuffle);
         state(RepeatMode::One, false);
         screenshot(panel, "narrow-overlay");
 
@@ -202,7 +217,7 @@ public:
         require(until([&] { return window_.isFullScreen(); }), "fullscreen entered");
         host->setVisible(true, false);
         require(until([&] { return host->overlayVisible(); }), "fullscreen playlist overlay visible");
-        requireControlsFit(panel, repeat, shuffle);
+        requireControlsFit(panel, search);
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::All, false);
         screenshot(panel, "fullscreen-overlay");
@@ -233,12 +248,19 @@ private:
         openSubmenu(play, repeat);
     }
 
-    void requireControlsFit(QWidget *panel, QToolButton *repeat, QToolButton *shuffle)
+    void requireControlsFit(PlaylistPanel *panel, QLineEdit *search)
     {
-        require(repeat->isVisible() && shuffle->isVisible() && panel->rect().contains(repeat->geometry())
-                    && panel->rect().contains(shuffle->geometry()) && !repeat->geometry().intersects(shuffle->geometry())
-                    && repeat->width() >= repeat->sizeHint().width() && shuffle->width() >= shuffle->sizeHint().width(),
-                "both text buttons fit in the playlist panel");
+        const auto footer = search->geometry();
+        bool fits = search->isVisible() && panel->rect().contains(footer) && footer.top() > panel->view()->geometry().bottom();
+        int right = -1;
+        for (auto name : {"playlistSortButton", "playlistRepeatButton", "addFilesButton", "addFolderButton"}) {
+            auto *button = panel->findChild<QToolButton *>(name);
+            fits &= button && button->isVisible() && !button->icon().isNull() && panel->rect().contains(button->geometry())
+                && button->geometry().left() > right && footer.right() > button->geometry().right()
+                && button->geometry().top() <= footer.center().y() && button->geometry().bottom() >= footer.center().y();
+            if (button) right = button->geometry().right();
+        }
+        require(fits && footer.left() > right, "playlist icons and search fit in the footer");
     }
 
     void require(bool passed, const QString &name)
