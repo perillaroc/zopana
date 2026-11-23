@@ -216,7 +216,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
             sizing->addAction(action(id));
     }
     const auto rotate = [this](int step) {
-        player_.setMediaProperty("video-rotate", player_.propertyTarget("video-rotate").toInt() + step);
+        player_.setMediaProperty("video-rotate", player_.userVideoRotation() + step);
     };
     connect(action(PlayerActions::RotateNext), &QAction::triggered, this, [rotate] { rotate(90); });
     connect(action(PlayerActions::RotatePrevious), &QAction::triggered, this, [rotate] { rotate(-90); });

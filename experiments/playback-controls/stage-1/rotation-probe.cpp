@@ -169,6 +169,7 @@ public:
         require(dpr_ == expectedDpr && video_->devicePixelRatioF() == dpr_, "window and widget DPR match the requested sample");
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
         const Sample square{"square.mp4",{722,722}}, wide{"wide-1080.mp4",{1920,1080}};
+        autoRotation(grid, rotated, square);
         for (const auto &sample : {grid, sar, rotated, square}) rotationMatrix(sample);
         subtitles(rotated);
         takeView(rotated);
@@ -230,6 +231,8 @@ private:
 
     QAction *action(PlayerActions::Id id) const { return window_.findChild<PlayerActions *>()->get(id); }
 
+    QCheckBox *autoRotationCheck() const { return window_.findChild<QCheckBox *>("autoRotateLandscapeCheck"); }
+
     void key(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
     {
         if (!window_.isActiveWindow()) { window_.raise(); window_.activateWindow(); }
@@ -254,6 +257,49 @@ private:
         player_.seek(2.4);
         require(until([&] { return std::abs(player_.position()-2.4)<.04 && !property("seeking").toBool(); }), "paused position ready");
         QTest::qWait(80);
+    }
+
+    void autoRotation(const Sample &landscape, const Sample &metadataPortrait, const Sample &square)
+    {
+        open(landscape);
+        action(PlayerActions::ControlWindowToggle)->setChecked(true);
+        auto *check = autoRotationCheck();
+        require(check && check->isVisible() && check->isEnabled() && !check->isChecked(),
+            "playback controls expose an unchecked auto rotation switch");
+
+        const auto shows = [this](const Sample &sample, int angle) {
+            QSize size = sample.unrotated;
+            if (angle % 180 == 90) size.transpose();
+            return until([&] {
+                return player_.path() == fixtures_.filePath(sample.file) && player_.paused()
+                    && player_.videoTransformReady() && video_->canCaptureTransform(player_.videoTransformVersion())
+                    && display_ == size && player_.videoRotation() == angle && corners(frame()) == cornerOrders[angle / 90];
+            });
+        };
+        const auto generation = player_.generation();
+        check->click();
+        require(shows(landscape, 90) && player_.generation() == generation, "enabling auto rotation turns the current landscape video clockwise");
+        check->click();
+        require(shows(landscape, 0) && player_.generation() == generation, "disabling auto rotation restores the current orientation");
+        check->click();
+        action(PlayerActions::ControlWindowToggle)->setChecked(false);
+
+        action(PlayerActions::RotateNext)->trigger();
+        require(shows(landscape, 180) && player_.userVideoRotation() == 90, "manual rotation adds to the automatic angle");
+        action(PlayerActions::RotateReset)->trigger();
+        require(shows(landscape, 90) && player_.userVideoRotation() == 0, "manual reset leaves auto rotation active");
+
+        const Sample portrait{"portrait.mp4", {540, 960}};
+        const auto openAndCheck = [&](const Sample &sample, int angle) {
+            player_.openFile(fixtures_.filePath(sample.file), 42);
+            require(shows(sample, angle), QString("auto rotation chooses the correct angle on opening %1").arg(sample.file));
+        };
+        openAndCheck(portrait, 0);
+        openAndCheck(metadataPortrait, metadataPortrait.metadataRotation);
+        openAndCheck(square, 0);
+        openAndCheck(landscape, 90);
+        check->click();
+        require(shows(landscape, 0), "auto rotation can be turned off after changing files");
     }
 
     QImage rotate(const Sample &sample, int angle, bool checkCorners = true)
@@ -689,18 +735,22 @@ private:
         require(until([&] { return window_.sizePolicy() == WindowSizePolicy::VideoScale; }), "saved window policy set by viewing shortcut");
         require(video_->zoomScale() == 2 && (video_->viewFocus() - QPointF(.31,.64)).manhattanLength() < .00001,
             "the window policy change preserves the current crop");
+        autoRotationCheck()->setChecked(true);
+        require(until([&] { return player_.videoTransformReady() && player_.videoRotation() == 0; }),
+            "auto rotation combines with the manual angle before saving");
         session_.clearHistory();
         window_.close();
         const auto p = settings_.load();
-        require(!p.recordHistory && p.userRotationDeg == 270 && p.sizePolicy == WindowSizePolicy::VideoScale && p.lastVideoScale == 1,
-            "rotation and window policy persist with history disabled");
+        require(!p.recordHistory && p.autoRotateLandscape && p.userRotationDeg == 270
+            && p.sizePolicy == WindowSizePolicy::VideoScale && p.lastVideoScale == 1,
+            "the auto rotation switch, manual angle and window policy persist with history disabled");
     }
 
 public:
     void readPreferences()
     {
         const auto p = session_.preferences();
-        require(player_.path().isEmpty() && !p.recordHistory && p.userRotationDeg == 270
+        require(player_.path().isEmpty() && !p.recordHistory && p.autoRotateLandscape && autoRotationCheck()->isChecked() && p.userRotationDeg == 270
             && window_.sizePolicy() == WindowSizePolicy::VideoScale && window_.lastVideoScale() == 1,
             "a fresh process restores preferences and starts without a media item");
         player_.openFile(fixtures_.filePath("sar-90.mp4"),42);
@@ -731,6 +781,9 @@ public:
         require(until([&] { return player_.paused() && player_.videoTransformReady() && player_.videoRotation() == 90
             && video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5); }),
             "new-file crop reset preserves the independently saved rotation");
+        player_.openFile(fixtures_.filePath("grid.mp4"),42);
+        require(until([&] { return player_.paused() && player_.videoTransformReady() && player_.videoRotation() == 180; }),
+            "auto rotation still applies to a landscape video after restarting");
     }
 
 private:

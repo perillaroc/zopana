@@ -28,6 +28,7 @@ def main():
 
     for name, filter_, audio in (
         ('sar.mp4', 'scale=720:540,setsar=4/3', True),
+        ('portrait.mp4', 'scale=540:960,setsar=1', False),
         ('square.mp4', 'scale=722:722,setsar=1', False),
         ('wide-1080.mp4', 'scale=1920:1080,setsar=1', False),
         ('wide-2160.mp4', 'scale=3840:2160,setsar=1', False),

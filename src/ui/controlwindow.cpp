@@ -8,6 +8,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -212,6 +213,13 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     notice_->hide();
     connect(actions.get(Id::LoopClear), &QAction::triggered, notice_, &QWidget::hide);
     layout->addWidget(loop);
+
+    auto *autoRotate = new QCheckBox(QStringLiteral("自动将横向视频顺时针旋转 90°"));
+    autoRotate->setObjectName("autoRotateLandscapeCheck");
+    autoRotate->setChecked(player_.autoRotateLandscape());
+    connect(autoRotate, &QCheckBox::toggled, &player_, &Player::setAutoRotateLandscape);
+    connect(&player_, &Player::autoRotateLandscapeChanged, autoRotate, &QCheckBox::setChecked);
+    layout->addWidget(autoRotate);
     layout->addStretch();
     return page;
 }

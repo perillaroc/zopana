@@ -28,6 +28,7 @@ struct Preferences {
     SortField sortField = SortField::FileName;
     SortDirection sortDirection = SortDirection::Ascending;
     int userRotationDeg = 0;
+    bool autoRotateLandscape = false;
     bool resetViewOnOpen = false;
     WindowSizePolicy sizePolicy = WindowSizePolicy::LastGeometry;
     double lastVideoScale = 1;

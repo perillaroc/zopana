@@ -98,6 +98,7 @@ Preferences SettingsStore::load()
     p.sortDirection = readEnum(s, "playlist/sortDirection", p.sortDirection, sortDirections);
     const int rotation = integer("video/userRotationDeg", p.userRotationDeg, 0, 270);
     if (rotation % 90 == 0) p.userRotationDeg = rotation;
+    p.autoRotateLandscape = flag("video/autoRotateLandscape", p.autoRotateLandscape);
     p.resetViewOnOpen = flag("video/resetViewOnOpen", p.resetViewOnOpen);
     p.sizePolicy = readEnum(s, "window/sizePolicy", p.sizePolicy, sizePolicies);
     const double scale = number("window/lastVideoScale", p.lastVideoScale, .5, 2);
@@ -163,6 +164,7 @@ QString SettingsStore::write(const Preferences &p) const
     writeEnum(s, "playlist/sortDirection", p.sortDirection, sortDirections);
     for (const auto *key : legacyViewKeys) s.remove(key);
     s.setValue("video/userRotationDeg", p.userRotationDeg);
+    s.setValue("video/autoRotateLandscape", p.autoRotateLandscape);
     s.setValue("video/resetViewOnOpen", p.resetViewOnOpen);
     writeEnum(s, "window/sizePolicy", p.sizePolicy, sizePolicies);
     s.setValue("window/lastVideoScale", p.lastVideoScale);

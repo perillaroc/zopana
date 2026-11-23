@@ -80,6 +80,9 @@ public:
     double duration() const { return duration_; }
     bool paused() const { return paused_; }
     int videoRotation() const { return videoRotation_; }
+    int userVideoRotation() const { return userVideoRotation_; }
+    bool autoRotateLandscape() const { return autoRotateLandscape_; }
+    void setAutoRotateLandscape(bool enabled);
     quint64 videoTransformVersion() const { return videoTransformVersion_; }
     bool videoTransformReady() const { return videoOutputReady_ && state_ == State::Loaded && !recovering_ && rendererReady_; }
     void setInitialPaused(bool paused) { if (state_ == State::Loading && !recovering_) pauseTarget_ = paused; }
@@ -102,6 +105,7 @@ signals:
     void detailsChanged();
     void chaptersChanged();
     void preferenceTargetChanged();
+    void autoRotateLandscapeChanged(bool enabled);
     void notice(const QString &message, bool loopPointConfirmation = false);
     void sourceImageReady(const QImage &image, quint64 generation, quint64 renderEpoch, quint64 transformVersion,
                           int rotation, const QString &path, double position);
@@ -148,6 +152,7 @@ private:
     };
     bool submitControl(Command command, const char **args, const QString &subject = {}, const QVariant &value = {});
     void applyVolume();
+    void setPropertyTarget(const QString &name, QVariant target);
     bool issueProperty(const QString &name, const QVariant &value, Command command = Command::Property);
     bool readProperty(const QString &name, Command command = Command::ReadProperty);
     void applyProperty(const QString &name, const QVariant &value);
@@ -155,7 +160,8 @@ private:
     void publishFileProperties();
     void updateTracks();
     void updateChapters();
-    void resetFileDetails();
+    void resetFileDetails(bool recovery = false);
+    void applyVideoRotation();
     void invalidateVideoOutput(int target);
     void confirmVideoOutput();
     struct Seek { double target; std::optional<double> origin; bool undo = false, backwardFrame = false; };
@@ -223,9 +229,11 @@ private:
     bool trackPreferencesPending_=false,skipResumeNext_=false,resumeAllowed_=true,automaticOpen_=false;
     QSize videoSize_, reportedVideoSize_;
     int videoRotation_ = 0, reportedRotation_ = 0;
+    int userVideoRotation_ = 0;
     std::optional<int> rotationBase_, expectedRotation_;
     quint64 videoTransformVersion_ = 0;
     bool videoOutputReady_ = false;
+    bool autoRotateLandscape_ = false, landscapeVideo_ = false;
     int64_t selectedEntry_ = 0; // ID returned by the latest loadfile command.
     int64_t eventEntry_ = 0;    // ID from START_FILE, also identifies FILE_LOADED.
     State eventState_ = State::Idle;

@@ -190,7 +190,8 @@ void SessionController::captureRuntime(Preferences &p) const
     p.subtitleVisible=player_.propertyTarget("sub-visibility").toBool();
     p.audioDelay=player_.propertyTarget("audio-delay").toDouble();
     p.subtitleDelay=player_.propertyTarget("sub-delay").toDouble();
-    p.userRotationDeg = player_.propertyTarget("video-rotate").toInt();
+    p.userRotationDeg = player_.userVideoRotation();
+    p.autoRotateLandscape = player_.autoRotateLandscape();
     p.sizePolicy = window_.sizePolicy();
     p.lastVideoScale = window_.lastVideoScale();
     p.repeatMode=playlist_->repeatMode();
@@ -220,6 +221,7 @@ void SessionController::applyPlaybackSettings(const Preferences &p)
     player_.setMediaProperty("sub-delay", p.subtitleDelay);
     player_.setMediaProperty("sub-scale", p.subtitleScale);
     player_.setMediaProperty("video-rotate", p.userRotationDeg);
+    player_.setAutoRotateLandscape(p.autoRotateLandscape);
 }
 
 bool SessionController::applyDialogChanges(const Preferences &draft, const SettingsEdits &edits)
@@ -269,8 +271,7 @@ bool SessionController::commitPreferences(Preferences p, bool resetAll)
     restoring_=true;
     applySettings();
     window_.setWindowSizing(preferences_.sizePolicy, preferences_.lastVideoScale);
-    if (player_.propertyTarget("video-rotate").toInt() != preferences_.userRotationDeg)
-        player_.setMediaProperty("video-rotate", preferences_.userRotationDeg);
+    player_.setMediaProperty("video-rotate", preferences_.userRotationDeg);
     if(wasRecording && !preferences_.recordHistory) {
         recordCurrent_ = false;
         discardResume();

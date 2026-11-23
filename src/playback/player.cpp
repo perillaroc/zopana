@@ -207,7 +207,7 @@ void Player::queueLoad(bool recovery)
         undoPosition_.reset();
     }
     engineLoaded_ = false;
-    resetFileDetails();
+    resetFileDetails(recovery);
     clearSeek();
     seekable_ = false; duration_ = fps_ = sampleRate_ = 0;
     emit audioAvailableChanged(false);
@@ -700,7 +700,7 @@ void Player::handleReply(const mpv_event &event)
         if (request.command == Command::Property) {
             propertyInFlight_.remove(request.subject);
             if (current) {
-                if (targets_.contains(request.subject) && !samePropertyValue(targets_[request.subject],request.value)) setMediaProperty(request.subject, targets_[request.subject]);
+                if (targets_.contains(request.subject) && !samePropertyValue(targets_[request.subject],request.value)) setPropertyTarget(request.subject, targets_[request.subject]);
                 else if (event.error < 0) {
                     targets_.remove(request.subject);
                     if (request.subject == "video-rotate") invalidateVideoOutput(propertyTarget("video-rotate").toInt());
@@ -710,7 +710,7 @@ void Player::handleReply(const mpv_event &event)
                 else if (samePropertyValue(properties_.value(request.subject),request.value)) targets_.remove(request.subject);
             }
             if (request.subject == "aid" && !propertyInFlight_.contains("aid") && targets_.contains("video-rotate"))
-                setMediaProperty("video-rotate", targets_.value("video-rotate"));
+                setPropertyTarget("video-rotate", targets_.value("video-rotate"));
             if (request.subject == "video-rotate") confirmVideoOutput();
         }
         if (request.command == Command::Subtitle && current && event.error >= 0) {
@@ -865,7 +865,7 @@ void Player::propertyChanged(const mpv_event &event)
     }
 }
 
-void Player::resetFileDetails()
+void Player::resetFileDetails(bool recovery)
 {
     framePending_ = false;
     videoOutputObserved_ = false;
@@ -874,6 +874,10 @@ void Player::resetFileDetails()
     rotationBase_.reset();
     expectedRotation_.reset();
     videoOutputReady_ = false;
+    if (!recovery && landscapeVideo_) {
+        landscapeVideo_ = false;
+        if (autoRotateLandscape_) applyVideoRotation();
+    }
     for (const auto &name : {"aid","sid","ab-loop-a","ab-loop-b","video-params","audio-params","video-codec","audio-codec-name","file-format","container-fps"}) {
         properties_.remove(name); targets_.remove(name);
     }
@@ -899,6 +903,16 @@ void Player::confirmVideoOutput()
     // The output angle includes the container orientation and the user adjustment.
     expectedRotation_.reset();
     rotationBase_ = normalizedRotation(reportedRotation_ - target);
+    // Remove the extra angle from the displayed size before classifying the video.
+    const QSize naturalSize = target % 180 == 90 ? reportedVideoSize_.transposed() : reportedVideoSize_;
+    const bool landscape = naturalSize.width() > naturalSize.height();
+    if (landscapeVideo_ != landscape) {
+        landscapeVideo_ = landscape;
+        if (autoRotateLandscape_) {
+            applyVideoRotation();
+            return;
+        }
+    }
     if (videoOutputReady_ && videoSize_ == reportedVideoSize_ && videoRotation_ == reportedRotation_) return;
     videoOutputReady_ = true;
     ++videoTransformVersion_;
@@ -907,6 +921,21 @@ void Player::confirmVideoOutput()
     std::fprintf(stderr, "video display size: %dx%d (%d degrees)\n", videoSize_.width(), videoSize_.height(), videoRotation_);
     emit videoSizeChanged(videoSize_);
     emit videoTransformChanged();
+}
+
+void Player::setAutoRotateLandscape(bool enabled)
+{
+    if (autoRotateLandscape_ == enabled) return;
+    autoRotateLandscape_ = enabled;
+    applyVideoRotation();
+    emit autoRotateLandscapeChanged(enabled);
+    emit preferenceTargetChanged();
+}
+
+void Player::applyVideoRotation()
+{
+    const int autoAngle = autoRotateLandscape_ && landscapeVideo_ ? 90 : 0;
+    setPropertyTarget("video-rotate", normalizedRotation(userVideoRotation_ + autoAngle));
 }
 
 bool Player::issueProperty(const QString &name, const QVariant &value, Command command)
@@ -932,9 +961,21 @@ void Player::setMediaProperty(const QString &name, const QVariant &value)
         bool valid = false;
         const int degrees = value.toInt(&valid);
         if (!valid || degrees % 90 != 0) return;
-        target = normalizedRotation(degrees);
+        const int rotation = normalizedRotation(degrees);
+        if (userVideoRotation_ == rotation) return;
+        userVideoRotation_ = rotation;
+        applyVideoRotation();
+        emit preferenceTargetChanged();
+        return;
     } else if (name != "aid" && name != "sid" && name != "ab-loop-a" && name != "ab-loop-b"
         && name != "sub-visibility" && name != "audio-pitch-correction") return;
+    setPropertyTarget(name, target);
+}
+
+void Player::setPropertyTarget(const QString &name, QVariant target)
+{
+    const bool global = globalProperty(name);
+    if (!handle_ || closing_ || (!global && state_ != State::Loaded)) return;
     const auto previous = propertyTarget(name);
     if (name == "video-rotate" && previous.toInt() == target.toInt() && !targets_.contains(name)) return;
     targets_[name] = target;
