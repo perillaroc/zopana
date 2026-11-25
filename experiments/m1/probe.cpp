@@ -5,6 +5,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QFile>
@@ -18,6 +19,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QSet>
 #include <QShortcut>
 #include <QSignalSpy>
@@ -122,6 +124,43 @@ public:
         require("seek capability available", until([this] { return widget<QSlider>("seekSlider")->isEnabled(); }));
     }
 
+    void checkVideoContextMenu()
+    {
+        require("video ready for the context menu", until([this] { return video->canCapture(); }));
+        const bool general = QApplication::isEffectEnabled(Qt::UI_General);
+        QApplication::setEffectEnabled(Qt::UI_General, true);
+        const bool animated = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
+        const bool faded = QApplication::isEffectEnabled(Qt::UI_FadeMenu);
+        QApplication::setEffectEnabled(Qt::UI_FadeMenu, true);
+        const auto restoreEffects = qScopeGuard([=] {
+            QApplication::setEffectEnabled(Qt::UI_FadeMenu, faded);
+            QApplication::setEffectEnabled(Qt::UI_AnimateMenu, animated);
+            QApplication::setEffectEnabled(Qt::UI_General, general);
+        });
+
+        auto *menu = widget<QMenu>("videoContextMenu");
+        const QPoint point = video->rect().center();
+        QContextMenuEvent event(QContextMenuEvent::Mouse, point, video->mapToGlobal(point));
+        QElapsedTimer clock;
+        clock.start();
+        QApplication::sendEvent(video, &event);
+        require("video context menu opens fully visible without fading", QApplication::activePopupWidget() == menu
+            && menu->windowOpacity() == 1.0);
+        std::printf("video context menu opened in %lld ms\n", clock.elapsed());
+        check("opening the video context menu preserves Qt menu effects", QApplication::isEffectEnabled(Qt::UI_AnimateMenu)
+            && QApplication::isEffectEnabled(Qt::UI_FadeMenu));
+
+        const double position = player.position();
+        QSignalSpy swaps(video, &QOpenGLWidget::frameSwapped);
+        check("video keeps repainting and playing with the context menu open", until([&] {
+            return swaps.count() >= 3 && player.position() > position + .1;
+        }) && menu->isVisible() && !player.paused());
+        QTest::keyClick(menu, Qt::Key_Escape);
+        require("Escape closes the video context menu and returns to the player", !menu->isVisible()
+            && QTest::qWaitForWindowActive(&window));
+        video->setFocus();
+    }
+
     void layoutMatrix(const QString &stateName)
     {
         for (const auto size : {QSize(1120, 720), QSize(800, 500), QSize(640, 400)}) {
@@ -193,6 +232,7 @@ public:
             && !widget<QLabel>("durationTimeLabel")->isVisible());
         layoutMatrix("idle");
         openFromKeyboard("grid.mp4");
+        checkVideoContextMenu();
         QTest::keyClick(video, Qt::Key_Space);
         require("Space pauses", until([this] { return paused(); }));
         layoutMatrix("paused");

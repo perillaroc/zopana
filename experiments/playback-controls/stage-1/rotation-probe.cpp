@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QOpenGLFunctions>
 #include <QPushButton>
 #include <QScreen>
 #include <QScopeGuard>
@@ -145,7 +146,7 @@ public:
         require(observer_ != nullptr, "event observer created");
         QObject::connect(&player_, &Player::videoSizeChanged, &window_, [this](QSize size) { display_ = size; });
         QObject::connect(&player_, &Player::mediaChanged, &window_, [this](auto state) {
-            if (state == Player::State::Loading && !player_.lastLoadWasRecovery()) player_.setInitialPaused(true);
+            if (state == Player::State::Loading && !player_.lastLoadWasRecovery()) player_.setInitialPaused(openPaused_);
         });
         player_.setMuted(true);
         window_.resize(1120, 760);
@@ -267,11 +268,11 @@ private:
         require(check && check->isVisible() && check->isEnabled() && !check->isChecked(),
             "playback controls expose an unchecked auto rotation switch");
 
-        const auto shows = [this](const Sample &sample, int angle) {
+        const auto shows = [this](const Sample &sample, int angle, bool paused = true) {
             QSize size = sample.unrotated;
             if (angle % 180 == 90) size.transpose();
             return until([&] {
-                return player_.path() == fixtures_.filePath(sample.file) && player_.paused()
+                return player_.path() == fixtures_.filePath(sample.file) && player_.paused() == paused
                     && player_.videoTransformReady() && video_->canCaptureTransform(player_.videoTransformVersion())
                     && display_ == size && player_.videoRotation() == angle && corners(frame()) == cornerOrders[angle / 90];
             });
@@ -290,14 +291,33 @@ private:
         require(shows(landscape, 90) && player_.userVideoRotation() == 0, "manual reset leaves auto rotation active");
 
         const Sample portrait{"portrait.mp4", {540, 960}};
-        const auto openAndCheck = [&](const Sample &sample, int angle) {
+        const auto openAndCheck = [&](const Sample &sample, int angle, bool paused = true) {
+            QString firstCorners;
+            bool firstReady = false;
+            const auto connection = QObject::connect(video_, &QOpenGLWidget::frameSwapped, &window_, [&] {
+                if (!firstCorners.isEmpty()) return;
+                // Read the painted FBO without invoking paintGL again.
+                QImage image(video_->size() * video_->devicePixelRatioF(), QImage::Format_RGBA8888);
+                video_->makeCurrent();
+                video_->context()->functions()->glReadPixels(0, 0, image.width(), image.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
+                video_->doneCurrent();
+                firstCorners = corners(image.flipped(Qt::Vertical));
+                firstReady = player_.videoTransformReady();
+            });
+            const auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
+            openPaused_ = paused;
             player_.openFile(fixtures_.filePath(sample.file), 42);
-            require(shows(sample, angle), QString("auto rotation chooses the correct angle on opening %1").arg(sample.file));
+            openPaused_ = true;
+            require(until([&] { return !firstCorners.isEmpty(); }) && firstReady && firstCorners == cornerOrders[angle / 90],
+                QString("first displayed frame has the final rotation for %1").arg(sample.file));
+            require(shows(sample, angle, paused), QString("auto rotation chooses the correct angle on opening %1").arg(sample.file));
         };
         openAndCheck(portrait, 0);
         openAndCheck(metadataPortrait, metadataPortrait.metadataRotation);
         openAndCheck(square, 0);
-        openAndCheck(landscape, 90);
+        openAndCheck(landscape, 90, false);
+        require(until([&] { return player_.position() > .1; }), "the rotated landscape video begins playing");
+        player_.setPaused(true);
         check->click();
         require(shows(landscape, 0), "auto rotation can be turned off after changing files");
     }
@@ -801,6 +821,7 @@ private:
     QJsonObject &report_;
     QSize display_;
     double dpr_ = 0;
+    bool openPaused_ = true;
 };
 }
 

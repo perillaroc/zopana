@@ -237,7 +237,11 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     video_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(video_, &QWidget::customContextMenuRequested, this, [this, context](QPoint point) {
         video_->cancelInput();
+        // Qt fades the Windows popup by changing its opacity on the GUI thread.
+        const bool animated = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
+        if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
         context->popup(video_->mapToGlobal(point.x() < 0 ? video_->rect().center() : point));
+        if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, true);
     });
     connect(video_, &VideoWidget::fullscreenRequested, action(PlayerActions::Fullscreen), &QAction::trigger);
     connect(video_, &VideoWidget::viewChanged, this, [this] {

@@ -520,6 +520,9 @@ void VideoWidget::paintGL()
     if (!hasFrame_ || !view_.valid()) {
         if (newFrame)
             skipFrame();
+        // libmpv can change GL bindings during reconfiguration even when skipping a frame.
+        gl->glBindFramebuffer(GL_FRAMEBUFFER, destination);
+        gl->glDisable(GL_SCISSOR_TEST);
         gl->glClearColor(0, 0, 0, 1);
         gl->glClear(GL_COLOR_BUFFER_BIT);
         return;
