@@ -80,6 +80,12 @@ QList<quint64> rows(const PlaylistModel &model)
     return ids;
 }
 
+QAction *menuAction(const QMenu &menu, const QString &text)
+{
+    for (auto *action : menu.actions()) if (action->text() == text) return action;
+    return nullptr;
+}
+
 void comparators(Report &report, const QDir &media)
 {
     QLocale::setDefault(QLocale::c());
@@ -261,14 +267,26 @@ void Suite::interfaces()
     auto *progress = panel.findChild<QProgressBar *>("playlistSortProgress");
     const auto *rightClick = panel.findChild<QMenu *>("playlistContextMenu");
     const auto *mainPlay = window.findChild<QMenu *>("playMenu");
-    const auto sameCommand = [&](const QMenu *sorting) {
-        return sorting && sorting->actions().contains(act(PlayerActions::SortAgain))
-            && sorting->actions().at(1)->menu()->actions().contains(act(PlayerActions::SortDurationDesc));
-    };
     auto *order = button ? button->menu() : nullptr;
-    check(button && button->isVisible() && rightClick && mainPlay && sameCommand(order)
-        && rightClick->actions().contains(order->menuAction()) && sameCommand(mainPlay->findChild<QMenu *>("playlistSortMenu")),
-        "toolbar, main menu and context menu share sort commands");
+    const auto *mainSort = mainPlay ? mainPlay->findChild<QMenu *>("playlistSortMenu") : nullptr;
+    const auto commands = [](const QMenu &menu) {
+        auto items = menu.actions();
+        items.removeIf([](auto *action) { return action->isSeparator(); });
+        return items;
+    };
+    check(button && button->isVisible() && rightClick && order && mainSort
+        && rightClick->actions().contains(order->menuAction()) && commands(*mainSort) == commands(*order),
+        "toolbar, main menu and context menu share a sort menu's actions");
+    const auto options = order->actions();
+    check(std::none_of(options.begin(), options.end(), [](auto *action) { return action->menu(); })
+        && options.contains(act(PlayerActions::SortAgain)), "direction and field options are directly in the sort menu");
+    auto *ascending = menuAction(*order, "正序");
+    auto *descending = menuAction(*order, "反序");
+    auto *byName = menuAction(*order, "文件名");
+    auto *byAdded = menuAction(*order, "添加顺序");
+    check(ascending && descending && byName && byAdded && ascending->isChecked() && byName->isChecked()
+        && !descending->isChecked() && !byAdded->isChecked() && !descending->isEnabled() && !byAdded->isEnabled(),
+        "empty playlist shows the default direction and field with sorting disabled");
     bool openedInFooter = false;
     QTimer::singleShot(100, order, [order, &openedInFooter] {
         openedInFooter = order->isVisible();
@@ -279,6 +297,21 @@ void Suite::interfaces()
     check(!act(PlayerActions::SortDurationDesc)->isEnabled() && act(PlayerActions::SortDurationDesc)->shortcuts().isEmpty(),
         "empty queue doesn't reorder; sorting has no default shortcut");
     const auto ids = add({"未播放 第02集.mp4", "playing-long.mp4", "audio.m4a"});
+    byAdded->trigger();
+    check(queue.appliedSort() == PlaylistSort{Field::AddedOrder, asc} && rows(model) == ids
+        && ascending->isChecked() && byAdded->isChecked() && !byName->isChecked(),
+        "selecting a field applies it with the current direction");
+    QTimer::singleShot(100, order, [order, descending] {
+        QTest::mouseClick(order, Qt::LeftButton, Qt::NoModifier, order->actionGeometry(descending).center());
+        order->close();
+    });
+    QTest::mouseClick(button, Qt::LeftButton);
+    check(queue.appliedSort() == PlaylistSort{Field::AddedOrder, desc} && rows(model) == (QList<quint64>{ids[2], ids[1], ids[0]})
+        && descending->isChecked() && !ascending->isChecked() && byAdded->isChecked(),
+        "selecting a direction reorders the playlist using the current field");
+    byName->trigger();
+    check(queue.appliedSort() == PlaylistSort{Field::FileName, desc} && descending->isChecked() && byName->isChecked()
+        && !byAdded->isChecked(), "selecting another field keeps the descending direction");
     model.setSubtitles(ids[1], {file("external.srt")});
     queue.play(ids[1]);
     loaded(ids[1]);
@@ -323,12 +356,17 @@ void Suite::interfaces()
     }, "sorting fits in the minimum width detached list");
     auto preferences = session.preferences();
     preferences.shortcuts[act(PlayerActions::SortAgain)->objectName()] = QStringList{"Ctrl+Alt+F8"};
+    preferences.shortcuts[act(PlayerActions::SortAddedDesc)->objectName()] = QStringList{"Ctrl+Alt+F9"};
     check(session.applyPreferences(preferences), "configured a sort shortcut");
     host.window()->activateWindow();
     panel.view()->setFocus();
     ready([&] { return QApplication::activeWindow() == host.window(); }, "detached list receives focus");
     QTest::keyClick(panel.view(), Qt::Key_F8, Qt::ControlModifier | Qt::AltModifier);
     check(rows(model) == ids, "custom sort shortcut works in the detached list");
+    QTest::keyClick(panel.view(), Qt::Key_F9, Qt::ControlModifier | Qt::AltModifier);
+    check(rows(model) == (QList<quint64>{ids[2], ids[1], ids[0]}) && descending->isChecked() && byAdded->isChecked(),
+        "existing field-and-direction shortcut works and updates both menu selections");
+    ascending->trigger();
     act(PlayerActions::SortDurationDesc)->trigger();
     check(progress->isVisible() && busy(), "detached list shows progress and enables Cancel");
     auto *cancel = panel.findChild<QToolButton *>("playlistCancelSortButton");
@@ -472,8 +510,12 @@ void Suite::writePreferences()
 
 void Suite::readPreferences()
 {
+    const auto *order = panel.findChild<QToolButton *>("playlistSortButton")->menu();
+    const auto *direction = menuAction(*order, "反序");
+    const auto *field = menuAction(*order, "时长");
     check(queue.lastSort() == PlaylistSort{Field::Duration, desc} && !model.rowCount() && !queue.appliedSort()
-        && act(PlayerActions::SortDurationDesc)->isChecked(), "fresh process restores condition with an empty, unsorted playlist");
+        && direction && field && direction->isChecked() && field->isChecked(),
+        "fresh process restores both menu selections with an empty, unsorted playlist");
     const auto ids = add({"未播放 第02集.mp4", "playing-long.mp4"});
     check(rows(model) == ids, "restored preference doesn't auto-sort added files");
     act(PlayerActions::SortAgain)->trigger();

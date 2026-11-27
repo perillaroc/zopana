@@ -97,7 +97,7 @@ PlayerActions::Id sortAction(PlaylistSort sort)
 
 QString directionText(SortDirection direction)
 {
-    return direction == SortDirection::Ascending ? QStringLiteral("升序") : QStringLiteral("降序");
+    return direction == SortDirection::Ascending ? QStringLiteral("正序") : QStringLiteral("反序");
 }
 
 bool timelineNavigationKey(QKeyCombination key)
@@ -109,7 +109,8 @@ bool timelineNavigationKey(QKeyCombination key)
 }
 
 PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surface)
-    : QObject(&window), window_(window), surface_(surface), video_(&video)
+    : QObject(&window), window_(window), surface_(surface), video_(&video),
+      sortDirectionActions_(new QActionGroup(this)), sortFieldActions_(new QActionGroup(this))
 {
     static_assert(std::size(definitions) == Count);
     for (int i = 0; i < Count; ++i) {
@@ -177,17 +178,33 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     view(ShuffleToggle, {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R)});
     get(ShuffleToggle)->setCheckable(true);
     setPlaybackOrderState(RepeatMode::None, false);
-    auto *sort = new QActionGroup(this);
+    auto *sortCommands = new QActionGroup(this);
     for (auto direction : {SortDirection::Ascending, SortDirection::Descending}) {
+        auto *directionAction = sortDirectionActions_->addAction(directionText(direction));
+        directionAction->setCheckable(true);
+        directionAction->setData(int(direction));
         for (int field = 0; field < sortFields; ++field) {
             const PlaylistSort choice{SortField(field), direction};
             auto *action = get(sortAction(choice));
             action->setCheckable(true);
             action->setText(QStringLiteral("%1（%2）").arg(action->text(), directionText(direction)));
-            sort->addAction(action);
+            sortCommands->addAction(action);
             connect(action, &QAction::triggered, this, [this, choice] { emit playlistSortRequested(choice); });
         }
     }
+    for (int field = 0; field < sortFields; ++field) {
+        auto *action = sortFieldActions_->addAction(QString::fromUtf8(definitions[SortFileNameAsc + field].text));
+        action->setCheckable(true);
+        action->setData(field);
+    }
+    const auto sortBySelection = [this] {
+        const auto field = SortField(sortFieldActions_->checkedAction()->data().toInt());
+        const auto direction = SortDirection(sortDirectionActions_->checkedAction()->data().toInt());
+        get(sortAction({field, direction}))->trigger();
+    };
+    connect(sortDirectionActions_, &QActionGroup::triggered, this, sortBySelection);
+    connect(sortFieldActions_, &QActionGroup::triggered, this, sortBySelection);
+    setPlaylistSortState({}, 0);
     get(CancelSort)->setEnabled(false);
     view(AudioNext,{QKeySequence(Qt::Key_J)});
     view(AudioDelayLess,{QKeySequence(Qt::SHIFT|Qt::Key_Comma),QKeySequence(Qt::SHIFT|Qt::Key_Less)},true);
@@ -270,10 +287,9 @@ QMenu *PlayerActions::playlistSortMenu(QWidget *parent) const
     const auto updateIcon = [menu, sortAgain] { menu->setIcon(sortAgain->icon()); };
     connect(sortAgain, &QAction::changed, menu, updateIcon);
     updateIcon();
-    for (auto direction : {SortDirection::Ascending, SortDirection::Descending}) {
-        auto *group = menu->addMenu(directionText(direction));
-        for (int field = 0; field < sortFields; ++field) group->addAction(get(sortAction({SortField(field), direction})));
-    }
+    menu->addActions(sortDirectionActions_->actions());
+    menu->addSeparator();
+    menu->addActions(sortFieldActions_->actions());
     menu->addSeparator();
     for (auto id : {SortAgain, ReverseQueue, ShuffleQueue, CancelSort}) menu->addAction(get(id));
     return menu;
@@ -282,6 +298,10 @@ QMenu *PlayerActions::playlistSortMenu(QWidget *parent) const
 void PlayerActions::setPlaylistSortState(PlaylistSort last, int count)
 {
     get(sortAction(last))->setChecked(true);
+    sortDirectionActions_->actions().at(int(last.direction))->setChecked(true);
+    sortFieldActions_->actions().at(int(last.field))->setChecked(true);
+    sortDirectionActions_->setEnabled(count > 0);
+    sortFieldActions_->setEnabled(count > 0);
     get(SortAgain)->setText(QStringLiteral("按上次条件重新排序（%1）").arg(sortLabel(last)));
     for (int id = SortFileNameAsc; id <= SortAgain; ++id) actions_[id]->setEnabled(count > 0);
     for (auto id : {ReverseQueue, ShuffleQueue}) get(id)->setEnabled(count > 1);

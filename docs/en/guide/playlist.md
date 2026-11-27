@@ -57,7 +57,7 @@ Over the video, press **PageUp/PageDown** to play the previous or next item. Rig
 
 ## Sort, reverse, and shuffle the list {#sort-playlist}
 
-Click the **Sort Playlist** (列表排序) icon at the bottom of the playlist, or choose it in the Playback (播放) menu or the playlist context menu. Choose ascending or descending order and a field.
+Click the **Sort Playlist** (列表排序) icon at the bottom of the playlist, or choose it in the Playback (播放) menu or the playlist context menu. The menu has separate options for direction (**Ascending** / 正序 or **Descending** / 反序) and sort field. Changing either option reorders the list using the other current selection.
 
 | Field | Sort order |
 | --- | --- |

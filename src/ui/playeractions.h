@@ -11,6 +11,7 @@
 #include <optional>
 
 class QAction;
+class QActionGroup;
 class QKeyEvent;
 class QMenu;
 class QWidget;
@@ -86,6 +87,7 @@ private:
     bool continuesSeekKey(const QKeyEvent &event);
     QWidget &window_, &surface_;
     QPointer<VideoWidget> video_;
+    QActionGroup *sortDirectionActions_, *sortFieldActions_;
     std::array<QAction *, Count> actions_{};
     std::array<QString, Count> appliedIconNames_;
     qint64 iconPaletteKey_ = 0;
