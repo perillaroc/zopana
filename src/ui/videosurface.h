@@ -32,7 +32,9 @@ protected:
 
 private:
     void arrange();
+    void positionEmptyState();
     void positionNotices();
+    void raiseNotice(QWidget *notice);
     VideoWidget *video_;
     QLabel *referenceImage_, *referenceNotice_;
     QWidget *controls_ = nullptr;
@@ -41,5 +43,6 @@ private:
     QToolButton *captureFolder_;
     QTimer osdTimer_;
     bool fullscreen_ = false;
+    bool empty_ = false;
     int topInset_ = 0;
 };

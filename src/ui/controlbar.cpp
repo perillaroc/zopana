@@ -303,12 +303,17 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     seek_->setAccessibleName(QStringLiteral("播放进度"));
     seek_->setRange(0, 0); seek_->setPageStep(10000); seek_->setSingleStep(1000); seek_->setMinimumHeight(24);
     timeline->addWidget(seek_, 1);
-    auto *time = new QHBoxLayout;
-    time->setSpacing(4);
-    time->addWidget(current_);
-    time->addWidget(new QLabel("/"));
-    time->addWidget(duration_);
-    timeline->addLayout(time);
+
+    volumeButton_ = button(actions.get(PlayerActions::Mute), "volumeButton");
+    volumeButton_->setFixedSize(32, 24);
+    timeline->addWidget(volumeButton_);
+    connect(actions.get(PlayerActions::Mute), &QAction::changed, this, [this] { setVolume(volumeValue_); });
+    volume_ = new QSlider(Qt::Horizontal); volume_->setRange(0, 100); volume_->setValue(100);
+    volume_->setFixedWidth(96); volume_->setMinimumHeight(24);
+    volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(QStringLiteral("音量"));
+    timeline->addWidget(volume_);
+    connect(volume_, &QSlider::valueChanged, this, &ControlBar::volumeRequested);
+
     seek_->hover = new QLabel(parent ? parent : this); seek_->hover->setObjectName("seekHoverTime");
     seek_->hover->setAttribute(Qt::WA_TransparentForMouseEvents); seek_->hover->setAutoFillBackground(true); seek_->hover->setTextFormat(Qt::PlainText);
     seek_->hover->setBackgroundRole(QPalette::Button); seek_->hover->setMargin(6); seek_->hover->setFrameShape(QFrame::StyledPanel); seek_->hover->hide();
@@ -321,21 +326,20 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     play_->setFixedSize(32, 32); row->addWidget(play_);
     connect(actions.get(PlayerActions::PlayPause), &QAction::changed, this, [this] { refreshIcons(); });
     row->addWidget(button(actions.get(PlayerActions::Stop), "stopButton"));
-    auto *back = new SeekButton(actions.get(PlayerActions::BackSmall), actions.get(PlayerActions::Previous));
-    auto *forward = new SeekButton(actions.get(PlayerActions::ForwardSmall), actions.get(PlayerActions::Next));
-    back->setObjectName("backButton"); forward->setObjectName("forwardButton");
-    row->addWidget(back); row->addWidget(forward);
+    back_ = new SeekButton(actions.get(PlayerActions::BackSmall), actions.get(PlayerActions::Previous));
+    forward_ = new SeekButton(actions.get(PlayerActions::ForwardSmall), actions.get(PlayerActions::Next));
+    back_->setObjectName("backButton"); forward_->setObjectName("forwardButton");
+    row->addWidget(back_); row->addWidget(forward_);
     row->addWidget(button(actions.get(PlayerActions::Open), "openButton"));
+    auto *time = new QHBoxLayout;
+    time->setContentsMargins(12, 0, 0, 0);
+    time->setSpacing(4);
+    time->addWidget(current_);
+    durationSeparator_ = new QLabel("/");
+    time->addWidget(durationSeparator_);
+    time->addWidget(duration_);
+    row->addLayout(time);
     row->addStretch();
-
-    volumeButton_ = button(actions.get(PlayerActions::Mute), "volumeButton");
-    volumeButton_->setFixedSize(32, 32); row->addWidget(volumeButton_);
-    connect(actions.get(PlayerActions::Mute), &QAction::changed, this, [this] { setVolume(volumeValue_); });
-    volume_ = new QSlider(Qt::Horizontal); volume_->setRange(0, 100); volume_->setValue(100);
-    volume_->setFixedWidth(96); volume_->setMinimumHeight(24);
-    volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(QStringLiteral("音量"));
-    row->addWidget(volume_);
-    connect(volume_, &QSlider::valueChanged, this, &ControlBar::volumeRequested);
 
     rateButton_ = new QToolButton;
     rateButton_->setObjectName("playbackRateButton");
@@ -445,5 +449,11 @@ void ControlBar::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     volume_->setFixedWidth(qBound(48, width() / 10, 96));
+    const bool showDuration = width() >= 424;
+    current_->setVisible(width() >= 360);
+    durationSeparator_->setVisible(showDuration);
+    duration_->setVisible(showDuration);
+    back_->setVisible(width() >= 284);
+    forward_->setVisible(width() >= 284);
     rateButton_->setVisible(width() >= 460);
 }

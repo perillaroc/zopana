@@ -61,6 +61,7 @@ signals:
     void volumeStepsRequested(double steps);
     void playbackToggleRequested();
     void fullscreenRequested();
+    void windowMoveRequested();
     void zoomChanged(double scale);
     void viewChanged();
 

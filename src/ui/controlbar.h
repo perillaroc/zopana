@@ -45,8 +45,8 @@ private:
     PlayerActions &actions_;
     SeekSlider *seek_;
     QSlider *volume_;
-    QLabel *current_, *duration_;
-    QToolButton *play_, *volumeButton_, *rateButton_;
+    QLabel *current_, *durationSeparator_, *duration_;
+    QToolButton *play_, *back_, *forward_, *volumeButton_, *rateButton_;
     bool muted_ = false;
     bool audioAvailable_ = false;
     double volumeValue_ = 100;

@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QOpenGLFunctions>
 #include <QPushButton>
 #include <QScreen>
@@ -171,6 +172,8 @@ public:
     {
         require(dpr_ == expectedDpr && video_->devicePixelRatioF() == dpr_, "window and widget DPR match the requested sample");
         sizingCenter();
+        compactWindow();
+        standardDrag();
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
         const Sample square{"square.mp4",{722,722}}, wide{"wide-1080.mp4",{1920,1080}};
         keepWindowSize(wide, rotated);
@@ -262,6 +265,83 @@ private:
         player_.seek(2.4);
         require(until([&] { return std::abs(player_.position()-2.4)<.04 && !property("seeking").toBool(); }), "paused position ready");
         QTest::qWait(80);
+    }
+
+    void compactWindow()
+    {
+        const QRect original = window_.geometry();
+        window_.resize(640, 400);
+        QTest::qWait(50);
+        const auto find = [this](const char *name) { return window_.findChild<QWidget *>(name); };
+        auto *bar = find("controlBar");
+        auto *top = find("playerTopBar");
+        auto *seek = find("seekSlider");
+        auto *volume = find("volumeSlider");
+        auto *mute = find("volumeButton");
+        auto *time = find("currentTimeLabel");
+        auto *duration = find("durationTimeLabel");
+        auto *open = find("openButton");
+        auto *emptyOpen = find("emptyOpenButton");
+        require(bar && top && seek && volume && mute && time && duration && open && emptyOpen, "compact window controls exist");
+        require(seek->geometry().right() < mute->x() && mute->geometry().right() < volume->x()
+            && volume->geometry().right() >= bar->width() - 12
+            && seek->geometry().center().y() == volume->geometry().center().y()
+            && time->geometry().center().y() == open->geometry().center().y()
+            && open->geometry().right() < time->x() && time->geometry().right() < duration->x(),
+            "volume shares the progress row and the clock follows the Open button");
+        require(window_.grab().save(output_.filePath("window-layout-640.png")), "save the regular toolbar layout");
+
+        MINMAXINFO tracking{};
+        const auto hwnd = reinterpret_cast<HWND>(window_.winId());
+        SendMessageW(hwnd, WM_GETMINMAXINFO, 0, reinterpret_cast<LPARAM>(&tracking));
+        require(tracking.ptMinTrackSize.x > 0 && tracking.ptMinTrackSize.x <= qRound(220 * dpr_)
+            && tracking.ptMinTrackSize.y > 0 && tracking.ptMinTrackSize.y <= qRound(140 * dpr_),
+            "Windows tracks a compact minimum during border resizing");
+        window_.resize(1, 1);
+        QTest::qWait(50);
+        require(window_.size() == window_.minimumSize() && window_.width() <= 220 && window_.height() <= 140,
+            "the window reaches the compact minimum");
+        require(video_->height() > 0 && !emptyOpen->isVisible() && open->isVisible() && volume->isVisible()
+            && find("playPauseButton")->isVisible() && find("windowCloseButton")->isVisible(),
+            "at minimum size the video area and primary controls remain accessible");
+        require(window_.grab().save(output_.filePath("window-layout-minimum.png")), "save the minimum toolbar layout");
+        window_.resize(640, 400);
+        require(until([&] { return emptyOpen->isVisible() && duration->isVisible(); }),
+            "expanding from minimum restores the toolbar and the empty Open button");
+
+        for (int width : {208, 271, 272, 283, 284, 359, 360, 423, 424, 459, 460, 539, 540}) {
+            window_.resize(width, 240);
+            QTest::qWait(20);
+            for (auto *toolbar : {top, bar}) {
+                const auto children = toolbar->findChildren<QWidget *>(Qt::FindDirectChildrenOnly);
+                const auto overflow = std::ranges::find_if(children, [toolbar](QWidget *child) {
+                    return child->isVisible() && !child->size().isEmpty() && !toolbar->rect().contains(child->geometry());
+                });
+                const QString name = overflow == children.end() ? QStringLiteral("all controls") : (*overflow)->objectName();
+                require(overflow == children.end(), QString("%1 fit %2 at %3 DIP").arg(name, toolbar->objectName()).arg(width));
+            }
+        }
+        window_.setGeometry(original);
+    }
+
+    void standardDrag()
+    {
+        action(PlayerActions::StandardMode)->trigger();
+        action(PlayerActions::Fullscreen)->trigger();
+        require(until([&] { return window_.isFullScreen(); }), "fullscreen ready for a synthetic video drag");
+        QSignalSpy moves(video_, &VideoWidget::windowMoveRequested);
+        QSignalSpy toggles(video_, &VideoWidget::playbackToggleRequested);
+        const QPoint press = video_->rect().center();
+        QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, press);
+        const QPoint dragged = press + QPoint(QApplication::startDragDistance() + 20, 0);
+        QMouseEvent motion(QEvent::MouseMove, dragged, video_->mapToGlobal(dragged), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(video_, &motion);
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        require(moves.count() == 1 && toggles.isEmpty() && window_.isFullScreen(),
+            "crossing the drag threshold requests a window move and cancels the click even after returning to the press point");
+        action(PlayerActions::Fullscreen)->trigger();
+        action(PlayerActions::FeatureMode)->trigger();
     }
 
     void autoRotation(const Sample &landscape, const Sample &metadataPortrait, const Sample &square)

@@ -56,8 +56,10 @@ private:
     void exportPlaylistFile();
     void addFolder();
     QMenu *setupTopBar();
+    void updateTopBarLayout();
     void updateWindowButtons();
     void updateFraming();
+    void updateRateLabel();
     void enableResizeFrame();
     void setupPlaylist();
     void updatePlaylistActions();
@@ -84,7 +86,7 @@ private:
     QWidget *topBar_ = nullptr;
     QLabel *title_ = nullptr, *zoomLabel_ = nullptr, *rateLabel_ = nullptr;
     QToolButton *menuButton_ = nullptr, *minimize_ = nullptr, *maximize_ = nullptr, *close_ = nullptr;
-    QToolButton *fitButton_ = nullptr;
+    QToolButton *modeButton_ = nullptr, *fullscreenButton_ = nullptr, *fitButton_ = nullptr;
     PlayerActions *actions_ = nullptr;
     QSplitter *splitter_ = nullptr;
     QList<QMenu *> rotationMenus_;

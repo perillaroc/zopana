@@ -6,7 +6,7 @@ The player starts in **Zoom and Pan** (缩放拖动) on first launch. The button
 | --- | --- | --- |
 | Scroll the mouse wheel | Scroll up or down to zoom around the pointer. Each notch changes the scale by about 15%, from 1× to 8×. Pointing at a black bar uses the nearest edge of the picture. | Scroll up or down to adjust volume. Each notch changes it by 5 percentage points, from 0% to 100%. Smaller wheel steps adjust it proportionally. |
 | Left-click | Use the playback button to pause or resume. | Playback toggles after the system double-click interval confirms a single click. |
-| Hold the left button and drag | Pan the picture until it reaches an edge. Release the button or change focus to end the drag. | Dragging past the system drag threshold cancels the click. |
+| Hold the left button and drag | Pan the picture until it reaches an edge. Release the button or change focus to end the drag. | Move the window once the pointer passes the system drag threshold. The window stays in place in full screen. |
 | Double-click | Toggle full screen. | Toggle full screen without pausing or resuming playback. |
 | Ctrl+scroll | Zoom around the pointer. | Zoom around the pointer in Normal Playback mode. |
 

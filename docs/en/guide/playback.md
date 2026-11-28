@@ -1,6 +1,6 @@
 # Playback and windows
 
-Click **Open File** (打开文件) in the center or drop a video into the player. Playback starts automatically and the top bar shows the filename. The first row of the bottom bar shows progress, elapsed time, and total duration. The second row has play or pause, stop, skip back, skip forward, and open file on the left. Volume, speed, the control window, and the playlist are on the right. The volume slider shrinks when the video area is narrow.
+Click **Open File** (打开文件) in the center or drop a video into the player. Playback starts automatically and the top bar shows the filename. The first row of the bottom bar has the progress slider on the left and volume on the right. The second row shows elapsed time and duration next to the playback and open-file buttons, with speed, the control window, and the playlist on the right. As the window narrows, the volume slider shrinks and some controls are hidden.
 
 ## Playback and seeking {#seek-controls}
 
@@ -54,7 +54,7 @@ Choose 50%, 100%, 150%, 200%, or **Fit to Work Area** (适合工作区) under **
 
 Selecting a scale in full screen or while maximized returns to a regular window and applies that scale. These commands resize the current window. The next video uses **Settings → Picture and Window → Window size when opening a video** (打开视频时的窗口大小), which defaults to **Keep window size** (保持窗口大小). Dragging a window edge also selects **Keep window size**. The 50%, 150%, 200%, and Fit to Work Area commands size the window for the full video and use the current framing. The scale commands are available for video files. [Window size preferences](./settings.md#video-and-window)
 
-The left side of the top bar opens the main menu. Full screen, minimize, maximize or restore, and close are on the right. Drag an empty part of the top bar to move the window or double-click that area to maximize or restore it.
+The left side of the top bar opens the main menu. Full screen, minimize, maximize or restore, and close are on the right. Drag an empty part of the top bar to move the window or double-click that area to maximize or restore it. In Normal Playback mode, you can also drag the video area to move the window. Drag an edge or corner to resize it.
 
 Double-click the picture, press **F11**, or press **Enter** over the video to toggle full screen. The number pad Enter key also works. In full screen, the top and bottom bars overlay the picture and hide after 2.5 seconds of inactivity. Move the mouse to the corresponding edge or use the keyboard to reveal them.
 

@@ -61,11 +61,8 @@ void VideoSurface::setOpenAction(QAction *open)
 
 void VideoSurface::setEmptyState(bool empty)
 {
-    if (empty) {
-        emptyState_->move(video_->geometry().center() - QPoint(emptyState_->width() / 2, emptyState_->height() / 2));
-        emptyState_->raise();
-    }
-    emptyState_->setVisible(empty);
+    empty_ = empty;
+    positionEmptyState();
 }
 
 void VideoSurface::setFullscreen(bool fullscreen, int topInset)
@@ -84,7 +81,7 @@ void VideoSurface::showOsd(const QString &kind, const QString &text, int millise
     captureFolder_->hide();
     osd_->setProperty("kind", kind); osd_->setText(text); osd_->setAccessibleDescription(text);
     positionNotices();
-    osd_->show(); osd_->raise(); osdTimer_.start(milliseconds);
+    osd_->show(); raiseNotice(osd_); osdTimer_.start(milliseconds);
 }
 bool VideoSurface::dismissOsd(const QString &kind)
 {
@@ -95,7 +92,7 @@ void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
 {
     showOsd("capture",QStringLiteral("已保存：%1").arg(path),4000);
     captureFolder_->setDefaultAction(openFolder); captureFolder_->setAccessibleName(openFolder->text());
-    captureFolder_->adjustSize(); captureFolder_->show(); captureFolder_->raise();
+    captureFolder_->adjustSize(); captureFolder_->show(); raiseNotice(captureFolder_);
 }
 
 void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice)
@@ -107,7 +104,7 @@ void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice)
         video_->lower();
         referenceNotice_->setText(notice);
         referenceNotice_->adjustSize();
-        referenceNotice_->raise();
+        raiseNotice(referenceNotice_);
     } else {
         referenceImage_->clear();
         referenceNotice_->clear();
@@ -128,6 +125,26 @@ void VideoSurface::positionNotices()
     captureFolder_->move(24, osd_->geometry().bottom() + 6);
 }
 
+void VideoSurface::raiseNotice(QWidget *notice)
+{
+    if (controls_ && !fullscreen_) notice->stackUnder(controls_);
+    else notice->raise();
+}
+
+void VideoSurface::positionEmptyState()
+{
+    if (!emptyState_) return;
+    const QRect viewport = video_->geometry();
+    const QSize size = emptyState_->size();
+    const bool fits = empty_ && viewport.width() >= size.width() && viewport.height() >= size.height();
+    if (fits) {
+        emptyState_->move(viewport.topLeft() + QPoint((viewport.width() - size.width()) / 2,
+                                                     (viewport.height() - size.height()) / 2));
+        emptyState_->raise();
+    }
+    emptyState_->setVisible(fits);
+}
+
 void VideoSurface::arrange()
 {
     QRect viewport = rect();
@@ -139,8 +156,7 @@ void VideoSurface::arrange()
     }
     video_->setGeometry(viewport);
     referenceImage_->setGeometry(viewport);
-    if (emptyState_ && !emptyState_->isHidden())
-        emptyState_->move(viewport.center() - QPoint(emptyState_->width() / 2, emptyState_->height() / 2));
+    positionEmptyState();
     positionNotices();
 }
 

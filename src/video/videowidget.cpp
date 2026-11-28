@@ -314,8 +314,11 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
     }
     if (inputMode_ == InputMode::Feature)
         dragTo(event->position());
-    else if (!withinClickDistance(event->position()))
+    else if (!withinClickDistance(event->position())) {
         leftPressActive_ = false;
+        clickTimer_.stop();
+        emit windowMoveRequested();
+    }
     event->accept();
 }
 

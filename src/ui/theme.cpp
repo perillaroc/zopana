@@ -86,6 +86,7 @@ QToolButton::menu-indicator { image:none; }
 QToolButton#playPauseButton { background:palette(highlight); color:palette(highlighted-text); }
 QToolButton#playPauseButton:disabled { background:palette(alternate-base); }
 QToolButton#playPauseButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlighted-text); }
+QToolButton#volumeButton { padding:2px 6px; }
 QToolButton#windowCloseButton:hover { background:#a82b35; color:white; }
 QWidget#controlWindow QTabWidget::pane { border:0; border-top:1px solid palette(mid); }
 QWidget#controlWindow QTabBar::tab { background:palette(window); color:palette(placeholder-text); border-bottom:2px solid transparent; padding:5px 10px; }
