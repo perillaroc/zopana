@@ -67,6 +67,7 @@ void PlaylistHost::endVideoSizing()
 }
 void PlaylistHost::clearVideoSizing()
 {
+    if (!dockForVideoSize_) return;
     dockForVideoSize_.reset();
     arrange();
 }

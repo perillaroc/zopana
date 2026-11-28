@@ -227,8 +227,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(action(PlayerActions::Scale100), &QAction::triggered, video_, &VideoWidget::resetView);
     for (int i = 0; i < 5; ++i) {
         connect(action(PlayerActions::Id(PlayerActions::Scale50 + i)), &QAction::triggered, this, [this, i] {
-            setWindowSizing(i == 4 ? WindowSizePolicy::FitWorkArea : WindowSizePolicy::VideoScale, i == 4 ? lastVideoScale_ : .5 * (i + 1));
-            scheduleVideoResize(true);
+            scheduleVideoResize(i == 4 ? 0.0 : .5 * (i + 1));
         });
     }
     videoResizeTimer_.setSingleShot(true);
@@ -236,7 +235,9 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     playlistDockExtent_ = playlistHost_->dockExtent();
     connect(playlistHost_, &PlaylistHost::changed, this, [this] {
         const int extent = playlistHost_->dockExtent();
-        if (std::exchange(playlistDockExtent_, extent) != extent) scheduleVideoResize();
+        if (std::exchange(playlistDockExtent_, extent) == extent) return;
+        if (sizePolicy_ == WindowSizePolicy::LastGeometry) playlistHost_->clearVideoSizing();
+        else scheduleVideoResize();
     });
     video_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(video_, &QWidget::customContextMenuRequested, this, [this, context](QPoint point) {
@@ -455,7 +456,12 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
             movingWindow_ = false;
             if (videoResizeDeferred_) scheduleVideoResize();
         }
-        if (msg.message == WM_SIZING && !applyingVideoResize_) setWindowSizing(WindowSizePolicy::LastGeometry, lastVideoScale_);
+        if (msg.message == WM_SIZING && !applyingVideoResize_) {
+            if (sizePolicy_ == WindowSizePolicy::LastGeometry) {
+                cancelVideoResize();
+                playlistHost_->clearVideoSizing();
+            } else setWindowSizing(WindowSizePolicy::LastGeometry, lastVideoScale_);
+        }
         if (msg.message == WM_NCLBUTTONDOWN && msg.wParam == HTMAXBUTTON && maximize_ && maximize_->isVisible()) {
             maximizePressed_ = true;
             maximize_->setDown(true);
@@ -553,9 +559,7 @@ void MainWindow::setWindowSizing(WindowSizePolicy policy, double scale)
     sizePolicy_ = policy;
     lastVideoScale_ = scale;
     if (policy == WindowSizePolicy::LastGeometry) {
-        videoResizeTimer_.stop();
-        explicitResize_ = false;
-        videoResizeDeferred_ = false;
+        cancelVideoResize();
         playlistHost_->clearVideoSizing();
     } else {
         scheduleVideoResize();
@@ -583,18 +587,26 @@ void MainWindow::watchWindowScreen()
     }
 }
 
-void MainWindow::scheduleVideoResize(bool explicitRequest)
+void MainWindow::scheduleVideoResize(std::optional<double> requestedScale)
 {
-    if (applyingVideoResize_ || videoSize_.isEmpty() || sizePolicy_ == WindowSizePolicy::LastGeometry) return;
-    explicitResize_ |= explicitRequest;
-    if (movingWindow_ && !explicitResize_) { videoResizeDeferred_ = true; return; }
-    videoResizeTimer_.start(explicitResize_ ? 0 : 40);
+    if (applyingVideoResize_ || videoSize_.isEmpty()) return;
+    if (requestedScale) requestedVideoScale_ = requestedScale;
+    if (!requestedVideoScale_ && sizePolicy_ == WindowSizePolicy::LastGeometry) return;
+    if (movingWindow_ && !requestedVideoScale_) { videoResizeDeferred_ = true; return; }
+    videoResizeTimer_.start(requestedVideoScale_ ? 0 : 40);
+}
+
+void MainWindow::cancelVideoResize()
+{
+    videoResizeTimer_.stop();
+    requestedVideoScale_.reset();
+    videoResizeDeferred_ = false;
 }
 
 void MainWindow::resizeForVideo()
 {
-    const bool requested = std::exchange(explicitResize_, false);
-    if (videoSize_.isEmpty() || !isVisible() || sizePolicy_ == WindowSizePolicy::LastGeometry) return;
+    const auto requested = std::exchange(requestedVideoScale_, std::nullopt);
+    if (videoSize_.isEmpty() || !isVisible() || (!requested && sizePolicy_ == WindowSizePolicy::LastGeometry)) return;
     if (!requested && (movingWindow_ || isMinimized() || isFullScreen() || isMaximized())) { videoResizeDeferred_ = true; return; }
     videoResizeDeferred_ = false;
     QScopedValueRollback resizing(applyingVideoResize_, true);
@@ -606,8 +618,8 @@ void MainWindow::resizeForVideo()
     centralWidget()->layout()->activate();
     const auto area = screen()->availableGeometry();
     const double dpr = windowHandle()->devicePixelRatio();
-    const bool fit = sizePolicy_ == WindowSizePolicy::FitWorkArea;
-    const auto solved = solveVideoWindow(videoSize_, dpr, fit ? 0 : lastVideoScale_, area, frameGeometry(),
+    const double scale = requested.value_or(sizePolicy_ == WindowSizePolicy::FitWorkArea ? 0.0 : lastVideoScale_);
+    const auto solved = solveVideoWindow(videoSize_, dpr, scale, area, frameGeometry(),
         windowHandle()->frameMargins(), minimumSize(), topBar_->height() + controls_->height(),
         playlistHost_->dockExtent(), playlistHost_->dockThreshold());
     playlistHost_->beginVideoSizing(solved.docked);
@@ -616,12 +628,12 @@ void MainWindow::resizeForVideo()
     playlistHost_->endVideoSizing();
     const auto viewport = video_->size();
     const double actual = dpr * qMin(double(viewport.width()) / videoSize_.width(), double(viewport.height()) / videoSize_.height());
-    const bool limited = !fit && std::abs(actual - lastVideoScale_) * qMax(videoSize_.width(), videoSize_.height()) > 2;
+    const bool limited = scale > 0 && std::abs(actual - scale) * qMax(videoSize_.width(), videoSize_.height()) > 2;
     if (limited) {
         surface_->showOsd("window-size", QStringLiteral("请求 %1%，受窗口或工作区限制，实际 %2%")
-            .arg(qRound(lastVideoScale_ * 100)).arg(qRound(actual * 100)));
+            .arg(qRound(scale * 100)).arg(qRound(actual * 100)));
     } else if (requested) {
-        surface_->showOsd("window-size", fit ? QStringLiteral("窗口已适合工作区") : QStringLiteral("窗口 %1%").arg(qRound(lastVideoScale_ * 100)));
+        surface_->showOsd("window-size", scale == 0 ? QStringLiteral("窗口已适合工作区") : QStringLiteral("窗口 %1%").arg(qRound(scale * 100)));
     }
     if (requested) video_->setFocus();
 }
@@ -678,6 +690,7 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
     static_cast<WindowTitle *>(title_)->setTitle(file.isEmpty() ? QCoreApplication::applicationName() : file);
     showMultiplier(rateLabel_, QStringLiteral("倍速"), state == Player::State::Loaded ? player_.mediaProperty("speed").toDouble() : 1);
     if (state != Player::State::Loaded) {
+        cancelVideoResize();
         audioAvailable_ = false; actions_->setAudioAvailable(false); controls_->setAudioAvailable(false);
         controls_->cancelSeekPreview(); video_->cancelInput(); zoomLabel_->hide();
         videoSize_ = {};

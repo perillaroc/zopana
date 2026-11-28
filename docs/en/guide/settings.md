@@ -40,7 +40,9 @@ Click **Apply** or **OK** to apply a reset.
 
 ## Picture and window {#video-and-window}
 
-On the **Picture and Window** (画面与窗口) page, set extra rotation, whether to fit the picture when opening a file, the window size policy, and the video scale. The default angle is 0°. During a session, later files inherit the current view, and the window follows its last regular size. After a restart, the picture starts centered at 1×.
+On the **Picture and Window** (画面与窗口) page, **Window size when opening a video** defaults to **Keep window size** (保持窗口大小). The next video fits the existing window. You can also choose **Size to video scale** (按视频比例开窗) and set a scale, or choose **Fit to Work Area** (适合工作区). During playback, **1–5** resize the current window once.
+
+The same page lets you set extra rotation and choose whether to fit the picture when opening a file. The default angle is 0°. During a session, later files inherit the current view. After a restart, the picture starts centered at 1×.
 
 Extra rotation is restored after a restart. Before you open media, the player uses the last regular window geometry. It applies the saved scale or fit policy when it learns the new video's effective size. [Rotation and framing](./zoom-and-pan.md#video-rotation) · [Window size and scale](./playback.md#window-and-fullscreen)
 

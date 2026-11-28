@@ -5,6 +5,7 @@
 #include <QMainWindow>
 #include <QPointer>
 #include <QTimer>
+#include <optional>
 
 class ControlBar;
 class PlayerActions;
@@ -72,7 +73,8 @@ private:
     void updateTimeline();
     void updateRotation();
     void watchWindowScreen();
-    void scheduleVideoResize(bool explicitRequest = false);
+    void scheduleVideoResize(std::optional<double> requestedScale = std::nullopt);
+    void cancelVideoResize();
     void resizeForVideo();
 
     Player &player_;
@@ -98,7 +100,8 @@ private:
     QPointer<QWindow> watchedWindow_;
     QMetaObject::Connection screenChanged_, workAreaChanged_;
     QPointer<QScreen> sizingScreen_;
-    bool explicitResize_ = false, applyingVideoResize_ = false;
+    std::optional<double> requestedVideoScale_;
+    bool applyingVideoResize_ = false;
     bool videoResizeDeferred_ = false, movingWindow_ = false;
     int playlistDockExtent_ = 0;
     QRect geometryBeforeFullscreen_;

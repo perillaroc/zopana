@@ -137,9 +137,9 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, PlayerActions &ac
     videoForm->addRow(resetViewOnOpen_);
     sizePolicy_ = new QComboBox;
     sizePolicy_->setObjectName("windowSizePolicyCombo");
-    sizePolicy_->addItems({QStringLiteral("沿用普通窗口大小"), QStringLiteral("按视频比例开窗"), QStringLiteral("适合工作区")});
+    sizePolicy_->addItems({QStringLiteral("保持窗口大小"), QStringLiteral("按视频比例开窗"), QStringLiteral("适合工作区")});
     sizePolicy_->setCurrentIndex(int(draft_.sizePolicy));
-    videoForm->addRow(QStringLiteral("窗口大小策略"), sizePolicy_);
+    videoForm->addRow(QStringLiteral("打开视频时的窗口大小"), sizePolicy_);
     videoScale_ = new QComboBox;
     videoScale_->setObjectName("windowVideoScaleCombo");
     for (int percent : {50, 100, 150, 200}) videoScale_->addItem(QStringLiteral("%1%").arg(percent));

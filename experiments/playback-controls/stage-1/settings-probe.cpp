@@ -7,6 +7,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
@@ -245,6 +246,22 @@ void ui(const QDir &output, const QString &mediaPath)
     require(keys == merged && s.actions->get(PlayerActions::PlayPause)->shortcut() == QKeySequence(Qt::Key_Space),
         "shortcut page reset affects only known bindings");
 
+    s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
+        dialog.findChild<QTabWidget *>("settingsTabs")->setCurrentWidget(dialog.findChild<QWidget *>("videoSettingsPage"));
+        auto *policy = dialog.findChild<QComboBox *>("windowSizePolicyCombo");
+        auto *scale = dialog.findChild<QComboBox *>("windowVideoScaleCombo");
+        require(policy->currentIndex() == int(WindowSizePolicy::LastGeometry) && !scale->isEnabled(),
+            "settings default to keeping the window size");
+        policy->setCurrentIndex(int(WindowSizePolicy::VideoScale));
+        require(scale->isEnabled(), "a video scale can be selected for automatic window sizing");
+        scale->setCurrentIndex(2);
+        buttons.button(QDialogButtonBox::Apply)->click();
+    });
+    const auto windowPrefs = s.settings.load();
+    require(windowPrefs.sizePolicy == WindowSizePolicy::VideoScale && windowPrefs.lastVideoScale == 1.5
+        && s.window.sizePolicy() == windowPrefs.sizePolicy && s.window.lastVideoScale() == windowPrefs.lastVideoScale,
+        "applying the opening size in settings updates the live policy and saves the chosen scale");
+
     auto custom = s.controller.preferences();
     custom.shortcuts["play.toggle"] = QStringList{"Ctrl+P"};
     require(s.controller.applyPreferences(custom), "restore a custom binding before global reset");
@@ -264,6 +281,7 @@ void ui(const QDir &output, const QString &mediaPath)
     });
     const auto reset = s.settings.load();
     require(reset.speed == 1 && reset.subtitleScale == 1 && reset.volume == 100 && !reset.alwaysOnTop
+        && reset.sizePolicy == WindowSizePolicy::LastGeometry && s.window.sizePolicy() == reset.sizePolicy
         && !reset.maximized && !reset.detached && !reset.recordHistory && reset.audioLanguages.isEmpty() && reset.shortcuts == merged.shortcuts
         && s.player.propertyTarget("speed").toDouble() == 1 && video->zoomScale() == 1 && video->viewFocus() == QPointF(.5, .5)
         && !s.window.isMaximized() && !s.window.windowFlags().testFlag(Qt::WindowStaysOnTopHint)

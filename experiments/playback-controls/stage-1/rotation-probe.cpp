@@ -173,6 +173,7 @@ public:
         sizingCenter();
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
         const Sample square{"square.mp4",{722,722}}, wide{"wide-1080.mp4",{1920,1080}};
+        keepWindowSize(wide, rotated);
         autoRotation(grid, rotated, square);
         for (const auto &sample : {grid, sar, rotated, square}) rotationMatrix(sample);
         subtitles(rotated);
@@ -239,8 +240,8 @@ private:
 
     void key(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
     {
-        if (!window_.isActiveWindow()) { window_.raise(); window_.activateWindow(); }
-        if (!QTest::qWaitForWindowActive(&window_))
+        if (QApplication::activeWindow() != &window_) { window_.raise(); window_.activateWindow(); }
+        if (!until([&] { return QApplication::activeWindow() == &window_; }))
             throw std::runtime_error("viewing shortcut requires the active window");
         video_->setFocus();
         if (!until([&] { return QApplication::focusWidget() == video_; }))
@@ -611,15 +612,20 @@ private:
         const auto requested = (targetView+chrome).expandedTo(minClient).boundedTo(maxClient);
         QSignalSpy commands(&player_, &Player::requestSubmitted);
         const auto generation = player_.generation();
+        const auto openPolicy = window_.sizePolicy();
+        const auto openScale = window_.lastVideoScale();
         const int number = scale == 0 ? 5 : qRound(scale * 2);
+        QSignalSpy shortcut(action(PlayerActions::Id(PlayerActions::Scale50 + number - 1)), &QAction::triggered);
         key(Qt::Key(Qt::Key_0 + number), layout == "detached" ? Qt::KeypadModifier : Qt::NoModifier);
-        const bool resized = until([&] { return window_.sizePolicy() == (scale ? WindowSizePolicy::VideoScale : WindowSizePolicy::FitWorkArea)
-            && (!scale || window_.lastVideoScale() == scale) && std::abs(window_.width() - requested.width())
+        require(shortcut.count() == 1, "the window shortcut triggers its sizing action exactly once");
+        const bool resized = until([&] { return std::abs(window_.width() - requested.width())
                 + std::abs(window_.height() - requested.height()) <= 2; });
         require(resized, QString("window shortcut %1 applies production geometry for %2 / %3 (%4x%5 vs %6x%7, policy=%8, ratio=%9)")
             .arg(number).arg(sample.file, layout).arg(window_.width()).arg(window_.height()).arg(requested.width()).arg(requested.height())
             .arg(int(window_.sizePolicy())).arg(window_.lastVideoScale()));
         QTest::qWait(60);
+        require(window_.sizePolicy() == openPolicy && window_.lastVideoScale() == openScale,
+            "window shortcut leaves the configured opening size intact");
         const auto screen = frame();
         const auto picture = pictureBounds(screen);
         if (scale == 1)
@@ -654,6 +660,19 @@ private:
         const auto fromHeight = double(picture.height())*display_.width()/display_.height();
         require(std::min(std::abs(fromWidth-picture.height()),std::abs(fromHeight-picture.width()))<=2,
             "sizing preserves the effective display aspect ratio");
+    }
+
+    void keepWindowSize(const Sample &wide, const Sample &rotated)
+    {
+        require(window_.sizePolicy() == WindowSizePolicy::LastGeometry, "new preferences keep the window size");
+        const auto startingGeometry = window_.geometry();
+        open(wide);
+        windowSample(wide, 1, "keep-window");
+        const auto keptFrame = window_.frameGeometry();
+        open(rotated);
+        QTest::qWait(100);
+        require(window_.frameGeometry() == keptFrame, "opening a differently sized video keeps the current window");
+        window_.setGeometry(startingGeometry);
     }
 
     void sizing(const Sample &wide, const Sample &sar, const Sample &rotated, const Sample &square)
@@ -739,7 +758,8 @@ private:
         action(PlayerActions::Fullscreen)->trigger();
         require(until([&] { return window_.isFullScreen(); }), "fullscreen entered for explicit sizing");
         key(Qt::Key_2);
-        require(until([&] { return !window_.isFullScreen() && !window_.isMaximized() && window_.sizePolicy() == WindowSizePolicy::VideoScale; }),
+        require(until([&] { return !window_.isFullScreen() && !window_.isMaximized(); })
+            && window_.sizePolicy() == WindowSizePolicy::LastGeometry,
             "100 percent exits fullscreen to an ordinary window");
         require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5),
             "100 percent restores the whole picture when leaving fullscreen");
@@ -747,9 +767,10 @@ private:
         window_.showMaximized();
         require(until([&] { return window_.isMaximized(); }), "maximized before fit command");
         key(Qt::Key_5);
-        require(until([&] { return !window_.isMaximized() && window_.sizePolicy() == WindowSizePolicy::FitWorkArea; })
+        require(until([&] { return !window_.isMaximized(); }) && window_.sizePolicy() == WindowSizePolicy::LastGeometry
             && player_.generation() == generation && player_.paused() && video_->zoomScale() == 2 && video_->viewFocus() == focus,
             "fit leaves maximized state and preserves playback and zoom");
+        window_.setWindowSizing(WindowSizePolicy::FitWorkArea, 1);
         QTest::qWait(100);
         const auto fit = window_.frameGeometry();
         window_.resize(window_.width() - 12, window_.height() - 10);
@@ -800,9 +821,10 @@ private:
     {
         open(sample);
         rotate(sample, 270);
+        window_.setWindowSizing(WindowSizePolicy::VideoScale, 1.5);
+        QTest::qWait(100);
         video_->restoreView(2, {.31,.64});
-        key(Qt::Key_2);
-        require(until([&] { return window_.sizePolicy() == WindowSizePolicy::VideoScale; }), "saved window policy set by viewing shortcut");
+        windowSample(sample, 1, "saved-policy");
         require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5) && player_.videoRotation() == 270,
             "100 percent resets framing and retains the current rotation");
         video_->restoreView(2, {.31,.64});
@@ -813,7 +835,7 @@ private:
         window_.close();
         const auto p = settings_.load();
         require(!p.recordHistory && p.autoRotateLandscape && p.userRotationDeg == 270
-            && p.sizePolicy == WindowSizePolicy::VideoScale && p.lastVideoScale == 1,
+            && p.sizePolicy == WindowSizePolicy::VideoScale && p.lastVideoScale == 1.5,
             "the auto rotation switch, manual angle and window policy persist with history disabled");
     }
 
@@ -822,15 +844,15 @@ public:
     {
         const auto p = session_.preferences();
         require(player_.path().isEmpty() && !p.recordHistory && p.autoRotateLandscape && autoRotationCheck()->isChecked() && p.userRotationDeg == 270
-            && window_.sizePolicy() == WindowSizePolicy::VideoScale && window_.lastVideoScale() == 1,
+            && window_.sizePolicy() == WindowSizePolicy::VideoScale && window_.lastVideoScale() == 1.5,
             "a fresh process restores preferences and starts without a media item");
         player_.openFile(fixtures_.filePath("sar-90.mp4"),42);
         require(until([&] { return player_.paused() && player_.videoTransformReady() && player_.videoRotation() == 0
             && video_->canCaptureTransform(player_.videoTransformVersion()); }), "new file combines saved rotation with its own metadata");
-        const auto expected = solveVideoWindow(display_, dpr_, 1, window_.screen()->availableGeometry(), window_.frameGeometry(),
+        const auto expected = solveVideoWindow(display_, dpr_, p.lastVideoScale, window_.screen()->availableGeometry(), window_.frameGeometry(),
             window_.windowHandle()->frameMargins(), window_.minimumSize(), window_.height()-video_->height(), 0, 900);
         require(!display_.isEmpty() && until([&] { return window_.size() == expected.client.size(); }),
-            "saved 100 percent policy sizes the ordinary window after effective dimensions arrive");
+            "saved 150 percent policy sizes the ordinary window after effective dimensions arrive");
         require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5),
             "the first video starts with a centered view despite the previous crop");
         video_->restoreView(2, {.31,.64});
