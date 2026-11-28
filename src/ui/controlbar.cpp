@@ -237,7 +237,7 @@ public:
         setDefaultAction(seek);
         setContextMenuPolicy(Qt::PreventContextMenu);
         setMinimumSize(32, 32);
-        setIconSize({20, 20});
+        setIconSize({16, 16});
         setFocusPolicy(Qt::StrongFocus);
         const auto sync = [this, seek, skip] {
             const QString tip = QStringLiteral("左键：%1\n右键：%2").arg(
@@ -287,18 +287,28 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     setAttribute(Qt::WA_StyledBackground);
     setBackgroundRole(QPalette::Button); setAutoFillBackground(true);
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 4, 12, 8); layout->setSpacing(4);
+    layout->setContentsMargins(10, 4, 10, 6); layout->setSpacing(4);
     auto *timeline = new QHBoxLayout; timeline->setSpacing(8); layout->addLayout(timeline);
     current_ = new QLabel(timestamp(0)); current_->setObjectName("currentTimeLabel");
     current_->setAccessibleName(QStringLiteral("当前播放时间"));
-    duration_ = new QLabel("--:--"); duration_->setObjectName("durationTimeLabel");
+    duration_ = new QLabel; duration_->setObjectName("durationTimeLabel");
     duration_->setAccessibleName(QStringLiteral("总时长"));
     auto font = current_->font(); font.setFamilies({"Cascadia Mono", "Consolas", font.family()});
     current_->setFont(font); duration_->setFont(font);
+    for (auto *label : {current_, duration_}) {
+        label->setMinimumWidth(label->fontMetrics().horizontalAdvance(timestamp(0)));
+        label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    }
     seek_ = new SeekSlider(*this, actions); seek_->setObjectName("seekSlider");
     seek_->setAccessibleName(QStringLiteral("播放进度"));
     seek_->setRange(0, 0); seek_->setPageStep(10000); seek_->setSingleStep(1000); seek_->setMinimumHeight(24);
     timeline->addWidget(seek_, 1);
+    auto *time = new QHBoxLayout;
+    time->setSpacing(4);
+    time->addWidget(current_);
+    time->addWidget(new QLabel("/"));
+    time->addWidget(duration_);
+    timeline->addLayout(time);
     seek_->hover = new QLabel(parent ? parent : this); seek_->hover->setObjectName("seekHoverTime");
     seek_->hover->setAttribute(Qt::WA_TransparentForMouseEvents); seek_->hover->setAutoFillBackground(true); seek_->hover->setTextFormat(Qt::PlainText);
     seek_->hover->setBackgroundRole(QPalette::Button); seek_->hover->setMargin(6); seek_->hover->setFrameShape(QFrame::StyledPanel); seek_->hover->hide();
@@ -306,18 +316,9 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     connect(&actions_, &PlayerActions::seekStepsChanged, this, &ControlBar::updateSeekDescription);
     connect(&actions_, &PlayerActions::bindingsChanged, this, &ControlBar::updateSeekDescription);
 
-    volumeButton_ = button(actions.get(PlayerActions::Mute), "volumeButton");
-    volumeButton_->setFixedSize(32, 32); timeline->addWidget(volumeButton_);
-    connect(actions.get(PlayerActions::Mute), &QAction::changed, this, [this] { setVolume(volumeValue_); });
-    volume_ = new QSlider(Qt::Horizontal); volume_->setRange(0, 100); volume_->setValue(100);
-    volume_->setFixedWidth(96); volume_->setMinimumHeight(24);
-    volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(QStringLiteral("音量"));
-    timeline->addWidget(volume_);
-    connect(volume_, &QSlider::valueChanged, this, &ControlBar::volumeRequested);
-
-    auto *row = new QHBoxLayout; row->setSpacing(6); layout->addLayout(row);
+    auto *row = new QHBoxLayout; row->setSpacing(4); layout->addLayout(row);
     play_ = button(actions.get(PlayerActions::PlayPause), "playPauseButton");
-    play_->setFixedSize(40, 40); row->addWidget(play_);
+    play_->setFixedSize(32, 32); row->addWidget(play_);
     connect(actions.get(PlayerActions::PlayPause), &QAction::changed, this, [this] { refreshIcons(); });
     row->addWidget(button(actions.get(PlayerActions::Stop), "stopButton"));
     auto *back = new SeekButton(actions.get(PlayerActions::BackSmall), actions.get(PlayerActions::Previous));
@@ -325,16 +326,17 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     back->setObjectName("backButton"); forward->setObjectName("forwardButton");
     row->addWidget(back); row->addWidget(forward);
     row->addWidget(button(actions.get(PlayerActions::Open), "openButton"));
-    timeDisplay_ = new QWidget;
-    auto *timeLayout = new QHBoxLayout(timeDisplay_);
-    timeLayout->setContentsMargins(4, 0, 0, 0);
-    timeLayout->setSpacing(row->spacing());
-    timeLayout->addWidget(current_);
-    timeLayout->addWidget(new QLabel("/"));
-    timeLayout->addWidget(duration_);
-    row->addWidget(timeDisplay_);
-    setTimeVisible(false);
     row->addStretch();
+
+    volumeButton_ = button(actions.get(PlayerActions::Mute), "volumeButton");
+    volumeButton_->setFixedSize(32, 32); row->addWidget(volumeButton_);
+    connect(actions.get(PlayerActions::Mute), &QAction::changed, this, [this] { setVolume(volumeValue_); });
+    volume_ = new QSlider(Qt::Horizontal); volume_->setRange(0, 100); volume_->setValue(100);
+    volume_->setFixedWidth(96); volume_->setMinimumHeight(24);
+    volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(QStringLiteral("音量"));
+    row->addWidget(volume_);
+    connect(volume_, &QSlider::valueChanged, this, &ControlBar::volumeRequested);
+
     rateButton_ = new QToolButton;
     rateButton_->setObjectName("playbackRateButton");
     rateButton_->setAccessibleName(QStringLiteral("倍速"));
@@ -352,7 +354,7 @@ QToolButton *ControlBar::button(QAction *action, const QString &name, QWidget *p
 {
     auto *result = new QToolButton(parent ? parent : this);
     result->setDefaultAction(action); result->setObjectName(name); result->setMinimumSize(32, 32);
-    result->setIconSize({20, 20}); result->setFocusPolicy(Qt::StrongFocus);
+    result->setIconSize({16, 16}); result->setFocusPolicy(Qt::StrongFocus);
     connect(action, &QAction::changed, result, [result, action] {
         result->setAccessibleName(action->text()); result->setAccessibleDescription(action->toolTip());
     });
@@ -373,7 +375,7 @@ void ControlBar::setTimeline(double position, double duration, bool seekable)
     }
     if (!seek_->isSliderDown()) seek_->setValue(seek_->ticks(seek_->reported));
     showTime(seek_->isSliderDown() ? seek_->seconds(seek_->sliderPosition()) : seek_->reported);
-    duration_->setText(duration > 0 || seekable ? timestamp(duration) : QStringLiteral("--:--"));
+    duration_->setText(duration > 0 || seekable ? timestamp(duration) : QStringLiteral("--:--:--"));
 }
 
 void ControlBar::updateSeekDescription()
@@ -382,8 +384,6 @@ void ControlBar::updateSeekDescription()
     seek_->setToolTip(description);
     seek_->setAccessibleDescription(description);
 }
-
-void ControlBar::setTimeVisible(bool visible) { timeDisplay_->setVisible(visible); }
 
 void ControlBar::showTime(double seconds) { current_->setText(timestamp(seconds)); }
 
@@ -444,6 +444,6 @@ void ControlBar::refreshIcons()
 void ControlBar::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    volume_->setFixedWidth(qBound(64, width() / 8, 112));
+    volume_->setFixedWidth(qBound(48, width() / 10, 96));
     rateButton_->setVisible(width() >= 460);
 }

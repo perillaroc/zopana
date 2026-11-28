@@ -9,14 +9,16 @@ class QApplication;
 
 namespace Theme {
 // Keep colors in one place; QSS refers to palette roles rather than copies.
-inline constexpr auto Window = "#211a2b";
-inline constexpr auto Surface = "#30243e";
-inline constexpr auto Raised = "#433153";
-inline constexpr auto Border = "#60506e";
-inline constexpr auto Text = "#f5effb";
-inline constexpr auto Secondary = "#cbbcd9";
-inline constexpr auto Accent = "#dbbaff";
-inline constexpr auto AccentText = "#37264e";
+inline constexpr auto Window = "#1d1c23";
+inline constexpr auto Surface = "#24232c";
+inline constexpr auto Raised = "#32303a";
+inline constexpr auto Border = "#3a3843";
+inline constexpr auto Text = "#efedf5";
+inline constexpr auto Secondary = "#b6b2c2";
+inline constexpr auto Disabled = "#938c9f";
+inline constexpr auto Accent = "#d7baf8";
+inline constexpr auto AccentText = "#30223f";
+inline constexpr auto Selected = "#3c2e50";
 
 QIcon icon(const QString &name, const QPalette &palette, bool primary = false);
 

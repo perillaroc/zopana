@@ -107,6 +107,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     splitter_->setChildrenCollapsible(false);
     surface_ = new VideoSurface(video_, splitter_); splitter_->addWidget(surface_);
     actions_ = new PlayerActions(*this, *video_, *surface_);
+    surface_->setOpenAction(actions_->get(PlayerActions::Open));
     controls_ = new ControlBar(*actions_, surface_); surface_->setControls(controls_);
     auto *menu = setupTopBar();
     setupPlaylist();
@@ -153,10 +154,12 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     });
     connect(action(PlayerActions::FeatureMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Feature);
+        video_->setFocus();
         surface_->showOsd("mode", QStringLiteral("缩放拖动：滚轮放大，左键拖动"), 2000);
     });
     connect(action(PlayerActions::StandardMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Standard);
+        video_->setFocus();
         surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，单击播放或暂停"), 2000);
     });
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
@@ -221,6 +224,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(action(PlayerActions::RotateNext), &QAction::triggered, this, [rotate] { rotate(90); });
     connect(action(PlayerActions::RotatePrevious), &QAction::triggered, this, [rotate] { rotate(-90); });
     connect(action(PlayerActions::RotateReset), &QAction::triggered, this, [this] { player_.setMediaProperty("video-rotate", 0); });
+    connect(action(PlayerActions::Scale100), &QAction::triggered, video_, &VideoWidget::resetView);
     for (int i = 0; i < 5; ++i) {
         connect(action(PlayerActions::Id(PlayerActions::Scale50 + i)), &QAction::triggered, this, [this, i] {
             setWindowSizing(i == 4 ? WindowSizePolicy::FitWorkArea : WindowSizePolicy::VideoScale, i == 4 ? lastVideoScale_ : .5 * (i + 1));
@@ -244,9 +248,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, true);
     });
     connect(video_, &VideoWidget::fullscreenRequested, action(PlayerActions::Fullscreen), &QAction::trigger);
-    connect(video_, &VideoWidget::viewChanged, this, [this] {
-        showMultiplier(zoomLabel_, QStringLiteral("缩放"), videoSize_.isEmpty() ? 1 : video_->zoomScale());
-    });
+    connect(video_, &VideoWidget::viewChanged, this, &MainWindow::updateFraming);
     connect(video_, &VideoWidget::zoomChanged, this, [this](double scale) {
         surface_->showOsd("zoom", QStringLiteral("画面 %1×").arg(scale, 0, 'f', 2));
     });
@@ -259,7 +261,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(controls_, &ControlBar::volumeRequested, &player_, &Player::setVolume);
     connect(&player_, &Player::mediaChanged, this, &MainWindow::updateMedia);
     connect(&player_, &Player::fileOpening, this, [this] {
-        controls_->cancelSeekPreview(); video_->cancelInput(); surface_->dismissOsd(); zoomLabel_->hide();
+        controls_->cancelSeekPreview(); video_->cancelInput(); surface_->dismissOsd(); zoomLabel_->hide(); fitButton_->hide();
     });
     connect(&player_, &Player::detailsChanged, this, [this] {
         showMultiplier(rateLabel_, QStringLiteral("倍速"), state_ == Player::State::Loaded ? player_.mediaProperty("speed").toDouble() : 1);
@@ -327,6 +329,7 @@ QMenu *MainWindow::setupTopBar()
         auto *button = new QToolButton;
         button->setObjectName(name);
         button->setMinimumSize(32, 32);
+        button->setIconSize({16, 16});
         button->setFocusPolicy(Qt::StrongFocus);
         row->addWidget(button);
         return button;
@@ -356,9 +359,26 @@ QMenu *MainWindow::setupTopBar()
     title_->setTextFormat(Qt::PlainText);
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     row->addWidget(title_, 1);
-    actionButton("featureModeButton", PlayerActions::FeatureMode, Qt::ToolButtonTextOnly);
-    actionButton("standardModeButton", PlayerActions::StandardMode, Qt::ToolButtonTextOnly);
-    actionButton("resetViewButton", PlayerActions::ResetView, Qt::ToolButtonTextBesideIcon);
+    auto *modeButton = makeButton("inputModeButton");
+    modeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    auto *toggle = actions_->get(PlayerActions::InputMode);
+    auto *feature = actions_->get(PlayerActions::FeatureMode);
+    auto *standard = actions_->get(PlayerActions::StandardMode);
+    const auto updateMode = [modeButton, toggle, feature, standard] {
+        const auto *current = feature->isChecked() ? feature : standard;
+        modeButton->setText(current->text());
+        modeButton->setIcon(current->icon());
+        modeButton->setToolTip(toggle->toolTip() + '\n' + current->statusTip());
+        modeButton->setAccessibleName(current->text());
+        modeButton->setAccessibleDescription(modeButton->toolTip());
+    };
+    connect(modeButton, &QToolButton::clicked, toggle, &QAction::trigger);
+    for (auto *action : {toggle, feature, standard}) connect(action, &QAction::changed, modeButton, updateMode);
+    updateMode();
+
+    fitButton_ = actionButton("resetViewButton", PlayerActions::ResetView, Qt::ToolButtonIconOnly);
+    fitButton_->setFixedWidth(32);
+    fitButton_->hide();
     zoomLabel_ = new QLabel;
     zoomLabel_->setObjectName("zoomLabel");
     rateLabel_ = new QLabel;
@@ -397,6 +417,15 @@ void MainWindow::updateWindowButtons()
     maximize_->setToolTip(maximize_->accessibleName());
     minimize_->setVisible(!isFullScreen());
     maximize_->setVisible(!isFullScreen());
+}
+
+void MainWindow::updateFraming()
+{
+    const bool hasVideo = state_ == Player::State::Loaded && !videoSize_.isEmpty();
+    const bool adjusted = hasVideo && (video_->zoomScale() != 1 || video_->viewFocus() != QPointF(.5, .5));
+    showMultiplier(zoomLabel_, QStringLiteral("缩放"), hasVideo ? video_->zoomScale() : 1);
+    if (!adjusted && fitButton_->hasFocus()) video_->setFocus();
+    fitButton_->setVisible(adjusted);
 }
 
 void MainWindow::showEvent(QShowEvent *event)
@@ -659,7 +688,7 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
         position_ = 0; durationSeconds_ = 0; paused_ = false;
     } else if (state == Player::State::Ended) position_ = durationSeconds_;
     updateTimeline();
-    controls_->setTimeVisible(state == Player::State::Loaded);
+    surface_->setEmptyState(state == Player::State::Idle && file.isEmpty());
     updatePresentation();
     switch (state) {
     case Player::State::Idle:
@@ -689,6 +718,7 @@ void MainWindow::updatePresentation()
     actions_->get(PlayerActions::Retry)->setVisible(state_ == Player::State::Error);
     if (!loaded && playlist_->model().rowCount() && state_ == Player::State::Idle) actions_->get(PlayerActions::PlayPause)->setEnabled(true);
     actions_->get(PlayerActions::Stop)->setEnabled(loaded || state_ == Player::State::Loading);
+    updateFraming();
 }
 
 void MainWindow::showLicenses()

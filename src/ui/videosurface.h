@@ -16,6 +16,8 @@ public:
     explicit VideoSurface(VideoWidget *video, QWidget *parent = nullptr);
     void setReferenceFrame(const QImage &image, const QString &notice);
     void setControls(QWidget *controls);
+    void setOpenAction(QAction *open);
+    void setEmptyState(bool empty);
     void setFullscreen(bool fullscreen, int topInset);
     int overlayTop() const { return 24 + topInset_; }
     void showOsd(const QString &kind, const QString &text, int milliseconds = 1200);
@@ -34,6 +36,7 @@ private:
     VideoWidget *video_;
     QLabel *referenceImage_, *referenceNotice_;
     QWidget *controls_ = nullptr;
+    QWidget *emptyState_ = nullptr;
     QLabel *osd_;
     QToolButton *captureFolder_;
     QTimer osdTimer_;

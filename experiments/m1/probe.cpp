@@ -107,7 +107,7 @@ public:
     }
     void screenshot(const QString &name) { require("screenshot " + name, window.grab().save(output + '/' + name + ".png")); }
 
-    void openFromKeyboard(const QString &name)
+    void openFixture(const QString &name, QToolButton *button = nullptr)
     {
         bool dialogSeen = false;
         QTimer::singleShot(150, &window, [&] {
@@ -119,8 +119,10 @@ public:
             QTest::keyClicks(edit, fixtures + '/' + name);
             QTest::keyClick(edit, Qt::Key_Return);
         });
-        video->setFocus(); QTest::keyClick(video, Qt::Key_O, Qt::ControlModifier);
-        require("Ctrl+O keyboard file selection", dialogSeen && until([this] { return state == Player::State::Loaded; }));
+        if (button) QTest::mouseClick(button, Qt::LeftButton);
+        else { video->setFocus(); QTest::keyClick(video, Qt::Key_O, Qt::ControlModifier); }
+        require(button ? "empty view opens a file" : "Ctrl+O keyboard file selection",
+            dialogSeen && until([this] { return state == Player::State::Loaded; }));
         require("seek capability available", until([this] { return widget<QSlider>("seekSlider")->isEnabled(); }));
     }
 
@@ -163,12 +165,13 @@ public:
 
     void layoutMatrix(const QString &stateName)
     {
+        int previousVolumeWidth = 0;
         for (const auto size : {QSize(1120, 720), QSize(800, 500), QSize(640, 400)}) {
             window.resize(size); QTest::qWait(80);
             auto *bar = widget<QWidget>("controlBar");
             const QString tag = QString("%1-%2x%3").arg(stateName).arg(size.width()).arg(size.height());
             bool contained = true, disjoint = true, named = true, large = true;
-            contained &= window.size() == size;
+            contained &= window.size() == size && bar->height() < 92;
             const auto buttons = bar->findChildren<QToolButton *>();
             QList<QRect> rectangles;
             for (auto *button : buttons) {
@@ -182,28 +185,32 @@ public:
             }
             auto *seek = widget<QSlider>("seekSlider");
             contained &= bar->rect().contains(QRect(seek->mapTo(bar, QPoint()), seek->size()));
-            for (auto *label : {widget<QLabel>("currentTimeLabel"), widget<QLabel>("durationTimeLabel")})
-                contained &= !label->isVisible() || label->width() >= label->fontMetrics().horizontalAdvance(label->text());
+            int lastTimeX = seek->geometry().right();
+            for (auto *label : {widget<QLabel>("currentTimeLabel"), widget<QLabel>("durationTimeLabel")}) {
+                contained &= label->isVisible() && bar->rect().contains(label->geometry())
+                    && label->width() >= label->fontMetrics().horizontalAdvance(label->text())
+                    && qAbs(label->geometry().center().y() - seek->geometry().center().y()) <= 1
+                    && label->geometry().left() > lastTimeX;
+                lastTimeX = label->geometry().right();
+            }
             check(tag + " layout fits", contained && disjoint, {{"barWidth", bar->width()}, {"buttonCount", rectangles.size()}});
             check(tag + " accessible controls", named && large);
             check(tag + " custom window bar", window.windowFlags().testFlag(Qt::FramelessWindowHint)
                 && widget<QToolButton>("fullscreenButton")->parentWidget() == widget<QWidget>("playerTopBar"));
             auto *volume = widget<QSlider>("volumeSlider");
-            check(tag + " both sliders remain on one row", volume->isVisible() && seek->geometry().center().y() == volume->geometry().center().y()
-                && seek->geometry().right() < volume->geometry().left());
+            check(tag + " adjustable volume below the timeline", volume->isVisible() && bar->rect().contains(volume->geometry())
+                && volume->geometry().top() > seek->geometry().bottom()
+                && (!previousVolumeWidth || volume->width() < previousVolumeWidth));
+            previousVolumeWidth = volume->width();
             int lastX = -1;
             bool ordered = true;
-            for (auto name : {"playPauseButton", "stopButton", "backButton", "forwardButton", "openButton", "currentTimeLabel", "durationTimeLabel"}) {
+            for (auto name : {"playPauseButton", "stopButton", "backButton", "forwardButton", "openButton"}) {
                 auto *control = widget<QWidget>(name);
                 const int x = control->mapTo(bar, QPoint()).x();
-                const bool time = control->objectName().endsWith("TimeLabel");
-                ordered &= control->isVisible() == (!time || state == Player::State::Loaded);
-                if (control->isVisible()) {
-                    ordered &= lastX < x;
-                    lastX = x;
-                }
+                ordered &= control->isVisible() && lastX < x;
+                lastX = x;
             }
-            check(tag + " playback buttons and times stay in order", ordered);
+            check(tag + " playback buttons stay in order", ordered);
             screenshot(tag);
             layouts.append(QJsonObject{{"state", stateName}, {"width", size.width()}, {"height", size.height()}, {"buttonsFit", contained && disjoint}});
         }
@@ -227,11 +234,23 @@ public:
         check("legacy QShortcuts removed", window.findChildren<QShortcut *>().isEmpty());
         check("button uses shared action", widget<QToolButton>("playPauseButton")->defaultAction() == action("play.toggle"));
         check("empty state disables media actions", !action("play.toggle")->isEnabled() && !action("view.reset")->isEnabled() && !widget<QSlider>("seekSlider")->isEnabled());
-        check("startup video area and time labels are clear", !window.findChild<QWidget *>("stateCard")
-            && !widget<QLabel>("playerOsd")->isVisible() && !widget<QLabel>("currentTimeLabel")->isVisible()
-            && !widget<QLabel>("durationTimeLabel")->isVisible());
+        auto *emptyOpen = widget<QToolButton>("emptyOpenButton");
+        auto *mode = widget<QToolButton>("inputModeButton");
+        auto *fitButton = widget<QToolButton>("resetViewButton");
+        check("startup exposes Open and keeps the timeline visible", emptyOpen && emptyOpen->isVisible()
+            && emptyOpen->defaultAction() == action("file.open") && !widget<QLabel>("playerOsd")->isVisible()
+            && widget<QLabel>("currentTimeLabel")->text() == "00:00:00" && !fitButton->isVisible());
         layoutMatrix("idle");
-        openFromKeyboard("grid.mp4");
+        check("the mode button displays the current mode", mode->text() == action("view.mode.feature")->text());
+        QTest::mouseClick(mode, Qt::LeftButton);
+        check("the mode button switches to standard playback", action("view.mode.standard")->isChecked()
+            && mode->text() == action("view.mode.standard")->text());
+        video->setFocus();
+        QTest::keyClick(video, Qt::Key_V);
+        check("the video shortcut updates the visible mode", action("view.mode.feature")->isChecked()
+            && mode->text() == action("view.mode.feature")->text());
+        openFixture("grid.mp4", emptyOpen);
+        check("opening media dismisses the empty view", !emptyOpen->isVisible());
         checkVideoContextMenu();
         QTest::keyClick(video, Qt::Key_Space);
         require("Space pauses", until([this] { return paused(); }));
@@ -279,19 +298,20 @@ public:
             QTest::keyClick(focus ? focus : video, Qt::Key_Tab);
         }
         bool reachable = true;
-        for (auto name : {"videoWidget", "seekSlider", "openButton", "playPauseButton", "featureModeButton", "standardModeButton", "resetViewButton", "volumeButton", "fullscreenButton", "moreButton"})
+        for (auto name : {"videoWidget", "seekSlider", "openButton", "playPauseButton", "inputModeButton", "volumeButton", "fullscreenButton", "moreButton"})
             if (widget<QWidget>(name)->isEnabled()) reachable &= visited.contains(name);
         check("Tab reaches existing playback controls", reachable, {{"visited", QJsonArray::fromStringList(visited.values())}});
         video->setFocus(); const auto fit = video->grabFramebuffer(); wheel(5);
-        check("feature zoom changes view", video->grabFramebuffer() != fit);
+        check("feature zoom shows Restore Fit", video->grabFramebuffer() != fit && fitButton->isVisible());
         QTest::keyClick(video, Qt::Key_R); QTest::qWait(150);
-        check("R restores fit view", video->grabFramebuffer() == fit);
+        check("R restores fit view and hides its button", video->grabFramebuffer() == fit && !fitButton->isVisible());
         player.setVolume(50); until([this] { return std::abs(number("volume") - 50) < .1; });
         action("view.mode.standard")->trigger(); wheel(1);
         check("standard wheel on silent video leaves volume and view unchanged", std::abs(number("volume") - 50) < .1 && video->grabFramebuffer() == fit);
         action("view.mode.feature")->trigger(); wheel(1);
         check("feature wheel preserves volume", std::abs(number("volume") - 50) < .1 && video->grabFramebuffer() != fit);
-        action("view.reset")->trigger();
+        QTest::mouseClick(fitButton, Qt::LeftButton);
+        check("the title button restores fit", video->zoomScale() == 1 && !fitButton->isVisible());
 
         auto *context = video->context();
         const QRect normalGeometry = window.geometry();
@@ -363,16 +383,16 @@ public:
             && action("file.retry")->isVisible());
         check("error clears old capabilities", !action("play.toggle")->isEnabled() && !action("view.reset")->isEnabled() && !seek->isEnabled() && action("file.retry")->isEnabled());
         layoutMatrix("error");
-        openFromKeyboard("grid.mp4");
+        openFixture("grid.mp4");
         command({"stop", "keep-playlist"}); require("external stop reaches idle", until([this] { return state == Player::State::Idle; }));
         check("stopped state is replayable", osd->isVisible() && osd->text() == QStringLiteral("已停止")
-            && action("play.toggle")->isEnabled() && !widget<QLabel>("currentTimeLabel")->isVisible()); screenshot("stopped");
+            && action("play.toggle")->isEnabled() && widget<QLabel>("currentTimeLabel")->text() == "00:00:00"); screenshot("stopped");
         action("play.toggle")->trigger(); require("replay from stopped", until([this] { return state == Player::State::Loaded; }));
         command({"set", "speed", "8"}); command({"seek", "15.7", "absolute+exact"}); command({"set", "pause", "no"});
         require("natural EOF reached", until([this] { return state == Player::State::Ended; }));
         check("EOF state is replayable", action("play.toggle")->isEnabled() && osd->isVisible()
             && (osd->text() == QStringLiteral("播放完毕") || osd->text() == QStringLiteral("播放列表已结束"))
-            && !widget<QLabel>("currentTimeLabel")->isVisible()); screenshot("ended");
+            && widget<QLabel>("currentTimeLabel")->isVisible()); screenshot("ended");
     }
 
     bool save()

@@ -18,7 +18,7 @@ public:
     std::function<void()> hiding;
     explicit PlaylistWindow(QWidget &owner) : QWidget(&owner, Qt::Tool)
     {
-        setObjectName("playlistWindow"); setWindowTitle(QStringLiteral("播放列表 · zopana"));
+        setObjectName("playlistWindow");
         setAttribute(Qt::WA_QuitOnClose, false); setAttribute(Qt::WA_ShowWithoutActivating);
         setMinimumSize(260, 320); resize(320, 560);
         auto *layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0);
@@ -44,6 +44,8 @@ PlaylistHost::PlaylistHost(QWidget &main, QWidget &central, QSplitter &splitter,
     overlay_ = new QWidget(&central); overlay_->setObjectName("playlistOverlay");
     auto *overlayLayout = new QVBoxLayout(overlay_); overlayLayout->setContentsMargins(0, 0, 0, 0); overlay_->hide();
     window_->hiding = [this] { setVisible(false); };
+    window_->setWindowTitle(panel->windowTitle());
+    connect(panel, &QWidget::windowTitleChanged, window_, &QWidget::setWindowTitle);
     main_.installEventFilter(this);
     central.installEventFilter(this);
     connect(&splitter, &QSplitter::splitterMoved, this, [this] {
@@ -105,7 +107,11 @@ void PlaylistHost::arrange(bool activate)
     QWidget *target = detached_ ? window_ : overlay ? overlay_ : dock_;
     const bool moving = panel_->parentWidget() != target;
     const int scroll = panel_->view()->verticalScrollBar()->value();
-    if (moving) { panel_->setParent(target); target->layout()->addWidget(panel_); }
+    if (moving) {
+        panel_->setParent(target);
+        target->layout()->addWidget(panel_);
+        panel_->setDetached(detached_);
+    }
     dock_->setVisible(!detached_ && !overlay && visible());
     const QRect area = central_.rect().adjusted(0, topBar_.height(), 0, -controls_.height());
     const int overlayWidth = qBound(0, area.width() - 48, 320);

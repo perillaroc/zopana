@@ -18,7 +18,7 @@ Set-Location 'D:\影片'
 | Action | Playlist behavior |
 | --- | --- |
 | Click **Open File** (打开文件) or press **Ctrl+O** | Select one or more files to replace the playlist and start the first item. |
-| Press **Ctrl+Shift+O** to add files | Append to the playlist while the current item plays. |
+| Click **Add Files** (添加文件) or press **Ctrl+Shift+O** | Append to the playlist while the current item plays. An empty list shows the button in the center. |
 | Drop files onto the video area | Replace the playlist by default. Hold **Ctrl** to append. |
 | Drop files onto the playlist | Append the files or insert them at the marker. |
 | Choose **Add Folder** (添加文件夹) | Scan one directory level in the background, sort naturally by filename, and skip duplicates. You can cancel the scan. |
@@ -29,11 +29,11 @@ The default filters for **Open File** and **Add Media Files** (添加媒体文�
 
 Press **P** or click the playlist button to show or hide it. In a wide window, drag the divider to resize the docked list. In a narrow window or full screen, the list opens as an overlay on the video.
 
-Click the **Separate Window** (独立窗口) icon in the playlist header to float the list in a window you can move and resize. Click the **Dock to Main Window** (停靠回主窗口) icon in the same spot to dock it again. It shares a taskbar item with the main window. The floating list hides when you minimize the main window and reappears when you restore it. To hide it, close the floating window or press **Ctrl+W** with the playlist active.
+Click the **Separate Window** (独立窗口) icon at the bottom right of the playlist to float it in a window you can move and resize. The title bar shows the item count. Click **Dock to Main Window** (停靠回主窗口) in the same spot to dock it again. It shares a taskbar item with the main window. The floating list hides when you minimize the main window and reappears when you restore it. To hide it, close the floating window or press **Ctrl+W** with the playlist active.
 
 ## Search the playlist {#filter-playlist}
 
-Use the search box at the bottom of the list to match filenames, full paths, or media titles that have been read. Search is case-insensitive. The list shows the match count and total. Clear the query to restore the full list and the previous selection. With a Chinese input method, use Space or Enter in the search box to choose a candidate.
+Use the search box above the list to match filenames, full paths, or media titles that have been read. Search is case-insensitive. The list shows the match count and total. Clear the query to restore the full list and the previous selection. With a Chinese input method, use Space or Enter in the search box to choose a candidate.
 
 While filtering, double-click or press **Enter** to play a visible selected item. Press **Delete** to remove visible selected items. Hidden entries still participate in sequential and shuffled playback. Drag reordering and **Ctrl+↑/↓** are disabled while filtering. Files dropped onto the list go to the end of the full queue. Clear the query to insert or reorder at a specific position.
 

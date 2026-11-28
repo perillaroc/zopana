@@ -21,6 +21,7 @@ public:
     PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidget *parent = nullptr);
     QListView *view() const;
     bool filtered() const;
+    void setDetached(bool detached);
     QList<quint64> selectedIds() const;
     quint64 selectedId() const;
     void select(quint64 id);
@@ -46,9 +47,9 @@ private:
     QList<quint64> rememberedIds_;
     quint64 rememberedCurrent_ = 0;
     bool applyingFilter_ = false;
-    QLabel *count_;
-    QToolButton *sortButton_;
-    QWidget *scan_, *sortProgressRow_;
+    QLabel *count_, *noResults_;
+    QToolButton *sortButton_, *addButton_, *emptyAdd_;
+    QWidget *header_, *scan_, *sortProgressRow_;
     QProgressBar *sortProgress_;
     QElapsedTimer progressUpdate_;
 };

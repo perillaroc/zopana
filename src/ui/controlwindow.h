@@ -50,7 +50,7 @@ private:
     QLabel *notice_;
     QLabel *zoomValue_, *panPad_ = nullptr;
     QSlider *zoom_;
-    QWidget *framingPage_;
+    QWidget *framingPage_, *framingControls_;
     QToolButton *fullViewButton_;
     std::array<QToolButton *, 4> panButtons_{};
     std::optional<QPointF> dragPosition_;

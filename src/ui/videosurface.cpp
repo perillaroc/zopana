@@ -7,6 +7,7 @@
 #include <QPixmap>
 #include <QResizeEvent>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent), video_(video)
 {
@@ -35,6 +36,38 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
 }
 
 void VideoSurface::setControls(QWidget *controls) { controls_ = controls; arrange(); }
+
+void VideoSurface::setOpenAction(QAction *open)
+{
+    emptyState_ = new QWidget(this);
+    auto *layout = new QVBoxLayout(emptyState_);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+    auto *button = new QToolButton;
+    button->setObjectName("emptyOpenButton");
+    button->setDefaultAction(open);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setIconSize({16, 16});
+    button->setMinimumHeight(32);
+    button->setFocusPolicy(Qt::StrongFocus);
+    button->setAccessibleName(open->text());
+    layout->addWidget(button, 0, Qt::AlignHCenter);
+    auto *drop = new QLabel(QStringLiteral("或拖入视频"));
+    drop->setObjectName("emptyDropHint");
+    layout->addWidget(drop, 0, Qt::AlignHCenter);
+    emptyState_->adjustSize();
+    emptyState_->hide();
+}
+
+void VideoSurface::setEmptyState(bool empty)
+{
+    if (empty) {
+        emptyState_->move(video_->geometry().center() - QPoint(emptyState_->width() / 2, emptyState_->height() / 2));
+        emptyState_->raise();
+    }
+    emptyState_->setVisible(empty);
+}
+
 void VideoSurface::setFullscreen(bool fullscreen, int topInset)
 {
     fullscreen_ = fullscreen;
@@ -99,13 +132,15 @@ void VideoSurface::arrange()
 {
     QRect viewport = rect();
     if (controls_) {
-        const int height = qMax(92, controls_->sizeHint().height());
+        const int height = controls_->sizeHint().height();
         controls_->setGeometry(0, this->height() - height, width(), height);
         if (!fullscreen_) viewport.setBottom(controls_->y() - 1);
         controls_->raise();
     }
     video_->setGeometry(viewport);
     referenceImage_->setGeometry(viewport);
+    if (emptyState_ && !emptyState_->isHidden())
+        emptyState_->move(viewport.center() - QPoint(emptyState_->width() / 2, emptyState_->height() / 2));
     positionNotices();
 }
 

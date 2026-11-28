@@ -69,6 +69,8 @@ private:
 
 const char stylesheet[] = R"(
 QMainWindow, QWidget#controlBar, QWidget#playerTopBar { background:palette(button); }
+QWidget#controlBar { border-top:1px solid palette(mid); }
+QWidget#playerTopBar { border-bottom:1px solid palette(mid); }
 QMenu::item:selected { background:palette(highlight); color:palette(highlighted-text); }
 QMenu { background:palette(button); border:1px solid palette(mid); padding:5px; }
 QMenu::item { padding:7px 24px 7px 28px; border-radius:3px; }
@@ -76,7 +78,8 @@ QMenu::item:disabled { color:palette(disabled,button-text); }
 QMenu::separator { height:1px; background:palette(mid); margin:5px; }
 QToolButton { color:palette(button-text); border:1px solid transparent; border-bottom-width:2px; border-radius:5px; padding:6px; }
 QToolButton:hover { background:palette(alternate-base); }
-QToolButton:pressed, QToolButton:checked { background:palette(mid); }
+QToolButton:pressed { background:palette(mid); }
+QToolButton:checked { background:palette(midlight); }
 QToolButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlight); }
 QToolButton:disabled { color:palette(disabled,button-text); }
 QToolButton::menu-indicator { image:none; }
@@ -84,21 +87,34 @@ QToolButton#playPauseButton { background:palette(highlight); color:palette(highl
 QToolButton#playPauseButton:disabled { background:palette(alternate-base); }
 QToolButton#playPauseButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlighted-text); }
 QToolButton#windowCloseButton:hover { background:#a82b35; color:white; }
-QWidget#controlWindow QGroupBox { border:1px solid palette(mid); border-radius:6px; margin-top:9px; }
-QWidget#controlWindow QGroupBox::title { subcontrol-origin:margin; left:10px; padding:0 4px; }
-QWidget#controlWindow QToolButton { background:palette(button); border-color:palette(mid); }
+QWidget#controlWindow QTabWidget::pane { border:0; border-top:1px solid palette(mid); }
+QWidget#controlWindow QTabBar::tab { background:palette(window); color:palette(placeholder-text); border-bottom:2px solid transparent; padding:5px 10px; }
+QWidget#controlWindow QTabBar::tab:selected { color:palette(window-text); border-bottom-color:palette(highlight); }
+QWidget#controlWindow QTabBar::tab:focus { background:palette(alternate-base); }
+QWidget#controlWindow QToolButton { background:palette(button); padding:3px 5px; }
 QWidget#controlWindow QToolButton:hover { background:palette(alternate-base); }
-QWidget#controlWindow QToolButton:pressed, QWidget#controlWindow QToolButton:checked { background:palette(mid); }
+QWidget#controlWindow QToolButton:pressed { background:palette(mid); }
+QWidget#controlWindow QToolButton:checked { background:palette(midlight); }
 QWidget#controlWindow QToolButton:disabled { background:palette(window); }
 QWidget#controlWindow QToolButton[keyboardFocus="true"]:focus { border-bottom-color:palette(highlight); }
+QWidget#controlWindow QToolButton::menu-button { width:14px; border:0; border-left:1px solid palette(mid); background:palette(button); }
+QWidget#controlWindow QToolButton::menu-button:hover { background:palette(alternate-base); }
+QWidget#controlWindow QToolButton::menu-button:disabled { background:palette(window); }
 QLabel#controlPanPad { background:palette(button); border:1px dashed palette(mid); border-radius:5px; }
-QLabel#zoomLabel, QLabel#rateLabel { color:palette(placeholder-text); }
-QListView#playlistView { outline:0; selection-background-color:palette(mid); selection-color:palette(text); }
+QFrame#controlRowDivider { border:0; background:palette(mid); }
+QLabel#controlRowLabel, QLabel#zoomLabel, QLabel#rateLabel, QLabel#durationTimeLabel, QLabel#emptyDropHint, QLabel#playlistNoResults { color:palette(placeholder-text); }
+QToolButton#emptyOpenButton { background:palette(midlight); padding:4px 10px; }
+QToolButton#emptyOpenButton:hover { background:palette(alternate-base); }
+QToolButton#playlistEmptyAddButton { border:1px solid palette(mid); padding:4px 10px; }
+QLabel#playlistCount { font-weight:600; }
+QLineEdit#playlistSearch { background:palette(button); border:1px solid palette(mid); border-radius:4px; padding:4px 7px; }
+QLineEdit#playlistSearch:focus { border-color:palette(highlight); }
+QListView#playlistView { border:0; outline:0; selection-background-color:palette(midlight); selection-color:palette(text); }
 QLabel#playerOsd, QLabel#referenceFrameNotice { background:palette(button); color:palette(text); border:1px solid palette(mid); border-radius:6px; }
 QSlider { border:2px solid transparent; outline:0; }
 QSlider::groove:horizontal { height:4px; background:palette(mid); border-radius:2px; }
 QSlider::sub-page:horizontal { background:palette(highlight); border-radius:2px; }
-QSlider::handle:horizontal { width:12px; margin:-4px 0; background:palette(highlight); border-radius:6px; }
+QSlider::handle:horizontal { width:10px; margin:-3px 0; background:palette(highlight); border-radius:5px; }
 QSlider[keyboardFocus="true"]::handle:horizontal:focus { background:palette(text); }
 QSlider::handle:horizontal:disabled { background:palette(disabled,button-text); }
 QToolTip { background:palette(button); color:palette(text); border:1px solid palette(mid); padding:5px; }
@@ -171,13 +187,13 @@ void Controller::apply(bool highContrast)
         app_.styleHints()->setColorScheme(Qt::ColorScheme::Dark);
         for (auto [role, color] : {std::pair{QPalette::Window, Window}, {QPalette::WindowText, Text},
                 {QPalette::Base, Window}, {QPalette::AlternateBase, Raised}, {QPalette::Button, Surface},
-                {QPalette::ButtonText, Text}, {QPalette::Text, Text}, {QPalette::Mid, Border},
+                {QPalette::ButtonText, Text}, {QPalette::Text, Text}, {QPalette::Mid, Border}, {QPalette::Midlight, Selected},
                 {QPalette::Accent, Accent}, {QPalette::Highlight, Accent}, {QPalette::HighlightedText, AccentText},
                 {QPalette::Link, Accent}, {QPalette::LinkVisited, Secondary},
                 {QPalette::PlaceholderText, Secondary}, {QPalette::ToolTipBase, Surface}, {QPalette::ToolTipText, Text}})
             palette.setColor(role, QColor(color));
-        palette.setColor(QPalette::Disabled, QPalette::Text, QColor(Secondary));
-        palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(Secondary));
+        palette.setColor(QPalette::Disabled, QPalette::Text, QColor(Disabled));
+        palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(Disabled));
     }
     app_.setPalette(palette);
     // Stylesheets leave resolved widget palettes behind when unpolished.

@@ -31,7 +31,9 @@
 #include <QTest>
 #include <QTabWidget>
 #include <QThreadPool>
+#include <QToolButton>
 #include <QTransform>
+#include <QWheelEvent>
 #include <QWindow>
 #include <QtConcurrentRun>
 #ifndef NOMINMAX
@@ -264,9 +266,10 @@ private:
     {
         open(landscape);
         action(PlayerActions::ControlWindowToggle)->setChecked(true);
+        window_.findChild<QTabWidget *>("controlTabs")->setCurrentIndex(1);
         auto *check = autoRotationCheck();
         require(check && check->isVisible() && check->isEnabled() && !check->isChecked(),
-            "playback controls expose an unchecked auto rotation switch");
+            "framing controls expose an unchecked auto rotation switch");
 
         const auto shows = [this](const Sample &sample, int angle, bool paused = true) {
             QSize size = sample.unrotated;
@@ -602,6 +605,10 @@ private:
         QTest::qWait(60);
         const auto screen = frame();
         const auto picture = pictureBounds(screen);
+        if (scale == 1)
+            require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5)
+                && corners(screen) == cornerOrders[player_.videoRotation()/90],
+                "100 percent displays all four corners with centered framing");
         const auto targetPx = QSizeF(display_)*scale;
         const bool minLimited = scale>0 && fit>=1 && (std::abs(double(picture.width())-targetPx.width())>2
             || std::abs(double(picture.height())-targetPx.height())>2)
@@ -642,7 +649,7 @@ private:
         }
         open(rotated); windowSample(rotated,0,"fit");
         const Sample ultra{"wide-2160.mp4",{3840,2160}}, lowResolution{"small.mp4",{320,180}};
-        open(ultra); windowSample(ultra,2,"hidden");
+        open(ultra); windowSample(ultra,1,"hidden"); windowSample(ultra,2,"hidden");
         open(lowResolution); windowSample(lowResolution,.5,"hidden");
         host->setVisible(true,false);
         open(wide); windowSample(wide,1,"docked");
@@ -688,12 +695,35 @@ private:
         const auto ordinary = window_.geometry();
         const auto generation = player_.generation();
         const QPointF focus(.33, .67);
+        action(PlayerActions::FeatureMode)->trigger();
+        const auto center = video_->rect().center();
+        QWheelEvent wheel(center, video_->mapToGlobal(center), {}, {0, 120},
+            Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(video_, &wheel);
+        const auto zoomed = [this] { return std::abs(video_->zoomScale() - 1.15) < .00001; };
+        require(until(zoomed), "one wheel step in Zoom and Pan magnifies the picture to 1.15x");
+        key(Qt::Key_V);
+        require(action(PlayerActions::StandardMode)->isChecked() && zoomed(), "Normal Playback carries over the current framing");
+        windowSample(wide,1,"normal-playback");
+
+        action(PlayerActions::FeatureMode)->trigger();
+        video_->restoreView(2, focus);
+        QTest::mouseClick(window_.findChild<QToolButton *>("inputModeButton"), Qt::LeftButton);
+        require(action(PlayerActions::StandardMode)->isChecked() && video_->hasFocus(),
+            "clicking the mode button returns focus to the video");
+        QTest::keyClick(video_, Qt::Key_2);
+        require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5),
+            "the shortcut resets a new crop even when 100 percent is already selected");
+
         video_->restoreView(2, focus);
         action(PlayerActions::Fullscreen)->trigger();
         require(until([&] { return window_.isFullScreen(); }), "fullscreen entered for explicit sizing");
         key(Qt::Key_2);
         require(until([&] { return !window_.isFullScreen() && !window_.isMaximized() && window_.sizePolicy() == WindowSizePolicy::VideoScale; }),
             "100 percent exits fullscreen to an ordinary window");
+        require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5),
+            "100 percent restores the whole picture when leaving fullscreen");
+        video_->restoreView(2, focus);
         window_.showMaximized();
         require(until([&] { return window_.isMaximized(); }), "maximized before fit command");
         key(Qt::Key_5);
@@ -753,8 +783,9 @@ private:
         video_->restoreView(2, {.31,.64});
         key(Qt::Key_2);
         require(until([&] { return window_.sizePolicy() == WindowSizePolicy::VideoScale; }), "saved window policy set by viewing shortcut");
-        require(video_->zoomScale() == 2 && (video_->viewFocus() - QPointF(.31,.64)).manhattanLength() < .00001,
-            "the window policy change preserves the current crop");
+        require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5) && player_.videoRotation() == 270,
+            "100 percent resets framing and retains the current rotation");
+        video_->restoreView(2, {.31,.64});
         autoRotationCheck()->setChecked(true);
         require(until([&] { return player_.videoTransformReady() && player_.videoRotation() == 0; }),
             "auto rotation combines with the manual angle before saving");

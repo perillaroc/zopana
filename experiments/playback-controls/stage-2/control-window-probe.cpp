@@ -9,6 +9,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -139,8 +140,11 @@ public:
 
         activate(&window_);
         window_.resize(820, 680);
+        require(queue_->addFiles({fixtures_.filePath("grid.mp4")}, false).size() == 1,
+                "a queued file exposes the playlist search");
         action(Id::Playlist)->trigger();
         auto *search = window_.findChild<QLineEdit *>("playlistSearch");
+        require(search->isVisible(), "search is visible in the populated playlist");
         search->setFocus();
         search->setText(sentinel);
         search->selectAll();
@@ -149,6 +153,7 @@ public:
         require(clipboard->text() == sentinel, "Ctrl+C still copies selected playlist search text");
         search->clear();
         action(Id::Playlist)->trigger();
+        queue_->clear();
 
         const auto openPaused = [&](const QString &file, quint64 id) {
             player_.openFile(fixtures_.filePath(file), id);
@@ -296,7 +301,7 @@ private:
         auto *view = window_.findChild<QMenu *>("viewMenu");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "the hold action and button are disabled before video is available");
-        require(small_->isWindow() && view->actions().contains(toggle) && toolbar->defaultAction() == toggle
+        require(small_->isWindow() && !small_->isVisible() && view->actions().contains(toggle) && toolbar->defaultAction() == toggle
             && toggle->shortcut() == QKeySequence(Qt::Key_F7), "independent window, toolbar and View menu share the default F7 action");
         video_->setFocus();
         QTest::keyClick(video_, Qt::Key_F7);
@@ -305,11 +310,25 @@ private:
         auto *play = button("controlPlayPause");
         require(tabs()->widget(0)->isAncestorOf(play) && play->toolButtonStyle() == Qt::ToolButtonIconOnly
             && !label("controlCurrentTime") && !label("controlDuration"), "the playback tab contains the play icon with no shared time header");
+        const auto rowLabels = tabs()->widget(0)->findChildren<QLabel *>("controlRowLabel");
+        const QList<QToolButton *> rowButtons{button("controlBackSmall"), button("controlRateLess"), button("controlSetA")};
+        bool aligned = rowLabels.size() == rowButtons.size();
+        for (qsizetype i = 0; aligned && i < rowLabels.size(); ++i) {
+            aligned = qAbs(rowLabels[i]->geometry().center().y() - rowButtons[i]->geometry().center().y()) <= 1
+                && rowButtons[i]->height() == 32;
+        }
+        require(aligned, "seek, speed and loop are aligned in three compact rows");
         require(small_->grab().save(output_.filePath("playback-idle.png")), "save the idle playback layout");
+        const int playbackHeight = small_->height();
         tabs()->setCurrentIndex(1);
-        require(!play->isVisible() && !zoom()->isEnabled(), "the idle framing tab shows only its unavailable framing controls");
+        auto *rotation = small_->findChild<QCheckBox *>("autoRotateLandscapeCheck");
+        require(!play->isVisible() && !zoom()->isEnabled() && rotation->isVisible() && rotation->isEnabled(),
+                "auto rotation is available on the framing tab before media loads");
+        require(until([&] { return small_->height() > playbackHeight; }), "the window fits the taller framing page");
         require(small_->grab().save(output_.filePath("framing-idle.png")), "save the idle framing layout");
         tabs()->setCurrentIndex(0);
+        require(until([&] { return small_->height() == playbackHeight; }) && !rotation->isVisible(),
+                "returning to Playback restores its compact height");
         const QPoint original = small_->pos();
         small_->move(original + QPoint(-30, 25));
         require(small_->pos() != original && window_.findChildren<ControlWindow *>().size() == 1, "control window moves independently");
@@ -403,7 +422,8 @@ private:
         auto *smallBack = button("controlBackSmall");
         auto *largeForward = button("controlForwardLarge");
         auto *largeBack = button("controlBackLarge");
-        require(largeForward->text() == "45s" && smallForward->text() == "3s"
+        require(largeForward->text() == QStringLiteral("+45 秒") && smallForward->text() == QStringLiteral("+3 秒")
+            && largeBack->text() == QStringLiteral("−45 秒") && smallBack->text() == QStringLiteral("−3 秒")
             && !largeForward->icon().isNull() && !smallBack->icon().isNull()
             && largeForward->accessibleName().contains("45") && smallForward->toolTip().contains("3")
             && smallBack->popupMode() == QToolButton::MenuButtonPopup && smallForward->popupMode() == QToolButton::MenuButtonPopup

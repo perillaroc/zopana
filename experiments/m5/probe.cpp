@@ -192,23 +192,27 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
     auto *maximize=window.findChild<QToolButton *>("windowMaximizeButton");
     if(reading) {
         r.require("restart audio state restored",until([&] { return player.volumeTarget()==37 && player.muted(); }));
-        r.check("restart restores mode and subtitle scale",actions->get(PlayerActions::StandardMode)->isChecked() && std::abs(player.propertyTarget("sub-scale").toDouble()-1.3)<.001);
+        auto *standardMode=actions->get(PlayerActions::StandardMode);
+        auto *modeButton=window.findChild<QToolButton *>("inputModeButton");
+        r.check("restart restores the visible mode and subtitle scale",standardMode->isChecked() && modeButton->text()==standardMode->text()
+            && std::abs(player.propertyTarget("sub-scale").toDouble()-1.3)<.001);
         r.check("restart restores detached visible list without minimization",host->detached() && host->preferredVisible() && !host->window()->isMinimized());
         r.check("restart opens without fullscreen, minimization, or a media file",!window.isFullScreen() && !window.isMinimized() && player.path().isEmpty());
-        r.check("restart restores speed and view scale",std::abs(video->zoomScale()-std::pow(1.15,5))<.001 && player.propertyTarget("speed").toDouble()==2);
+        r.check("restart restores the playback rate and starts with fitted framing",video->zoomScale()==1
+            && video->viewFocus()==QPointF(.5,.5) && player.propertyTarget("speed").toDouble()==2);
         r.require("restart opens maximized",window.isMaximized());
         r.check("restart restores shortcut overrides",actions->get(PlayerActions::PlayPause)->shortcut()==QKeySequence("Ctrl+P"));
         const auto *menu=window.findChild<QMenu *>("recentFilesMenu");
         r.require("enabled history remains accessible in the File menu after restart",session.preferences().recordHistory && history.entries().size()>=8 && menu && menu->isEnabled() && menu->actions().size()==history.entries().size());
-        r.check("startup has no center card with history enabled",!window.findChild<QWidget *>("stateCard"));
+        r.check("startup offers Open with history enabled",window.findChild<QToolButton *>("emptyOpenButton")->isVisible());
         r.check("restart geometry remains visible",window.screen()->availableGeometry().intersects(window.frameGeometry()) && host->window()->screen()->availableGeometry().intersects(host->window()->frameGeometry()));
         QTest::mouseClick(maximize,Qt::LeftButton);
         r.require("restore button leaves maximized mode",until([&] { return !window.isMaximized(); }));
         QTest::qWait(80);
         r.check("restore button returns to the original window size",window.size()==normalSize,{{"width",window.width()},{"height",window.height()}});
         const auto normal=window.geometry(); window.resize(640,400); QTest::qWait(80);
-        r.check("narrow startup keeps the time labels hidden",!window.findChild<QLabel *>("currentTimeLabel")->isVisible()
-            && !window.findChild<QLabel *>("durationTimeLabel")->isVisible());
+        r.check("narrow startup reserves space for both times",window.findChild<QLabel *>("currentTimeLabel")->isVisible()
+            && window.findChild<QLabel *>("durationTimeLabel")->isVisible());
         window.grab().save(r.output+"/startup-640.png"); window.setGeometry(normal); window.showMaximized();
     } else {
         for(int i=0;i<8;++i) { const auto path=r.output+QString("/persist/recent-%1.mkv").arg(i); write(path,"restart recent fixture"); history.remember(path,0,16); }

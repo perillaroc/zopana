@@ -631,9 +631,11 @@ void PlayerActions::setSeekSteps(int small, int medium, int large)
     for (size_t step = 0; step < seekSteps_.size(); ++step) {
         for (auto id : seekPairs[step]) {
             auto *action = get(id);
-            const auto name = id == seekPairs[step][0] ? QStringLiteral("后退 %1 秒") : QStringLiteral("前进 %1 秒");
+            const bool backward = id == seekPairs[step][0];
+            const auto name = backward ? QStringLiteral("后退 %1 秒") : QStringLiteral("前进 %1 秒");
             action->setText(name.arg(seekSteps_[step]));
-            action->setIconText(QStringLiteral("%1s").arg(seekSteps_[step]));
+            const auto label = backward ? QStringLiteral("−%1 秒") : QStringLiteral("+%1 秒");
+            action->setIconText(label.arg(seekSteps_[step]));
             if (action->isEnabled()) action->setStatusTip(action->text());
         }
     }

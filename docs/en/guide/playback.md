@@ -1,6 +1,6 @@
 # Playback and windows
 
-Playback starts automatically when you open a file, and the top bar shows its name. The first row of the bottom bar contains the progress and volume controls. From left to right, the second row shows play or pause, stop, skip back, skip forward, open file, and the time. Speed, the control window, and the playlist are on the right. The volume slider shrinks when the video area is narrow. You can still adjust playback speed in the control window or the Playback (播放) menu.
+Click **Open File** (打开文件) in the center or drop a video into the player. Playback starts automatically and the top bar shows the filename. The first row of the bottom bar shows progress, elapsed time, and total duration. The second row has play or pause, stop, skip back, skip forward, and open file on the left. Volume, speed, the control window, and the playlist are on the right. The volume slider shrinks when the video area is narrow.
 
 ## Playback and seeking {#seek-controls}
 
@@ -34,7 +34,7 @@ Click **Control Window** (控制窗口) next to the playlist button in the botto
 
 Use the control window's **Playback** (播放) tab to seek, step through frames, and set loops in either mouse mode. Hover over an icon to see its full action name.
 
-1. Use the play or pause icon in the Seek (定位) section to pause. The four seek buttons are large step back, small step back, small step forward, and large step forward. The drop-down arrows on the two inner buttons offer medium steps. Step sizes follow your settings.
+1. Use the play or pause icon at the bottom of the control window to pause. The four buttons in the Seek (定位) row show how many seconds they skip backward or forward. The drop-down arrows on the two inner buttons offer medium steps. Step sizes follow your settings.
 2. Use **−** or **+** to change speed in 0.25× steps from 0.25× to 3×. Click the current speed between those buttons to return to 1×. The bottom bar and the Playback menu show the same speed.
 3. After seeking, click **A**. Seek forward at least 0.5 seconds, wait for the frame to settle, and click **B**. Each button shows its timestamp to the millisecond. Click Play to start the loop and **×** to clear it. Setting A again clears B. If you click B before setting A, the player sets A and prompts you to continue.
 
@@ -50,9 +50,9 @@ Select **Resume** (继续) to start from a valid saved position. If it falls in 
 
 ## Move the window and switch full screen {#window-and-fullscreen}
 
-Choose 50%, 100%, 150%, 200%, or **Fit to Work Area** (适合工作区) under **View → Window Size** (视图 → 窗口大小) or in the video context menu. During playback, press **1–5** or use the number pad with Num Lock on. At 100%, the picture uses the same number of physical pixels as the effective video size. Window sizing accounts for controls, borders, a docked playlist, the screen work area, and the minimum window size. If the requested scale is limited, the player shows the requested and actual values.
+Choose 50%, 100%, 150%, 200%, or **Fit to Work Area** (适合工作区) under **View → Window Size** (视图 → 窗口大小) or in the video context menu. During playback, press **1–5** or use the number pad with Num Lock on. Choose **100%** or press **2** to center the full frame at 1× zoom and display it at the video's effective pixel dimensions. Window sizing accounts for controls, borders, a docked playlist, the work area, and the minimum window size. If the work area is too small, the player scales the full picture down proportionally. The player shows the actual percentage when sizing is limited.
 
-Selecting a scale in full screen or while maximized returns to a regular window and applies that scale. The policy is used for later videos. Drag a window edge to go back to the last regular window size policy. Sizing uses the full video and carries over the current zoom, point of interest, and playback state. The scale commands are available for video files. [Window size preferences](./settings.md#video-and-window)
+Selecting a scale in full screen or while maximized returns to a regular window and applies that scale. The policy is used for later videos. Drag a window edge to go back to the last regular window size policy. The 50%, 150%, 200%, and Fit to Work Area commands size the window for the full video and use the current framing. The scale commands are available for video files. [Window size preferences](./settings.md#video-and-window)
 
 The left side of the top bar opens the main menu. Full screen, minimize, maximize or restore, and close are on the right. Drag an empty part of the top bar to move the window or double-click that area to maximize or restore it.
 

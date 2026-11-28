@@ -98,6 +98,8 @@ public:
         auto *shuffle = action(PlayerActions::ShuffleToggle);
         auto *modeButton = panel->findChild<QToolButton *>("playlistModeButton");
         auto *search = panel->findChild<QLineEdit *>("playlistSearch");
+        auto *count = panel->findChild<QLabel *>("playlistCount");
+        auto *emptyAdd = panel->findChild<QToolButton *>("playlistEmptyAddButton");
         auto *mainMenu = window_.findChild<QMenu *>("playerMenu");
         auto *play = window_.findChild<QMenu *>("playMenu");
         auto *context = panel->findChild<QMenu *>("playlistContextMenu");
@@ -144,8 +146,10 @@ public:
         state(RepeatMode::None, false);
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::One, false);
-        require(!panel->findChild<QLabel *>("playlistEmpty") && panel->view()->model()->rowCount() == 0,
-                "empty playlist view is clear");
+        require(count->isVisible() && count->text() == QStringLiteral("播放列表 · 0 项")
+                    && emptyAdd->isVisible() && emptyAdd->defaultAction() == action(PlayerActions::Add)
+                    && !search->isVisible() && panel->view()->model()->rowCount() == 0,
+                "empty playlist’s single title and Add button are visible");
         openContext(panel->view()->viewport());
         clickMenu(context, shuffle);
         state(RepeatMode::One, true);
@@ -178,17 +182,20 @@ public:
 
         const auto dockedIcon = modeButton->icon().cacheKey();
         require(!modeButton->icon().isNull() && modeButton->toolButtonStyle() == Qt::ToolButtonIconOnly,
-                "playlist header uses a dock mode icon");
+                "playlist footer uses a dock mode icon");
         QTest::mouseClick(modeButton, Qt::LeftButton);
         auto *floating = host->window();
         floating->resize(floating->minimumSize());
         require(until([&] { return floating->isVisible() && panel->window() == floating; }), "independent playlist visible");
+        require(!count->isVisible() && !emptyAdd->isVisible() && floating->windowTitle() == QStringLiteral("播放列表 · 2 项"),
+                "detached playlist shows the count once in its window title");
         require(modeButton->icon().cacheKey() != dockedIcon && modeButton->toolTip().contains(QStringLiteral("停靠回主窗口")),
                 "detached mode offers the dock-back icon");
         requireControlsFit(panel, search);
         search->setText(QStringLiteral("no-matching-item"));
-        require(panel->view()->model()->rowCount() == 0 && panel->findChild<QLabel *>("playlistCount")->text().contains("0 / 2"),
-                "footer search filters the list and updates the count");
+        require(panel->view()->model()->rowCount() == 0 && floating->windowTitle().contains("0 / 2")
+                    && !emptyAdd->isVisible() && panel->findChild<QLabel *>("playlistNoResults")->isVisible(),
+                "no-match search updates the title and shows the filtered state");
         search->clear();
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::None, false);
@@ -250,17 +257,17 @@ private:
 
     void requireControlsFit(PlaylistPanel *panel, QLineEdit *search)
     {
-        const auto footer = search->geometry();
-        bool fits = search->isVisible() && panel->rect().contains(footer) && footer.top() > panel->view()->geometry().bottom();
+        const auto searchRect = search->geometry();
+        const auto viewRect = panel->view()->geometry();
+        bool fits = search->isVisible() && panel->rect().contains(searchRect) && searchRect.bottom() < viewRect.top();
         int right = -1;
-        for (auto name : {"playlistSortButton", "playlistRepeatButton", "addFilesButton", "addFolderButton"}) {
+        for (auto name : {"playlistSortButton", "playlistRepeatButton", "addFilesButton", "addFolderButton", "playlistModeButton"}) {
             auto *button = panel->findChild<QToolButton *>(name);
             fits &= button && button->isVisible() && !button->icon().isNull() && panel->rect().contains(button->geometry())
-                && button->geometry().left() > right && footer.right() > button->geometry().right()
-                && button->geometry().top() <= footer.center().y() && button->geometry().bottom() >= footer.center().y();
+                && button->geometry().left() > right && button->geometry().top() > viewRect.bottom();
             if (button) right = button->geometry().right();
         }
-        require(fits && footer.left() > right, "playlist icons and search fit in the footer");
+        require(fits, "playlist search fits above the list and all footer icons fit below it");
     }
 
     void require(bool passed, const QString &name)

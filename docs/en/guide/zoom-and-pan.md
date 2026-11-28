@@ -1,6 +1,6 @@
 # Zoom, pan, and mouse modes
 
-The player starts in **Zoom and Pan** (缩放拖动) on first launch. Click the mode button in the top bar or press **V** over the video to switch to **Normal Playback** (常规播放).
+The player starts in **Zoom and Pan** (缩放拖动) on first launch. The button in the top bar shows the active mouse mode. Click it or press **V** over the video to switch to **Normal Playback** (常规播放).
 
 | Action over the video | Zoom and Pan | Normal Playback |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ The player starts in **Zoom and Pan** (缩放拖动) on first launch. Click the 
 
 ## Zoom and fit to the window
 
-Press **+** or **−** over the video to zoom around the center. The number pad keys work too. Click **Fit to Window** (恢复适窗) or press **R** to recenter the picture at 1×.
+Press **+** or **−** over the video to zoom around the center. The number pad keys work too. After adjusting the framing, click **Fit to Window** (恢复适窗) in the top bar or press **R** to recenter the picture at 1×.
 
 Switching modes ends the current gesture. Your framing, volume, and playback state carry over. Resizing the window or toggling full screen keeps the zoom and framing center within the picture bounds. During a session, later files inherit the current framing by default. Enable **Fit the view when opening a new file** (打开新文件时恢复适窗取景) under Picture and Window (画面与窗口) to start each file with a fitted view. The player starts at 1× and centered after a restart. [Picture and window settings](./settings.md#video-and-window)
 
@@ -45,6 +45,8 @@ Switching views works during playback or while paused and preserves undo seek. F
 **Copy Current View** (复制当前取景) and **Current View Screenshot** (当前取景截图) capture the picture you are looking at. A screenshot of a reference uses that frame's timestamp in its filename. **Full Frame Screenshot** (完整画面截图) captures the full current video frame.
 
 ## Rotate the picture {#video-rotation}
+
+In the control window, the **Zoom and Pan** (缩放与平移) tab lets you automatically rotate landscape videos 90° clockwise.
 
 Open **Picture → Extra Rotation** (画面 → 额外旋转) or the video context menu to rotate clockwise, rotate counterclockwise, or reset the angle. Over the video, press **Alt+K** to rotate 90° clockwise, **Alt+Shift+K** for 90° counterclockwise, or **Alt+Ctrl+K** to reset extra rotation to 0°. The extra angle is relative to the file's own orientation. The menu and on-screen display show that angle.
 

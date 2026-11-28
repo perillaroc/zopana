@@ -151,20 +151,22 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
 {
     setObjectName("playlistPanel"); setMinimumWidth(260); setAutoFillBackground(true);
     setAcceptDrops(true);
-    auto *layout = new QVBoxLayout(this); layout->setContentsMargins(10, 10, 10, 10); layout->setSpacing(8);
-    auto *header = new QHBoxLayout; count_ = new QLabel; count_->setObjectName("playlistCount"); header->addWidget(count_, 1);
+    auto *layout = new QVBoxLayout(this); layout->setContentsMargins(8, 8, 8, 8); layout->setSpacing(6);
+    header_ = new QWidget;
+    auto *header = new QHBoxLayout(header_); header->setContentsMargins(0, 0, 0, 0);
+    count_ = new QLabel; count_->setObjectName("playlistCount"); header->addWidget(count_, 1);
     auto makeButton = [&actions](PlayerActions::Id id, const QString &name, bool text = false) {
         auto *button = new QToolButton; button->setDefaultAction(actions.get(id)); button->setObjectName(name);
         button->setMinimumSize(32, 32); button->setFocusPolicy(Qt::StrongFocus);
-        button->setIconSize({18, 18});
+        button->setIconSize({16, 16});
         if (text) button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         button->setAccessibleName(actions.get(id)->text()); button->setAccessibleDescription(actions.get(id)->toolTip());
         QObject::connect(actions.get(id), &QAction::changed, button, [button, action = actions.get(id)] {
             button->setAccessibleName(action->text()); button->setAccessibleDescription(action->toolTip());
         }); return button;
     };
-    header->addWidget(makeButton(PlayerActions::PlaylistMode, "playlistModeButton"));
-    header->addWidget(makeButton(PlayerActions::Playlist, "hidePlaylistButton")); layout->addLayout(header);
+    header->addWidget(makeButton(PlayerActions::Playlist, "hidePlaylistButton"));
+    layout->addWidget(header_);
     search_ = new QLineEdit;
     search_->setObjectName("playlistSearch");
     search_->setAccessibleName(QStringLiteral("搜索播放列表"));
@@ -173,12 +175,22 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     search_->setAccessibleDescription(search_->toolTip());
     search_->setClearButtonEnabled(true);
     search_->setAcceptDrops(false);
+    layout->addWidget(search_);
     view_ = new PlaylistView;
     view_->setObjectName("playlistView"); view_->setAccessibleName(QStringLiteral("播放列表"));
     view_->setModel(filter_); view_->setSelectionMode(QAbstractItemView::ExtendedSelection); view_->setUniformItemSizes(true);
     view_->setItemDelegate(new PlaylistDelegate(view_));
     view_->setDragDropMode(QAbstractItemView::InternalMove); view_->setDefaultDropAction(Qt::MoveAction); view_->setDragDropOverwriteMode(false);
     view_->setTextElideMode(Qt::ElideMiddle); view_->setDropIndicatorShown(true); layout->addWidget(view_, 1);
+    auto *emptyLayout = new QVBoxLayout(view_->viewport());
+    emptyLayout->setContentsMargins(0, 0, 0, 0);
+    emptyAdd_ = makeButton(PlayerActions::Add, "playlistEmptyAddButton");
+    emptyAdd_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    emptyLayout->addWidget(emptyAdd_, 0, Qt::AlignCenter);
+    noResults_ = new QLabel(QStringLiteral("没有匹配的文件"));
+    noResults_->setObjectName("playlistNoResults");
+    noResults_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    emptyLayout->addWidget(noResults_, 0, Qt::AlignCenter);
     connect(filter_, &QAbstractItemModel::layoutAboutToBeChanged, view_, &PlaylistView::rememberScrollPosition);
     connect(filter_, &QAbstractItemModel::layoutChanged, view_, &PlaylistView::restoreScrollPosition);
     view_->externalDrop = [this](const auto &urls, int row) { emit filesDropped(urls, row); };
@@ -227,7 +239,7 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     sortButton_->setMenu(sortMenu);
     sortButton_->setPopupMode(QToolButton::InstantPopup);
     sortButton_->setMinimumSize(32, 32);
-    sortButton_->setIconSize({18, 18});
+    sortButton_->setIconSize({16, 16});
     sortButton_->setFocusPolicy(Qt::StrongFocus);
     const auto updateSortButton = [this, sortMenu] {
         sortButton_->setIcon(sortMenu->icon());
@@ -237,9 +249,11 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     connect(sortMenu->menuAction(), &QAction::changed, sortButton_, updateSortButton);
     footer->addWidget(sortButton_);
     footer->addWidget(makeButton(PlayerActions::RepeatCycle, "playlistRepeatButton"));
-    footer->addWidget(makeButton(PlayerActions::Add, "addFilesButton"));
+    addButton_ = makeButton(PlayerActions::Add, "addFilesButton");
+    footer->addWidget(addButton_);
     footer->addWidget(makeButton(PlayerActions::AddFolder, "addFolderButton"));
-    footer->addWidget(search_, 1);
+    footer->addStretch();
+    footer->addWidget(makeButton(PlayerActions::PlaylistMode, "playlistModeButton"));
     layout->addLayout(footer);
     setSortOrder({});
     connect(&model, &QAbstractItemModel::rowsInserted, this, &PlaylistPanel::updateList);
@@ -254,6 +268,7 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
 
 QListView *PlaylistPanel::view() const { return view_; }
 bool PlaylistPanel::filtered() const { return !filter_->query().isEmpty(); }
+void PlaylistPanel::setDetached(bool detached) { header_->setVisible(!detached); }
 
 QList<quint64> PlaylistPanel::selectedIds() const
 {
@@ -314,8 +329,14 @@ void PlaylistPanel::filterList(const QString &query)
 void PlaylistPanel::updateList()
 {
     const int visible = filter_->rowCount(), total = model_.rowCount();
-    count_->setText(filtered() ? QStringLiteral("播放列表 · %1 / %2 项").arg(visible).arg(total)
-        : QStringLiteral("播放列表 · %1 项").arg(total));
+    const auto title = filtered() ? QStringLiteral("播放列表 · %1 / %2 项").arg(visible).arg(total)
+        : QStringLiteral("播放列表 · %1 项").arg(total);
+    count_->setText(title);
+    setWindowTitle(title);
+    emptyAdd_->setVisible(total == 0);
+    addButton_->setVisible(total != 0);
+    search_->setVisible(total != 0 || filtered());
+    noResults_->setVisible(total != 0 && visible == 0);
     emit selectionChanged();
 }
 
