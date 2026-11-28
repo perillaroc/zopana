@@ -29,7 +29,9 @@ inline VideoWindowSize solveVideoWindow(QSize video, double dpr, double scale, Q
     const QSize desired(qRound(video.width() * actual) + side, qRound(video.height() * actual) + chromeHeight);
     const QSize clientSize = desired.expandedTo(minimum).boundedTo(available).expandedTo(QSize(1, 1));
     const QSize frameSize = clientSize + outerChrome;
-    const QPoint ideal = reference.center() - QPoint(frameSize.width() / 2, frameSize.height() / 2);
+    const QPoint ideal = reference.topLeft()
+        + QPoint(reference.width() / 2 - frameSize.width() / 2,
+                 reference.height() / 2 - frameSize.height() / 2);
     const QPoint outer(qBound(workArea.left(), ideal.x(), qMax(workArea.left(), workArea.right() - frameSize.width() + 1)),
                        qBound(workArea.top(), ideal.y(), qMax(workArea.top(), workArea.bottom() - frameSize.height() + 1)));
     return {QRect(outer + QPoint(frame.left(), frame.top()), clientSize), docked};

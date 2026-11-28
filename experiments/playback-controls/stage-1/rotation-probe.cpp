@@ -170,6 +170,7 @@ public:
     void run(double expectedDpr)
     {
         require(dpr_ == expectedDpr && video_->devicePixelRatioF() == dpr_, "window and widget DPR match the requested sample");
+        sizingCenter();
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
         const Sample square{"square.mp4",{722,722}}, wide{"wide-1080.mp4",{1920,1080}};
         autoRotation(grid, rotated, square);
@@ -575,6 +576,22 @@ private:
         record("burst",{{"writes",QJsonArray{90,180,270}},{"effective",player_.videoRotation()},{"events",events()}});
     }
 
+    void sizingCenter()
+    {
+        const QMargins margins(6, 7, 8, 9);
+        for (const QRect work : {QRect(0, 0, 3200, 1600), QRect(-3200, -1600, 3200, 1600)}) {
+            const auto frameAt = [&](double scale, const QRect &reference) {
+                return solveVideoWindow({1920, 1080}, 2, scale, work, reference, margins, {640, 400},
+                    111, 0, 900).client.marginsAdded(margins);
+            };
+            const QRect initial = frameAt(1, QRect(work.topLeft() + QPoint(900, 350), QSize(960, 650)));
+            require(frameAt(1, initial) == initial, "reapplying the same size keeps the outer window position");
+            QRect frame = initial;
+            for (const double scale : {.5, 1., 1.5, 2., 1.}) frame = frameAt(scale, frame);
+            require(frame == initial, "cycling window sizes returns to the original frame");
+        }
+    }
+
     void windowSample(const Sample &sample, double scale, const QString &layout)
     {
         const auto work = window_.screen()->availableGeometry();
@@ -711,9 +728,12 @@ private:
         QTest::mouseClick(window_.findChild<QToolButton *>("inputModeButton"), Qt::LeftButton);
         require(action(PlayerActions::StandardMode)->isChecked() && video_->hasFocus(),
             "clicking the mode button returns focus to the video");
+        const QRect frameBefore = window_.frameGeometry();
         QTest::keyClick(video_, Qt::Key_2);
         require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5),
             "the shortcut resets a new crop even when 100 percent is already selected");
+        QTest::qWait(60);
+        require(window_.frameGeometry() == frameBefore, "reapplying the live shortcut keeps the window in place");
 
         video_->restoreView(2, focus);
         action(PlayerActions::Fullscreen)->trigger();
