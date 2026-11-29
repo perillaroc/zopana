@@ -12,7 +12,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
-#include <QTabWidget>
+#include "settingsdialog.h"
 #include <QMessageBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -112,7 +112,7 @@ public:
     void bindings()
     {
         bool recorded=false,replaced=false;
-        QTimer::singleShot(80,&window,[&] { auto *d=QApplication::activeModalWidget(); if(!d) return; d->findChild<QTabWidget *>("settingsTabs")->setCurrentIndex(1); d->findChild<QLineEdit *>("shortcutFilter")->setText("play.toggle"); auto *first=d->findChild<QKeySequenceEdit *>("shortcutFirst"); first->setFocus(); QTest::keyClick(first,Qt::Key_K,Qt::ControlModifier); recorded=first->keySequence()==QKeySequence("Ctrl+K"); first->setKeySequence(QKeySequence("Ctrl+O"));
+        QTimer::singleShot(80,&window,[&] { auto *d=qobject_cast<SettingsDialog *>(QApplication::activeModalWidget()); if(!d) return; d->showPage(SettingsPage::Shortcuts); d->findChild<QLineEdit *>("shortcutFilter")->setText("play.toggle"); auto *first=d->findChild<QKeySequenceEdit *>("shortcutFirst"); first->setFocus(); QTest::keyClick(first,Qt::Key_K,Qt::ControlModifier); recorded=first->keySequence()==QKeySequence("Ctrl+K"); first->setKeySequence(QKeySequence("Ctrl+O"));
             QTimer::singleShot(60,d,[&] { auto *box=qobject_cast<QMessageBox *>(QApplication::activeModalWidget()); if(box) for(auto *button:box->buttons()) if(button->text()==QStringLiteral("替换原绑定")) { replaced=true; button->click(); break; } });
             d->findChild<QPushButton *>("setBindingButton")->click(); check("screenshot settings-shortcuts",d->grab().save(output+"/settings-shortcuts.png")); d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->click(); qobject_cast<QDialog *>(d)->reject(); });
         actions->get(PlayerActions::Settings)->trigger(); check("shortcut recorder captures one combination",recorded); check("explicit replacement transfers conflicting binding",replaced && actions->get(PlayerActions::PlayPause)->shortcut()==QKeySequence("Ctrl+O") && !actions->get(PlayerActions::Open)->shortcuts().contains(QKeySequence("Ctrl+O")),{{"replaced",replaced},{"playKey",actions->get(PlayerActions::PlayPause)->shortcut().toString()},{"openKey",actions->get(PlayerActions::Open)->shortcut().toString()},{"defaults",QJsonObject::fromVariantMap(actions->defaultBindings())},{"overrides",QJsonObject::fromVariantMap(session.preferences().shortcuts)}});

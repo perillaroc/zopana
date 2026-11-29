@@ -3,6 +3,7 @@
 #include "playeractions.h"
 #include "playlisthost.h"
 #include "sessioncontroller.h"
+#include "settingsdialog.h"
 #include "videowidget.h"
 
 #include <QAction>
@@ -18,9 +19,10 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
-#include <QTabWidget>
+#include <QSpinBox>
 #include <QTest>
 #include <QThread>
+#include <QTreeWidget>
 
 #include <clocale>
 #include <cstdio>
@@ -82,7 +84,8 @@ void stores(const QDir &output)
     require(store.needsWrite() && schema(store) == 1 && prefs.volume == 35 && prefs.speed == 1.5
         && prefs.audioDelay == .25 && prefs.alwaysOnTop, "schema 1 is read without premature writes");
     require(prefs.seekSmallSeconds == 5 && prefs.seekMediumSeconds == 30 && prefs.seekLargeSeconds == 60
-        && prefs.repeatMode == RepeatMode::None && !prefs.shuffleEnabled && prefs.resumePolicy == 0 && prefs.dockWidth == 320,
+        && prefs.repeatMode == RepeatMode::None && !prefs.shuffleEnabled && prefs.resumePolicy == 0 && prefs.dockWidth == 320
+        && prefs.settingsPage == SettingsPage::SeekSteps,
         "missing new fields and fractional integers fall back to defaults");
     require(store.save(prefs) && !store.needsWrite() && schema(store) == 2, "first successful save migrates schema 1 to 2");
 
@@ -100,6 +103,7 @@ void stores(const QDir &output)
     prefs.resetViewOnOpen = true;
     prefs.sizePolicy = WindowSizePolicy::VideoScale;
     prefs.lastVideoScale = 1.5;
+    prefs.settingsPage = SettingsPage::Framing;
     require(store.save(prefs), "save new fields and valid limits");
     auto reloaded = store.load();
     reloaded.shortcuts.clear();
@@ -118,7 +122,7 @@ void stores(const QDir &output)
         {"skip/enabled","True"}, {"skip/introSeconds",-1}, {"skip/outroSeconds",86401},
         {"playback/repeatMode","other"}, {"playback/shuffleEnabled","enabled"}, {"playlist/sortField","customField"},
         {"playlist/sortDirection","sideways"}, {"video/userRotationDeg",45},
-        {"window/sizePolicy","unrecognized"}, {"window/lastVideoScale",.75},
+        {"window/sizePolicy","unrecognized"}, {"window/lastVideoScale",.75}, {"settings/lastPage","unknown"},
         {"tracks/audioDelay",3601}, {"tracks/subtitleDelay",-3600}, {"future/extra","keep"}});
     auto expected = SettingsStore::defaults();
     expected.skipEnabled = true;
@@ -152,18 +156,18 @@ struct Session {
         require(until([&] { return video->rendererReady(); }), "settings probe window initializes");
     }
 
-    void edit(auto operation)
+    void edit(auto operation, PlayerActions::Id opener = PlayerActions::Settings)
     {
         std::exception_ptr failure;
         QTimer::singleShot(0, &window, [&] {
-            auto *dialog = window.findChild<QDialog *>("settingsDialog");
+            auto *dialog = window.findChild<SettingsDialog *>("settingsDialog");
             if (!dialog) { failure = std::make_exception_ptr(std::runtime_error("settings dialog missing")); return; }
             try {
                 operation(*dialog, *dialog->findChild<QDialogButtonBox *>());
             } catch (...) { failure = std::current_exception(); }
             dialog->reject();
         });
-        controller.showSettings();
+        actions->get(opener)->trigger();
         if (failure) std::rethrow_exception(failure);
     }
 
@@ -209,17 +213,57 @@ void ui(const QDir &output, const QString &mediaPath)
     s.history.waitForSaved();
     const auto recorded = readFile(s.history.fileName());
 
-    s.edit([&](QDialog &, QDialogButtonBox &buttons) { buttons.button(QDialogButtonBox::RestoreDefaults)->click(); });
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) {
+        auto *tree = dialog.findChild<QTreeWidget *>("settingsTree");
+        auto *playback = tree->topLevelItem(0);
+        auto *video = tree->topLevelItem(1);
+        require(dialog.page() == SettingsPage::SeekSteps && playback->isExpanded() && !video->isExpanded()
+            && tree->currentItem() == playback->child(0) && tree->topLevelItemCount() == 4,
+            "settings first opens the seek page with only the playback category expanded");
+        dialog.grab().save(output.filePath("settings-seek.png"));
+        auto *small = dialog.findChild<QSpinBox *>("seekSmallSpin");
+        small->setValue(8);
+        QTest::keyClick(tree, Qt::Key_Left);
+        QTest::keyClick(tree, Qt::Key_Left);
+        require(!playback->isExpanded() && dialog.page() == SettingsPage::SeekSteps && small->value() == 8,
+            "keyboard collapse retains the active page and its draft");
+        QTest::keyClick(tree, Qt::Key_Down);
+        QTest::keyClick(tree, Qt::Key_Right);
+        QTest::keyClick(tree, Qt::Key_Right);
+        require(video->isExpanded() && tree->currentItem() == video->child(0) && dialog.page() == SettingsPage::SeekSteps,
+            "arrows expand and move focus without selecting an editor");
+        QTest::keyClick(tree, Qt::Key_Return);
+        require(dialog.page() == SettingsPage::Framing, "Enter opens the focused leaf");
+        dialog.grab().save(output.filePath("settings-tree.png"));
+        const auto branch = tree->visualItemRect(video);
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, QPoint(branch.left() - tree->indentation() / 2, branch.center().y()));
+        require(!video->isExpanded() && dialog.page() == SettingsPage::Framing, "the minus box collapses the branch without losing its editor");
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, QPoint(branch.left() + 20, branch.center().y()));
+        require(video->isExpanded() && dialog.page() == SettingsPage::Framing, "the group name expands the branch");
+    });
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
+        require(dialog.page() == SettingsPage::Framing && dialog.findChild<QSpinBox *>("seekSmallSpin")->value() == 5,
+            "reopening remembers the last page while cancel discards changes");
+        dialog.showPage(SettingsPage::Capture);
+        buttons.button(QDialogButtonBox::RestoreDefaults)->click();
+    });
     require(s.settings.load().captureDirectory == capturePath && s.settings.load().recordHistory, "cancelling a reset leaves disk untouched");
     s.edit([&](QDialog &, QDialogButtonBox &buttons) {
         buttons.button(QDialogButtonBox::RestoreDefaults)->click();
         buttons.button(QDialogButtonBox::Apply)->click();
     });
-    const auto general = s.settings.load();
-    require(general.captureDirectory == SettingsStore::defaults().captureDirectory && general.audioLanguages.isEmpty()
-        && !general.recordHistory && general.resumePolicy == 0 && general.subtitleScale == 1.5 && general.speed == 2
-        && general.shortcuts.value("play.toggle").toStringList() == QStringList{"Ctrl+O"} && readFile(s.history.fileName()) == recorded,
-        "general page reset affects only displayed settings and preserves history and bindings");
+    const auto captureDefaults = s.settings.load();
+    require(captureDefaults.captureDirectory == SettingsStore::defaults().captureDirectory && captureDefaults.audioLanguages == "eng"
+        && captureDefaults.recordHistory && captureDefaults.resumePolicy == 1 && captureDefaults.subtitleScale == 1.5 && captureDefaults.speed == 2
+        && captureDefaults.shortcuts.value("play.toggle").toStringList() == QStringList{"Ctrl+O"} && readFile(s.history.fileName()) == recorded,
+        "capture page reset affects only the capture directory");
+
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) {
+        require(dialog.page() == SettingsPage::Languages, "preferred language command opens its page");
+    }, PlayerActions::LanguageSettings);
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) {
+        require(dialog.page() == SettingsPage::Capture, "capture settings command opens its page");
+    }, PlayerActions::CaptureSettings);
 
     s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
         auto live = s.controller.preferences();
@@ -236,8 +280,8 @@ void ui(const QDir &output, const QString &mediaPath)
         && merged.speed == 1.75 && merged.shortcuts.value("file.open").toStringList() == QStringList{"Ctrl+F9"},
         "apply merges only edited fields into current playback and dialog preferences");
 
-    s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
-        dialog.findChild<QTabWidget *>("settingsTabs")->setCurrentIndex(1);
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
+        dialog.showPage(SettingsPage::Shortcuts);
         buttons.button(QDialogButtonBox::RestoreDefaults)->click();
         buttons.button(QDialogButtonBox::Apply)->click();
     });
@@ -246,8 +290,8 @@ void ui(const QDir &output, const QString &mediaPath)
     require(keys == merged && s.actions->get(PlayerActions::PlayPause)->shortcut() == QKeySequence(Qt::Key_Space),
         "shortcut page reset affects only known bindings");
 
-    s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
-        dialog.findChild<QTabWidget *>("settingsTabs")->setCurrentWidget(dialog.findChild<QWidget *>("videoSettingsPage"));
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
+        dialog.showPage(SettingsPage::WindowSize);
         auto *policy = dialog.findChild<QComboBox *>("windowSizePolicyCombo");
         auto *scale = dialog.findChild<QComboBox *>("windowVideoScaleCombo");
         require(policy->currentIndex() == int(WindowSizePolicy::LastGeometry) && !scale->isEnabled(),
@@ -277,6 +321,8 @@ void ui(const QDir &output, const QString &mediaPath)
             }
         });
         dialog.findChild<QPushButton *>("resetAllSettingsButton")->click();
+        require(s.settings.load().sizePolicy == WindowSizePolicy::VideoScale && s.window.sizePolicy() == WindowSizePolicy::VideoScale,
+            "confirming a full reset changes the draft first");
         buttons.button(QDialogButtonBox::Apply)->click();
     });
     const auto reset = s.settings.load();
@@ -290,8 +336,14 @@ void ui(const QDir &output, const QString &mediaPath)
     require(readFile(s.history.fileName()) == recorded && QFile::exists(mediaPath) && QFile::exists(capture), "reset preserves history, media and captures");
 
     s.controller.saveWindows();
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) { dialog.showPage(SettingsPage::History); });
+    s.controller.saveWindows();
+    require(s.settings.load().settingsPage == SettingsPage::History, "the last page is saved across launches");
     const auto beforeClear = readFile(s.settings.fileName());
-    s.controller.clearHistory();
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) {
+        require(dialog.page() == SettingsPage::History, "the history editor reopens at its last page");
+        dialog.findChild<QPushButton *>("clearHistoryButton")->click();
+    });
     s.history.waitForSaved();
     require(s.history.entries().isEmpty() && readFile(s.settings.fileName()) == beforeClear, "clear history changes only history");
 

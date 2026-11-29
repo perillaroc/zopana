@@ -8,6 +8,7 @@
 #include <QVariantMap>
 #include <QKeySequence>
 #include <array>
+#include <initializer_list>
 #include <optional>
 
 class QAction;
@@ -16,6 +17,7 @@ class QKeyEvent;
 class QMenu;
 class QWidget;
 class VideoWidget;
+class PlayerMenu;
 
 class PlayerActions final : public QObject
 {
@@ -40,13 +42,16 @@ public:
               SortCreatedDesc, SortDurationDesc, SortResolutionDesc, SortAddedDesc,
               SortAgain, ReverseQueue, ShuffleQueue, CancelSort, ControlWindowToggle,
               PreviousChapter, NextChapter, UndoSeek, OpenPlaylistFile, AppendPlaylistFile, ExportPlaylistFile,
-              HoldFullView, CopyViewport, PinReferenceFrame, ToggleReferenceFrame, ClearReferenceFrame, Count };
+              HoldFullView, CopyViewport, PinReferenceFrame, ToggleReferenceFrame, ClearReferenceFrame,
+              CaptureSettings, LanguageSettings, Count };
     PlayerActions(QWidget &window, VideoWidget &video, QWidget &surface);
     QAction *get(Id id) const { return actions_[id]; }
     QAction *repeatModeAction(RepeatMode mode) const;
-    void addPlaybackOrderActions(QMenu &menu) const;
+    void addMenuActions(QMenu &menu, std::initializer_list<Id> ids) const;
+    void addRepeatModeActions(QMenu &menu) const;
     void setPlaybackOrderState(RepeatMode mode, bool shuffleEnabled);
-    QMenu *playlistSortMenu(QWidget *parent) const;
+    void addPlaylistFileMenu(PlayerMenu &parent) const;
+    PlayerMenu *playlistSortMenu(QWidget *parent) const;
     void setPlaylistSortState(PlaylistSort last, int count);
     static QString sortLabel(std::optional<PlaylistSort> sort);
     void setMediaState(bool loaded, bool paused, bool replayable, bool hasVideo, bool retryable);

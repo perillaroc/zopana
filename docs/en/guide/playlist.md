@@ -27,7 +27,7 @@ The default filters for **Open File** and **Add Media Files** (添加媒体文�
 
 ## Show and move the playlist
 
-Press **P** or click the playlist button to show or hide it. In a wide window, drag the divider to resize the docked list. In a narrow window or full screen, the list opens as an overlay on the video.
+Press **P**, click the playlist button, or choose **Window → Show Playlist** (窗口 → 显示播放列表) to show or hide it. In a wide window, drag the divider to resize the docked list. In a narrow window or full screen, the list opens as an overlay on the video.
 
 Click the **Separate Window** (独立窗口) icon at the bottom right of the playlist to float it in a window you can move and resize. The title bar shows the item count. Click **Dock to Main Window** (停靠回主窗口) in the same spot to dock it again. It shares a taskbar item with the main window. The floating list hides when you minimize the main window and reappears when you restore it. To hide it, close the floating window or press **Ctrl+W** with the playlist active.
 
@@ -39,7 +39,7 @@ While filtering, double-click or press **Enter** to play a visible selected item
 
 ## Open and save local playlists {#local-playlists}
 
-Find these commands in the File (文件) menu or the playlist context menu.
+Find these commands under **Playlist → Local Playlists** (播放列表 → 本地片单) in the main menu or under **Local Playlists** in the playlist context menu.
 
 | Command | Result |
 | --- | --- |
@@ -53,11 +53,13 @@ Local playlists use UTF-8 `.m3u8` files. Relative paths resolve from the playlis
 
 Press **Enter** or double-click an item to play it. Press **Delete** to remove items or **Ctrl+↑/↓** to move them. Selecting, adding, or reordering entries lets the current item keep playing or stay paused. Removing the current item stops playback and selects an adjacent item for you to start.
 
+Right-click an unselected row to select it. Right-click a row in a multi-selection to keep the whole selection and make that row the target for **Play Selected** (播放所选). Right-click the empty area to clear the selection. Adding files and opening a local playlist remain available.
+
 Over the video, press **PageUp/PageDown** to play the previous or next item. Right-click the back or forward button in the bottom bar to do the same.
 
 ## Sort, reverse, and shuffle the list {#sort-playlist}
 
-Click the **Sort Playlist** (列表排序) icon at the bottom of the playlist, or choose it in the Playback (播放) menu or the playlist context menu. The menu has separate options for direction (**Ascending** / 正序 or **Descending** / 反序) and sort field. Changing either option reorders the list using the other current selection.
+Click the **Sort Playlist** (列表排序) icon at the bottom of the playlist, or choose it in the Playlist (播放列表) menu or the playlist context menu. The menu has separate options for direction (**Ascending** / 正序 or **Descending** / 反序) and sort field. Changing either option reorders the list using the other current selection.
 
 | Field | Sort order |
 | --- | --- |

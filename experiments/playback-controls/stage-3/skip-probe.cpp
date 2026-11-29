@@ -4,6 +4,7 @@
 #include "playeractions.h"
 #include "playlistcontroller.h"
 #include "sessioncontroller.h"
+#include "settingsdialog.h"
 #include "settingsstore.h"
 #include "skippolicy.h"
 #include "videowidget.h"
@@ -24,7 +25,6 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
-#include <QTabWidget>
 #include <QTest>
 #include <QTimer>
 #include <cmath>
@@ -215,7 +215,7 @@ void ui(Suite &s)
     QTimer::singleShot(250, &s.window, [&] {
         auto *dialog = s.window.findChild<QDialog *>("settingsDialog");
         if (!dialog) return;
-        openedPage = dialog->findChild<QTabWidget *>("settingsTabs")->currentWidget()->objectName() == "skipSettingsPage";
+        openedPage = qobject_cast<SettingsDialog *>(dialog)->page() == SettingsPage::SkipPlayback;
         auto *h = dialog->findChild<QSpinBox *>("introSecondsSpin");
         auto *e = dialog->findChild<QSpinBox *>("outroSecondsSpin");
         ranges = h->minimum() == 0 && e->maximum() == 86400;

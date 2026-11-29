@@ -30,6 +30,12 @@ constexpr std::pair<WindowSizePolicy, const char *> sizePolicies[] = {
     {WindowSizePolicy::LastGeometry, "lastGeometry"}, {WindowSizePolicy::VideoScale, "videoScale"},
     {WindowSizePolicy::FitWorkArea, "fitWorkArea"}
 };
+constexpr std::pair<SettingsPage, const char *> settingsPages[] = {
+    {SettingsPage::SeekSteps, "seekSteps"}, {SettingsPage::SkipPlayback, "skipPlayback"},
+    {SettingsPage::History, "history"}, {SettingsPage::Framing, "framing"},
+    {SettingsPage::WindowSize, "windowSize"}, {SettingsPage::Capture, "capture"},
+    {SettingsPage::Languages, "languages"}, {SettingsPage::Shortcuts, "shortcuts"}
+};
 
 template<class Enum, size_t N>
 Enum readEnum(const QSettings &settings, const char *key, Enum fallback, const std::pair<Enum, const char *> (&values)[N])
@@ -107,6 +113,7 @@ Preferences SettingsStore::load()
     p.standardMode=flag("input/standardMode",false); p.maximized=flag("window/maximized",false);
     p.mainGeometry=s.value("window/normalGeometry").toRect(); p.playlistGeometry=s.value("playlist/normalGeometry").toRect();
     p.detached=flag("playlist/detached",false); p.playlistVisible=flag("playlist/visible",false); p.dockWidth=integer("playlist/dockWidth",p.dockWidth,260,2000);
+    p.settingsPage = readEnum(s, "settings/lastPage", p.settingsPage, settingsPages);
     s.beginGroup("shortcuts"); for(const auto &key:s.allKeys()) p.shortcuts[key]=s.value(key); s.endGroup();
     needsWrite_ = QFile::exists(fileName()) && (s.value("schemaVersion").toString().toLongLong() < schemaVersion
         || s.status() == QSettings::FormatError
@@ -171,6 +178,7 @@ QString SettingsStore::write(const Preferences &p) const
     s.setValue("window/alwaysOnTop", p.alwaysOnTop);
     s.setValue("window/normalGeometry",p.mainGeometry); s.setValue("window/maximized",p.maximized);
     s.setValue("playlist/normalGeometry",p.playlistGeometry); s.setValue("playlist/detached",p.detached); s.setValue("playlist/visible",p.playlistVisible); s.setValue("playlist/dockWidth",p.dockWidth);
+    writeEnum(s, "settings/lastPage", p.settingsPage, settingsPages);
     s.beginGroup("shortcuts");
     s.remove(""); // The loaded map also retains unknown future command IDs.
     for(auto it=p.shortcuts.begin();it!=p.shortcuts.end();++it) s.setValue(it.key(),it.value());

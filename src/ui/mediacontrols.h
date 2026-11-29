@@ -8,6 +8,7 @@ class VideoSurface;
 class ControlBar;
 class QMainWindow;
 class QMenu;
+class QActionGroup;
 class QDoubleSpinBox;
 class CaptureService;
 
@@ -31,7 +32,7 @@ private:
     void rebuildChapters();
     void updateSeekNavigation();
     void jumpToChapter(qsizetype chapter, double origin);
-    void tracksMenu(QMenu *menu, const QString &type);
+    void tracksMenu(QMenu *menu, QActionGroup *group, const QString &type);
     void loadSubtitle();
     void showInformation();
     QDoubleSpinBox *numberControl(QMenu *menu, const QString &property, const QString &name, double minimum, double maximum, const QString &description);
@@ -43,6 +44,7 @@ private:
     QMainWindow &window_;
     CaptureService *captures_;
     QMenu *audioTracks_, *subtitleTracks_, *rateMenu_, *chaptersMenu_;
+    QActionGroup *audioTrackActions_, *subtitleTrackActions_, *chapterEntries_;
     QDoubleSpinBox *audioDelay_, *subDelay_, *subScale_;
     bool refreshPending_ = false, captureReady_ = false;
     qsizetype currentChapter_ = -1;

@@ -22,7 +22,7 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
-#include <QTabWidget>
+#include "settingsdialog.h"
 #include <QTableWidget>
 #include <QTest>
 #include <QTimer>
@@ -256,11 +256,10 @@ struct Probe {
     {
         bool fields = false, recorder = false, applied = false, draft = false;
         QTimer::singleShot(0, &window, [&] {
-            auto *dialog = window.findChild<QDialog *>("settingsDialog");
+            auto *dialog = window.findChild<SettingsDialog *>("settingsDialog");
             auto *small = dialog->findChild<QSpinBox *>("seekSmallSpin");
             auto *medium = dialog->findChild<QSpinBox *>("seekMediumSpin");
             auto *large = dialog->findChild<QSpinBox *>("seekLargeSpin");
-            auto *tabs = dialog->findChild<QTabWidget *>("settingsTabs");
             auto *buttons = dialog->findChild<QDialogButtonBox *>();
             fields = small->value() == 5 && medium->value() == 30 && large->value() == 60
                 && small->minimum() == 1 && small->maximum() == 3600;
@@ -269,11 +268,11 @@ struct Probe {
             QTest::keyClick(small, Qt::Key_Up);
             fields &= small->value() == 6 && requests.isEmpty();
             small->setValue(7); medium->setValue(17); large->setValue(47);
-            tabs->setCurrentIndex(1);
+            dialog->showPage(SettingsPage::Shortcuts);
             auto *key = dialog->findChild<QKeySequenceEdit *>("shortcutFirst");
             key->setFocus(); QTest::keyClick(key, Qt::Key_Right, Qt::ShiftModifier);
             recorder = key->keySequence() == QKeySequence(Qt::SHIFT | Qt::Key_Right) && requests.isEmpty() && player.paused();
-            tabs->setCurrentIndex(0);
+            dialog->showPage(SettingsPage::SeekSteps);
             buttons->button(QDialogButtonBox::Apply)->click();
             const auto saved = settings.load();
             applied = saved.seekSmallSeconds == 7 && saved.seekMediumSeconds == 17 && saved.seekLargeSeconds == 47;
@@ -292,7 +291,7 @@ struct Probe {
     void labels()
     {
         const auto small = QStringLiteral("前进 7 秒"), middle = QStringLiteral("后退 17 秒"), large = QStringLiteral("前进 47 秒");
-        const auto menu = window.findChild<QMenu *>("playMenu");
+        const auto menu = window.findChild<QMenu *>("seekMenu");
         require(menu->actions().contains(actions->get(PlayerActions::ForwardSmall))
             && actions->get(PlayerActions::ForwardSmall)->text() == small
             && actions->get(PlayerActions::BackMedium)->toolTip().contains(middle)

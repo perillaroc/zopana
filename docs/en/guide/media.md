@@ -16,6 +16,6 @@ Set audio and subtitle delays in their respective menus. Both accept −3600 to 
 
 Over the video, press **[** or **]** to change speed in 0.25× steps between 0.25× and 3×. Press **Backspace** to return to 1×. Open **Playback → Speed** (播放 → 倍速) for speed presets and pitch correction. The defaults are 1× speed and pitch correction enabled. Both persist across file changes and restarts. The top bar shows the zoom or speed when its value differs from 1×.
 
-Press **D** to pause and advance one frame. To go back, choose **Previous Frame** (后退一帧) in the Playback menu or on the Playback tab of the control window. If the video is playing, the player pauses first and then steps back. It stops at the first frame. To step back with a key, assign a video-area shortcut under **Settings → Shortcuts** (设置 → 快捷键).
+Press **D** to pause and advance one frame. To go back, choose **Previous Frame** (后退一帧) under **Playback → Frame Stepping** (播放 → 逐帧) or on the Playback tab of the control window. If the video is playing, the player pauses first and then steps back. It stops at the first frame. To step back with a key, assign a video-area shortcut under **Settings → Shortcuts** (设置 → 快捷键).
 
 Press **A** and **B** to set a loop at least 0.5 seconds long. Press **Ctrl+B** or seek outside the segment to clear the loop.

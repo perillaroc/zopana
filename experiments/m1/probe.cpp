@@ -140,7 +140,9 @@ public:
             QApplication::setEffectEnabled(Qt::UI_General, general);
         });
 
-        auto *menu = widget<QMenu>("videoContextMenu");
+        auto *menu = widget<QMenu>("playerMenu");
+        auto *more = widget<QToolButton>("moreButton");
+        require("the title button and video share the root menu", more->menu() == menu);
         const QPoint point = video->rect().center();
         QContextMenuEvent event(QContextMenuEvent::Mouse, point, video->mapToGlobal(point));
         QElapsedTimer clock;
@@ -157,9 +159,25 @@ public:
         check("video keeps repainting and playing with the context menu open", until([&] {
             return swaps.count() >= 3 && player.position() > position + .1;
         }) && menu->isVisible() && !player.paused());
-        QTest::keyClick(menu, Qt::Key_Escape);
-        require("Escape closes the video context menu and returns to the player", !menu->isVisible()
-            && QTest::qWaitForWindowActive(&window));
+        auto *picture = widget<QMenu>("pictureMenu");
+        menu->setActiveAction(picture->menuAction());
+        QTest::keyClick(menu, Qt::Key_Right);
+        require("Right opens the highlighted submenu", until([&] { return picture->isVisible(); }));
+        QTest::keyClick(picture, Qt::Key_Escape);
+        require("Escape backs out of just one menu level", !picture->isVisible() && menu->isVisible());
+        QTest::keyClick(menu, Qt::Key_Left);
+        require("Left closes the root menu and returns focus to the video", !menu->isVisible()
+            && QTest::qWaitForWindowActive(&window) && video->hasFocus());
+
+        bool anchored = false;
+        more->setFocus();
+        QTimer::singleShot(0, menu, [&] {
+            anchored = menu->isVisible() && menu->geometry().top() == more->mapToGlobal(QPoint(0, more->height())).y();
+            menu->grab().save(output + "/player-menu.png");
+            QTest::keyClick(menu, Qt::Key_Escape);
+        });
+        more->showMenu();
+        require("title button opens the root menu below it and regains focus", anchored && more->hasFocus());
         video->setFocus();
     }
 
@@ -179,17 +197,18 @@ public:
                 const QRect rectangle(button->mapTo(bar, QPoint()), button->size());
                 contained &= bar->rect().contains(rectangle);
                 named &= !button->accessibleName().isEmpty() && !button->toolTip().isEmpty();
-                large &= button->width() >= 32 && button->height() >= 32;
+                large &= button->width() >= 32 && button->height() >= (button->objectName() == "volumeButton" ? 24 : 32);
                 for (const auto &other : rectangles) disjoint &= !other.intersects(rectangle);
                 rectangles.append(rectangle);
             }
             auto *seek = widget<QSlider>("seekSlider");
             contained &= bar->rect().contains(QRect(seek->mapTo(bar, QPoint()), seek->size()));
-            int lastTimeX = seek->geometry().right();
+            int lastTimeX = widget<QToolButton>("openButton")->geometry().right();
+            const int playbackY = widget<QToolButton>("playPauseButton")->geometry().center().y();
             for (auto *label : {widget<QLabel>("currentTimeLabel"), widget<QLabel>("durationTimeLabel")}) {
                 contained &= label->isVisible() && bar->rect().contains(label->geometry())
                     && label->width() >= label->fontMetrics().horizontalAdvance(label->text())
-                    && qAbs(label->geometry().center().y() - seek->geometry().center().y()) <= 1
+                    && qAbs(label->geometry().center().y() - playbackY) <= 1
                     && label->geometry().left() > lastTimeX;
                 lastTimeX = label->geometry().right();
             }
@@ -198,8 +217,9 @@ public:
             check(tag + " custom window bar", window.windowFlags().testFlag(Qt::FramelessWindowHint)
                 && widget<QToolButton>("fullscreenButton")->parentWidget() == widget<QWidget>("playerTopBar"));
             auto *volume = widget<QSlider>("volumeSlider");
-            check(tag + " adjustable volume below the timeline", volume->isVisible() && bar->rect().contains(volume->geometry())
-                && volume->geometry().top() > seek->geometry().bottom()
+            check(tag + " adjustable volume beside the timeline", volume->isVisible() && bar->rect().contains(volume->geometry())
+                && qAbs(volume->geometry().center().y() - seek->geometry().center().y()) <= 1
+                && volume->geometry().left() > seek->geometry().right()
                 && (!previousVolumeWidth || volume->width() < previousVolumeWidth));
             previousVolumeWidth = volume->width();
             int lastX = -1;

@@ -18,4 +18,4 @@ Extract the entire ZIP and double-click `zopana-windows-x64\zopana.exe`. The pac
 2. Click **Pause** (暂停) and check that the top bar shows **Zoom and Pan** (缩放拖动). Place the pointer over a detail, scroll up to zoom in, and hold the left mouse button to drag the picture.
 3. Click **Fit to Window** (恢复适窗) or press **R** over the video to see the full picture. Switch to **Normal Playback** (常规播放) to use the mouse wheel for volume.
 
-Press **F1** for current shortcuts and **F5** for Settings (设置). Playback history starts off. Open Playback and History (播放与记录) in Settings to remember recent files and resume positions. [Playback history](./guide/settings.md#resume-playback) · [Mouse modes](./guide/zoom-and-pan.md) · [Playback and full screen](./guide/playback.md)
+Press **F1** for current shortcuts and **F5** for Settings (设置). Playback history starts off. Open **Playback → History and Resume** (播放 → 历史与续播) in Settings to remember recent files and resume positions. [Playback history](./guide/settings.md#resume-playback) · [Mouse modes](./guide/zoom-and-pan.md) · [Playback and full screen](./guide/playback.md)

@@ -28,31 +28,30 @@ SessionController::SessionController(Player &player,MainWindow &window,SettingsS
 {
     setObjectName("sessionController"); actions_=window.findChild<PlayerActions *>(); playlist_=window.findChild<PlaylistController *>(); host_=window.findChild<PlaylistHost *>(); surface_=window.findChild<VideoSurface *>(); video_=window.findChild<VideoWidget *>();
     controls_ = window.findChild<ControlBar *>();
-    recent_=new QMenu(QStringLiteral("最近文件"),&window); recent_->setObjectName("recentFilesMenu"); auto *file=window.findChild<QMenu *>("fileMenu"); file->insertMenu(actions_->get(PlayerActions::Quit),recent_); file->insertAction(actions_->get(PlayerActions::Quit),actions_->get(PlayerActions::ClearHistory));
-    window.findChild<QMenu *>("viewMenu")->addAction(actions_->get(PlayerActions::Settings));
-    window.findChild<QMenu *>("videoContextMenu")->addAction(actions_->get(PlayerActions::Settings));
-    actions_->get(PlayerActions::Settings)->setEnabled(true); actions_->get(PlayerActions::ClearHistory)->setEnabled(true);
-    connect(actions_->get(PlayerActions::Settings),&QAction::triggered,this,&SessionController::showSettings); connect(actions_->get(PlayerActions::ClearHistory),&QAction::triggered,this,&SessionController::clearHistory);
-    auto *skipMenu = window.findChild<QMenu *>("playMenu")->addMenu(QStringLiteral("跳略播放"));
-    skipMenu->setObjectName("skipPlaybackMenu");
-    const auto addSkipToggle = [this,skipMenu](PlayerActions::Id id, bool Preferences::*field) {
+    using Id = PlayerActions::Id;
+    recent_ = window.findChild<QMenu *>("recentFilesMenu");
+    actions_->get(Id::Settings)->setEnabled(true);
+    actions_->get(Id::ClearHistory)->setEnabled(true);
+    connect(actions_->get(Id::Settings), &QAction::triggered, this, &SessionController::showSettings);
+    connect(actions_->get(Id::ClearHistory), &QAction::triggered, this, &SessionController::clearHistory);
+    for (auto [id, page] : {std::pair{Id::SkipSettings, SettingsPage::SkipPlayback},
+            {Id::CaptureSettings, SettingsPage::Capture}, {Id::LanguageSettings, SettingsPage::Languages}}) {
         auto *action = actions_->get(id);
         action->setEnabled(true);
-        skipMenu->addAction(action);
+        connect(action, &QAction::triggered, this, [this, page] { showSettingsPage(page); });
+    }
+    const auto connectSkipToggle = [this](Id id, bool Preferences::*field) {
+        auto *action = actions_->get(id);
+        action->setEnabled(true);
         connect(action, &QAction::triggered, this, [this, field](bool enabled) {
             preferences_.*field = enabled;
             updateSkipSettings();
             settingsTimer_.start();
         });
     };
-    addSkipToggle(PlayerActions::SkipToggle, &Preferences::skipEnabled);
-    addSkipToggle(PlayerActions::SkipIntro, &Preferences::introEnabled);
-    addSkipToggle(PlayerActions::SkipOutro, &Preferences::outroEnabled);
-    skipMenu->addSeparator();
-    auto *skipSettings = actions_->get(PlayerActions::SkipSettings);
-    skipSettings->setEnabled(true);
-    skipMenu->addAction(skipSettings);
-    connect(skipSettings, &QAction::triggered, this, [this] { showSettingsPage(true); });
+    connectSkipToggle(Id::SkipToggle, &Preferences::skipEnabled);
+    connectSkipToggle(Id::SkipIntro, &Preferences::introEnabled);
+    connectSkipToggle(Id::SkipOutro, &Preferences::outroEnabled);
     prompt_=new QWidget(surface_); prompt_->setObjectName("resumePrompt"); prompt_->setAutoFillBackground(true); auto *layout=new QVBoxLayout(prompt_);
     promptText_=new QLabel; promptText_->setWordWrap(true); promptText_->setTextFormat(Qt::PlainText); layout->addWidget(promptText_);
     auto *row=new QHBoxLayout; auto *resume=new QPushButton(QStringLiteral("继续")),*start=new QPushButton(QStringLiteral("从头播放")); resume->setObjectName("resumeContinueButton"); resume->setDefault(true); start->setObjectName("resumeStartButton"); row->addWidget(resume); row->addWidget(start); layout->addLayout(row); prompt_->hide();
@@ -227,6 +226,7 @@ void SessionController::applyPlaybackSettings(const Preferences &p)
 bool SessionController::applyDialogChanges(const Preferences &draft, const SettingsEdits &edits)
 {
     auto p = edits.resetAll ? SettingsStore::defaults() : preferences_;
+    p.settingsPage = preferences_.settingsPage;
     p.shortcuts = preferences_.shortcuts;
     if(edits.captureDirectory) p.captureDirectory=draft.captureDirectory;
     if(edits.audioLanguages) p.audioLanguages=draft.audioLanguages;
@@ -369,32 +369,37 @@ bool SessionController::eventFilter(QObject *object,QEvent *event)
 }
 void SessionController::showSettings()
 {
-    showSettingsPage(false);
+    showSettingsPage(settingsDialog_ ? settingsDialog_->page() : preferences_.settingsPage);
 }
 
-void SessionController::showSettingsPage(bool skipPage)
+void SessionController::showSettingsPage(SettingsPage page)
 {
     if (settingsDialog_) {
-        if (skipPage) settingsDialog_->showSkipPage();
+        if (settingsDialog_->page() != page) settingsDialog_->showPage(page);
         settingsDialog_->raise(); settingsDialog_->activateWindow(); return;
     }
     scheduleSave();
     SettingsDialog dialog(preferences_,*actions_,[this](const auto &draft,const auto &edits) {
         return applyDialogChanges(draft,edits);
     },[this] { clearHistory(); },QApplication::activeWindow()?QApplication::activeWindow():&window_);
-    if (skipPage) dialog.showSkipPage();
-    settingsDialog_=&dialog; dialog.exec(); settingsDialog_.clear();
+    dialog.showPage(page);
+    settingsDialog_ = &dialog;
+    dialog.exec();
+    settingsDialog_.clear();
+    if (preferences_.settingsPage != dialog.page()) {
+        preferences_.settingsPage = dialog.page();
+        scheduleSave();
+    }
 }
 void SessionController::rebuildRecent()
 {
     if(recent_->isVisible()) return;
     recent_->clear(); int index=0;
     for(const auto &entry:history_.entries()) {
-        if(index>=10) break; const QFileInfo file(entry.path); const auto path=entry.path; auto *action=recent_->addAction(QStringLiteral("%1. %2").arg(index+1).arg(file.fileName())); action->setToolTip(path+(file.isFile()?entry.matchesFile()?QString():QStringLiteral("\n文件已变化，旧断点不会恢复"):QStringLiteral("\n文件不存在"))); action->setEnabled(file.isFile());
+        if(index>=10) break; const QFileInfo file(entry.path); const auto path=entry.path; auto *action=recent_->addAction(QStringLiteral("%1. %2").arg(index+1).arg(file.fileName().replace('&', "&&"))); action->setToolTip(path+(file.isFile()?entry.matchesFile()?QString():QStringLiteral("\n文件已变化，旧断点不会恢复"):QStringLiteral("\n文件不存在"))); action->setEnabled(file.isFile());
         connect(action,&QAction::triggered,this,[this,path] { playlist_->addFiles({path},true); }); ++index;
     }
     if(!index) { auto *action=recent_->addAction(QStringLiteral("暂无最近文件")); action->setEnabled(false); }
-    recent_->setEnabled(index>0);
 }
 void SessionController::clearHistory()
 {

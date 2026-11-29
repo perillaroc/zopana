@@ -9,6 +9,7 @@
 
 class ControlBar;
 class PlayerActions;
+class PlayerMenu;
 class VideoSurface;
 class VideoWidget;
 class PlaylistController;
@@ -17,7 +18,6 @@ class PlaylistHost;
 class FolderScanner;
 class QSplitter;
 class QLabel;
-class QMenu;
 class QShowEvent;
 class QScreen;
 class QToolButton;
@@ -55,7 +55,8 @@ private:
     void openPlaylistFile(bool append);
     void exportPlaylistFile();
     void addFolder();
-    QMenu *setupTopBar();
+    PlayerMenu *setupTopBar();
+    void setupMenus(PlayerMenu &menu);
     void updateTopBarLayout();
     void updateWindowButtons();
     void updateFraming();
@@ -89,7 +90,7 @@ private:
     QToolButton *modeButton_ = nullptr, *fullscreenButton_ = nullptr, *fitButton_ = nullptr;
     PlayerActions *actions_ = nullptr;
     QSplitter *splitter_ = nullptr;
-    QList<QMenu *> rotationMenus_;
+    PlayerMenu *rotationMenu_ = nullptr;
     PlaylistController *playlist_ = nullptr;
     PlaylistPanel *panel_ = nullptr;
     PlaylistHost *playlistHost_ = nullptr;

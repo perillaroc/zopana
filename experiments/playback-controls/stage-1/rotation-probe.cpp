@@ -3,6 +3,7 @@
 #include "playeractions.h"
 #include "playlisthost.h"
 #include "sessioncontroller.h"
+#include "settingsdialog.h"
 #include "videosurface.h"
 #include "videowidget.h"
 
@@ -938,10 +939,9 @@ public:
         video_->restoreView(2, {.31,.64});
         auto *settings = action(PlayerActions::Settings);
         QTimer::singleShot(120, &window_, [this] {
-            auto *dialog = window_.findChild<QDialog *>("settingsDialog");
+            auto *dialog = window_.findChild<SettingsDialog *>("settingsDialog");
             if (!dialog) return;
-            auto *tabs = dialog->findChild<QTabWidget *>("settingsTabs");
-            tabs->setCurrentWidget(tabs->findChild<QWidget *>("videoSettingsPage"));
+            dialog->showPage(SettingsPage::Framing);
             dialog->findChild<QComboBox *>("videoRotationCombo")->setCurrentIndex(1);
             dialog->findChild<QCheckBox *>("resetViewOnOpenCheck")->setChecked(true);
             dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();

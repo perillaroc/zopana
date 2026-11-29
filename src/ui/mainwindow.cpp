@@ -2,6 +2,7 @@
 #include "controlbar.h"
 #include "controlwindow.h"
 #include "playeractions.h"
+#include "playermenu.h"
 #include "playbackdialogs.h"
 #include "theme.h"
 #include "videosurface.h"
@@ -29,6 +30,7 @@
 #include <QSplitter>
 #include <QListView>
 #include <QCloseEvent>
+#include <QContextMenuEvent>
 #include <QUrl>
 #include <QFile>
 #include <QFileDialog>
@@ -180,48 +182,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     });
     connect(action(PlayerActions::Licenses), &QAction::triggered, this, &MainWindow::showLicenses);
 
-    auto *file = menu->addMenu(QStringLiteral("文件(&F)"));
-    file->setObjectName("fileMenu");
-    for (auto id : {PlayerActions::Open, PlayerActions::Retry, PlayerActions::Add, PlayerActions::AddFolder}) file->addAction(action(id));
-    file->addSeparator();
-    for (auto id : {PlayerActions::OpenPlaylistFile, PlayerActions::AppendPlaylistFile, PlayerActions::ExportPlaylistFile}) file->addAction(action(id));
-    file->addSeparator(); file->addAction(action(PlayerActions::Quit));
-    auto *play = menu->addMenu(QStringLiteral("播放(&P)"));
-    play->setObjectName("playMenu");
-    for (auto id : {PlayerActions::PlayPause, PlayerActions::Stop, PlayerActions::Previous, PlayerActions::Next, PlayerActions::BackSmall, PlayerActions::ForwardSmall,
-            PlayerActions::BackMedium, PlayerActions::ForwardMedium, PlayerActions::BackLarge, PlayerActions::ForwardLarge,
-            PlayerActions::SeekStart, PlayerActions::SeekEnd, PlayerActions::SeekGoto}) play->addAction(action(id));
-    actions_->addPlaybackOrderActions(*play);
-    play->addMenu(actions_->playlistSortMenu(play));
-    auto *picture = menu->addMenu(QStringLiteral("画面(&V)"));
-    picture->setObjectName("pictureMenu");
-    picture->addAction(action(PlayerActions::FeatureMode)); picture->addAction(action(PlayerActions::StandardMode));
-    picture->addAction(action(PlayerActions::InputMode));
-    picture->addSeparator(); picture->addAction(action(PlayerActions::ZoomIn)); picture->addAction(action(PlayerActions::ZoomOut)); picture->addAction(action(PlayerActions::ResetView));
-    auto *audio = menu->addMenu(QStringLiteral("音频(&A)"));
-    audio->setObjectName("audioMenu");
-    for (auto id : {PlayerActions::Mute, PlayerActions::VolumeUp, PlayerActions::VolumeDown}) audio->addAction(action(id));
-    auto *view = menu->addMenu(QStringLiteral("视图(&W)"));
-    view->setObjectName("viewMenu");
-    for (auto id : {PlayerActions::Playlist, PlayerActions::PlaylistMode, PlayerActions::ControlWindowToggle, PlayerActions::Fullscreen}) view->addAction(action(id));
-    auto *help = menu->addMenu(QStringLiteral("帮助(&H)"));
-    help->addAction(action(PlayerActions::Shortcuts)); help->addAction(action(PlayerActions::About)); help->addAction(action(PlayerActions::Licenses));
-    auto *context = new QMenu(video_);
-    context->setObjectName("videoContextMenu");
-    for (auto id : {PlayerActions::PlayPause, PlayerActions::Stop, PlayerActions::SeekGoto, PlayerActions::Open, PlayerActions::FeatureMode,
-                   PlayerActions::StandardMode, PlayerActions::ResetView, PlayerActions::Mute, PlayerActions::Playlist, PlayerActions::Fullscreen}) context->addAction(action(id));
-    for (auto *parent : {picture, context}) {
-        auto *rotation = parent->addMenu(QStringLiteral("额外旋转（0°）"));
-        rotation->setObjectName("videoRotationMenu");
-        for (auto id : {PlayerActions::RotateNext, PlayerActions::RotatePrevious, PlayerActions::RotateReset}) rotation->addAction(action(id));
-        rotationMenus_.append(rotation);
-    }
-    for (auto *parent : {view, context}) {
-        auto *sizing = parent->addMenu(QStringLiteral("窗口大小"));
-        sizing->setObjectName("videoWindowSizeMenu");
-        for (auto id : {PlayerActions::Scale50, PlayerActions::Scale100, PlayerActions::Scale150, PlayerActions::Scale200, PlayerActions::ScaleFit})
-            sizing->addAction(action(id));
-    }
+    setupMenus(*menu);
     const auto rotate = [this](int step) {
         player_.setMediaProperty("video-rotate", player_.userVideoRotation() + step);
     };
@@ -242,15 +203,6 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (std::exchange(playlistDockExtent_, extent) == extent) return;
         if (sizePolicy_ == WindowSizePolicy::LastGeometry) playlistHost_->clearVideoSizing();
         else scheduleVideoResize();
-    });
-    video_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(video_, &QWidget::customContextMenuRequested, this, [this, context](QPoint point) {
-        video_->cancelInput();
-        // Qt fades the Windows popup by changing its opacity on the GUI thread.
-        const bool animated = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
-        if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
-        context->popup(video_->mapToGlobal(point.x() < 0 ? video_->rect().center() : point));
-        if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, true);
     });
     connect(video_, &VideoWidget::fullscreenRequested, action(PlayerActions::Fullscreen), &QAction::trigger);
     connect(video_, &VideoWidget::windowMoveRequested, this, [this] {
@@ -322,7 +274,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
 
 bool MainWindow::videoContextValid() const { return video_->isValid(); }
 
-QMenu *MainWindow::setupTopBar()
+PlayerMenu *MainWindow::setupTopBar()
 {
     topBar_ = new QWidget(centralWidget());
     topBar_->setObjectName("playerTopBar");
@@ -358,8 +310,9 @@ QMenu *MainWindow::setupTopBar()
     menuButton_->setAccessibleName(QStringLiteral("主菜单"));
     menuButton_->setToolTip(menuButton_->accessibleName());
     menuButton_->setIcon(Theme::icon("ellipsis", palette()));
-    auto *menu = new QMenu(menuButton_);
+    auto *menu = new PlayerMenu(menuButton_);
     menu->setObjectName("playerMenu");
+    menu->setAccessibleName(QStringLiteral("主菜单"));
     menuButton_->setMenu(menu);
     menuButton_->setPopupMode(QToolButton::InstantPopup);
 
@@ -417,6 +370,113 @@ QMenu *MainWindow::setupTopBar()
     updateWindowButtons();
     static_cast<QVBoxLayout *>(centralWidget()->layout())->insertWidget(0, topBar_);
     return menu;
+}
+
+void MainWindow::setupMenus(PlayerMenu &menu)
+{
+    using Id = PlayerActions::Id;
+    menu.addAction(actions_->get(Id::Open));
+    auto *file = menu.submenu(QStringLiteral("文件"), "fileMenu", "file-text");
+    file->submenu(QStringLiteral("最近文件"), "recentFilesMenu");
+    file->addAction(actions_->get(Id::Retry));
+    file->addSeparator();
+    actions_->addMenuActions(*file, {Id::FileLocation, Id::MediaInfo});
+
+    menu.addSeparator();
+    auto *play = menu.submenu(QStringLiteral("播放"), "playMenu", "play");
+    actions_->addMenuActions(*play, {Id::PlayPause, Id::Stop, Id::Previous, Id::Next});
+    play->addSeparator();
+    auto *seek = play->submenu(QStringLiteral("定位"), "seekMenu");
+    actions_->addMenuActions(*seek, {Id::BackSmall, Id::ForwardSmall, Id::BackMedium, Id::ForwardMedium, Id::BackLarge, Id::ForwardLarge});
+    seek->addSeparator();
+    actions_->addMenuActions(*seek, {Id::SeekStart, Id::SeekEnd, Id::SeekGoto, Id::UndoSeek});
+    seek->followActionAvailability();
+    auto *chapters = play->submenu(QStringLiteral("章节"), "chaptersMenu");
+    actions_->addMenuActions(*chapters, {Id::PreviousChapter, Id::NextChapter});
+    chapters->addSeparator();
+    play->submenu(QStringLiteral("倍速"), "rateMenu");
+    auto *frames = play->submenu(QStringLiteral("逐帧"), "frameMenu");
+    actions_->addMenuActions(*frames, {Id::FrameForward, Id::FrameBackward});
+    frames->followActionAvailability();
+    auto *loop = play->submenu(QStringLiteral("A–B 循环"), "abLoopMenu");
+    actions_->addMenuActions(*loop, {Id::LoopA, Id::LoopB, Id::LoopClear});
+    loop->followActionAvailability();
+    auto *skip = play->submenu(QStringLiteral("跳略播放"), "skipPlaybackMenu");
+    actions_->addMenuActions(*skip, {Id::SkipToggle, Id::SkipIntro, Id::SkipOutro});
+    skip->addSeparator();
+    skip->addAction(actions_->get(Id::SkipSettings));
+    play->addSeparator();
+    auto *repeat = play->submenu(QStringLiteral("循环模式"), "repeatModeMenu");
+    actions_->addRepeatModeActions(*repeat);
+    auto *cycle = actions_->get(Id::RepeatCycle);
+    const auto updateRepeatTitle = [repeat, cycle] {
+        repeat->setTitle(QStringLiteral("循环模式（%1）").arg(cycle->iconText()));
+    };
+    connect(cycle, &QAction::changed, repeat, updateRepeatTitle);
+    updateRepeatTitle();
+    play->addAction(actions_->get(Id::ShuffleToggle));
+
+    auto *picture = menu.submenu(QStringLiteral("画面"), "pictureMenu", "scan");
+    actions_->addMenuActions(*picture, {Id::ZoomIn, Id::ZoomOut, Id::ResetView});
+    picture->addSeparator();
+    auto *mode = picture->submenu(QStringLiteral("鼠标模式"), "inputModeMenu");
+    actions_->addMenuActions(*mode, {Id::FeatureMode, Id::StandardMode, Id::InputMode});
+    rotationMenu_ = picture->submenu(QStringLiteral("额外旋转（0°）"), "videoRotationMenu");
+    actions_->addMenuActions(*rotationMenu_, {Id::RotateNext, Id::RotatePrevious, Id::RotateReset});
+    rotationMenu_->followActionAvailability();
+    auto *reference = picture->submenu(QStringLiteral("参考帧"), "referenceFrameMenu");
+    actions_->addMenuActions(*reference, {Id::PinReferenceFrame, Id::ToggleReferenceFrame, Id::ClearReferenceFrame});
+    reference->followActionAvailability();
+    picture->addSeparator();
+    auto *capture = picture->submenu(QStringLiteral("截图与复制"), "captureMenu");
+    actions_->addMenuActions(*capture, {Id::CaptureSource, Id::CaptureViewport, Id::CopyViewport});
+    capture->addSeparator();
+    actions_->addMenuActions(*capture, {Id::CaptureFolder, Id::CaptureSettings});
+
+    auto *audio = menu.submenu(QStringLiteral("音频"), "audioMenu", "volume-2");
+    actions_->addMenuActions(*audio, {Id::Mute, Id::VolumeUp, Id::VolumeDown});
+    audio->addSeparator();
+    audio->submenu(QStringLiteral("音轨"), "audioTracksMenu");
+    audio->addAction(actions_->get(Id::AudioNext));
+    audio->submenu(QStringLiteral("音频延迟"), "audioDelayMenu");
+    audio->addSeparator();
+    audio->addAction(actions_->get(Id::LanguageSettings));
+    auto *sub = menu.submenu(QStringLiteral("字幕"), "subtitleMenu", "captions");
+    actions_->addMenuActions(*sub, {Id::SubToggle, Id::SubLoad});
+    sub->addSeparator();
+    sub->submenu(QStringLiteral("字幕轨道"), "subtitleTracksMenu");
+    sub->addAction(actions_->get(Id::SubNext));
+    sub->submenu(QStringLiteral("字幕延迟"), "subtitleDelayMenu");
+    sub->submenu(QStringLiteral("字体缩放"), "subtitleScaleMenu");
+    sub->addSeparator();
+    sub->addAction(actions_->get(Id::LanguageSettings));
+
+    menu.addSeparator();
+    auto *queue = menu.submenu(QStringLiteral("播放列表"), "playlistMenu", "list-ordered");
+    actions_->addMenuActions(*queue, {Id::QueuePlay, Id::QueueUp, Id::QueueDown, Id::QueueRemove});
+    queue->addSeparator();
+    actions_->addMenuActions(*queue, {Id::Add, Id::AddFolder, Id::CancelScan});
+    queue->addSeparator();
+    auto *sort = actions_->playlistSortMenu(queue);
+    queue->addMenu(sort);
+    sort->followActionAvailability();
+    actions_->addPlaylistFileMenu(*queue);
+    queue->addSeparator();
+    queue->addAction(actions_->get(Id::QueueClear));
+    auto *window = menu.submenu(QStringLiteral("窗口"), "windowMenu", "maximize");
+    actions_->addMenuActions(*window, {Id::Fullscreen, Id::AlwaysOnTop});
+    auto *sizing = window->submenu(QStringLiteral("窗口大小"), "videoWindowSizeMenu");
+    actions_->addMenuActions(*sizing, {Id::Scale50, Id::Scale100, Id::Scale150, Id::Scale200, Id::ScaleFit});
+    sizing->followActionAvailability();
+    window->addSeparator();
+    actions_->addMenuActions(*window, {Id::Playlist, Id::PlaylistMode, Id::ControlWindowToggle});
+
+    menu.addSeparator();
+    menu.addAction(actions_->get(Id::Settings));
+    auto *help = menu.submenu(QStringLiteral("帮助"), "helpMenu", "info");
+    actions_->addMenuActions(*help, {Id::Shortcuts, Id::About, Id::Licenses});
+    menu.addSeparator();
+    menu.addAction(actions_->get(Id::Quit));
 }
 
 void MainWindow::updateTopBarLayout()
@@ -573,9 +633,9 @@ void MainWindow::updateRotation()
     if (!ready) return;
     const int degrees = player_.mediaProperty("video-rotate").toInt();
     const auto title = QStringLiteral("额外旋转（%1°）").arg(degrees);
-    if (rotationMenus_.first()->title() == title) return;
+    if (rotationMenu_->title() == title) return;
     surface_->showOsd("rotation", title);
-    for (auto *menu : rotationMenus_) menu->setTitle(title);
+    rotationMenu_->setTitle(title);
 }
 
 void MainWindow::setWindowSizing(WindowSizePolicy policy, double scale)
@@ -753,7 +813,6 @@ void MainWindow::updatePresentation()
     const bool loaded = state_ == Player::State::Loaded;
     const bool replayable = !path_.isEmpty() && (state_ == Player::State::Ended || state_ == Player::State::Idle);
     actions_->setMediaState(loaded, paused_, replayable, loaded && !videoSize_.isEmpty(), state_ == Player::State::Error);
-    actions_->get(PlayerActions::Retry)->setVisible(state_ == Player::State::Error);
     if (!loaded && playlist_->model().rowCount() && state_ == Player::State::Idle) actions_->get(PlayerActions::PlayPause)->setEnabled(true);
     actions_->get(PlayerActions::Stop)->setEnabled(loaded || state_ == Player::State::Loading);
     updateFraming();
@@ -815,6 +874,25 @@ void MainWindow::hideControls()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
+    if ((object == video_ || object == surface_) && event->type() == QEvent::ContextMenu) {
+        auto *context = static_cast<QContextMenuEvent *>(event);
+        const auto point = context->reason() == QContextMenuEvent::Keyboard
+            ? video_->mapToGlobal(video_->rect().center()) : context->globalPos();
+        const bool onControls = object == surface_ && controls_->isVisible()
+            && controls_->rect().contains(controls_->mapFromGlobal(point));
+        if (video_->rect().contains(video_->mapFromGlobal(point)) && !onControls) {
+            video_->cancelInput();
+            video_->setFocus(Qt::PopupFocusReason);
+            revealControls();
+            // Qt fades the Windows popup by changing its opacity on the GUI thread.
+            const bool animated = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
+            if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
+            menuButton_->menu()->popup(point);
+            if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, true);
+            context->accept();
+            return true;
+        }
+    }
     if (object == watchedWindow_ && event->type() == QEvent::DevicePixelRatioChange) scheduleVideoResize();
     if (object == topBar_ && event->type() == QEvent::Resize) updateTopBarLayout();
     auto *widget = qobject_cast<QWidget *>(object);
@@ -939,6 +1017,7 @@ void MainWindow::updatePlaylistActions()
     }
     actions_->get(PlayerActions::QueueUp)->setEnabled(up); actions_->get(PlayerActions::QueueDown)->setEnabled(down);
     actions_->get(PlayerActions::Playlist)->setChecked(playlistHost_->visible());
+    actions_->get(PlayerActions::ClosePlaylist)->setEnabled(playlistHost_->visible());
     auto *mode = actions_->get(PlayerActions::PlaylistMode);
     const bool detached = playlistHost_->detached();
     mode->setText(detached ? QStringLiteral("停靠回主窗口") : QStringLiteral("独立窗口"));

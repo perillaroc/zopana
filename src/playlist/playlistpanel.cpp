@@ -1,7 +1,9 @@
 #include "playlistpanel.h"
 #include "playlistmodel.h"
 #include "playeractions.h"
+#include "playermenu.h"
 #include <QAction>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -12,6 +14,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QProgressBar>
 #include <QScopedValueRollback>
 #include <QSet>
@@ -70,6 +73,7 @@ class PlaylistView final : public QListView
 {
 public:
     std::function<void(const QList<QUrl> &, int)> externalDrop;
+    std::function<void(const QContextMenuEvent &)> showContextMenu;
     void setFiltering(bool filtering)
     {
         setDragDropMode(filtering ? DropOnly : InternalMove);
@@ -82,6 +86,26 @@ public:
         topItem_ = {};
     }
 protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::RightButton) event->accept();
+        else QListView::mousePressEvent(event);
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::RightButton) event->accept();
+        else QListView::mouseReleaseEvent(event);
+    }
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::RightButton) event->accept();
+        else QListView::mouseDoubleClickEvent(event);
+    }
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        showContextMenu(*event);
+        event->accept();
+    }
     void dragEnterEvent(QDragEnterEvent *event) override
     {
         if (event->mimeData()->hasUrls()) event->acceptProposedAction();
@@ -204,20 +228,49 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     connect(&model, &QAbstractItemModel::dataChanged, this, [this](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
         if (filtered() && roles.contains(PlaylistModel::TitleRole)) filterList(filter_->query());
     });
-    auto *menu = new QMenu(view_);
+    using Id = PlayerActions::Id;
+    auto *menu = new PlayerMenu(view_);
     menu->setObjectName("playlistContextMenu");
-    for (auto id : {PlayerActions::QueuePlay, PlayerActions::QueueUp, PlayerActions::QueueDown, PlayerActions::QueueRemove, PlayerActions::QueueClear,
-                   PlayerActions::Add, PlayerActions::AddFolder, PlayerActions::PlaylistMode}) menu->addAction(actions.get(id));
+    menu->setAccessibleName(QStringLiteral("播放列表右键菜单"));
+    actions.addMenuActions(*menu, {Id::QueuePlay, Id::QueueRemove});
     menu->addSeparator();
-    for (auto id : {PlayerActions::OpenPlaylistFile, PlayerActions::AppendPlaylistFile, PlayerActions::ExportPlaylistFile}) menu->addAction(actions.get(id));
+    auto *add = menu->submenu(QStringLiteral("添加到列表"), "playlistAddMenu", "list-plus");
+    actions.addMenuActions(*add, {Id::Add, Id::AddFolder, Id::CancelScan});
+    auto *move = menu->submenu(QStringLiteral("移动所选"), "playlistMoveMenu", "move");
+    actions.addMenuActions(*move, {Id::QueueUp, Id::QueueDown});
+    move->followActionAvailability();
+    auto *sort = actions.playlistSortMenu(menu);
+    menu->addMenu(sort);
+    sort->followActionAvailability();
+    actions.addPlaylistFileMenu(*menu);
     menu->addSeparator();
-    actions.addPlaybackOrderActions(*menu);
-    auto *sortMenu = actions.playlistSortMenu(menu);
-    menu->addMenu(sortMenu);
-    view_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(view_, &QWidget::customContextMenuRequested, this, [this, menu](QPoint point) {
-        menu->popup(view_->viewport()->mapToGlobal(point.x() < 0 ? view_->visualRect(view_->currentIndex()).center() : point));
-    });
+    auto *order = menu->submenu(QStringLiteral("播放顺序"), "playlistOrderMenu", "repeat");
+    actions.addRepeatModeActions(*order);
+    order->addAction(actions.get(Id::ShuffleToggle));
+    auto *window = menu->submenu(QStringLiteral("列表窗口"), "playlistWindowMenu", "panel-right-open");
+    actions.addMenuActions(*window, {Id::PlaylistMode, Id::ClosePlaylist});
+    menu->addSeparator();
+    menu->addAction(actions.get(Id::QueueClear));
+    view_->showContextMenu = [this, menu](const QContextMenuEvent &event) {
+        auto position = event.globalPos();
+        if (event.reason() == QContextMenuEvent::Keyboard) {
+            const auto area = view_->viewport()->rect();
+            const auto row = view_->visualRect(view_->currentIndex()).intersected(area);
+            position = view_->viewport()->mapToGlobal(row.isEmpty() ? area.center() : row.center());
+        } else {
+            const auto index = view_->indexAt(event.pos());
+            auto *selection = view_->selectionModel();
+            {
+                const QScopedValueRollback guard(updatingSelection_, true);
+                if (!index.isValid()) selection->clear();
+                else selection->setCurrentIndex(index, selection->isSelected(index) ? QItemSelectionModel::NoUpdate
+                    : QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            }
+            rememberSelection();
+        }
+        view_->setFocus(Qt::PopupFocusReason);
+        menu->popup(position);
+    };
     scan_ = new QWidget; auto *scanLayout = new QHBoxLayout(scan_); scanLayout->setContentsMargins(0, 0, 0, 0);
     auto *progress = new QProgressBar; progress->setRange(0, 0); progress->setAccessibleName(QStringLiteral("正在扫描文件夹")); scanLayout->addWidget(progress, 1);
     scanLayout->addWidget(makeButton(PlayerActions::CancelScan, "cancelScanButton", true)); layout->addWidget(scan_); scan_->hide();
@@ -236,6 +289,7 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     footer->setSpacing(4);
     sortButton_ = new QToolButton;
     sortButton_->setObjectName("playlistSortButton");
+    auto *sortMenu = actions.playlistSortMenu(sortButton_);
     sortButton_->setMenu(sortMenu);
     sortButton_->setPopupMode(QToolButton::InstantPopup);
     sortButton_->setMinimumSize(32, 32);
@@ -297,7 +351,7 @@ void PlaylistPanel::select(quint64 id)
 
 void PlaylistPanel::rememberSelection()
 {
-    if (applyingFilter_) return;
+    if (updatingSelection_) return;
     rememberedIds_ = selectedIds();
     const auto current = itemId(view_->currentIndex());
     rememberedCurrent_ = rememberedIds_.contains(current) ? current : rememberedIds_.value(0);
@@ -307,7 +361,7 @@ void PlaylistPanel::rememberSelection()
 void PlaylistPanel::filterList(const QString &query)
 {
     {
-        const QScopedValueRollback guard(applyingFilter_, true);
+        const QScopedValueRollback guard(updatingSelection_, true);
         filter_->setQuery(query);
         view_->setFiltering(filtered());
         const QSet<quint64> remembered(rememberedIds_.cbegin(), rememberedIds_.cend());

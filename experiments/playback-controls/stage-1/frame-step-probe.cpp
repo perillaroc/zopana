@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "playeractions.h"
 #include "sessioncontroller.h"
+#include "settingsdialog.h"
 #include "videosurface.h"
 #include "videowidget.h"
 
@@ -303,11 +304,11 @@ struct Probe
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(action).center());
     }
 
-    void menuBack() { clickMenuAction("playMenu", back); }
+    void menuBack() { clickMenuAction("frameMenu", back); }
 
     void bindShortcut()
     {
-        const auto *menu = main.findChild<QMenu *>("playMenu");
+        const auto *menu = main.findChild<QMenu *>("frameMenu");
         check(backButton->defaultAction() == back && menu->actions().contains(back), "playback menu and tool button use the same action");
         check(!back->isEnabled() && !backButton->isEnabled() && back->shortcuts().isEmpty()
             && !back->autoRepeat() && actions->get(Id::FrameForward)->shortcut() == QKeySequence(Qt::Key_D),
@@ -315,10 +316,10 @@ struct Probe
 
         bool edited = false;
         QTimer::singleShot(0, &main, [&] {
-            auto *dialog = main.findChild<QDialog *>("settingsDialog");
+            auto *dialog = main.findChild<SettingsDialog *>("settingsDialog");
             if (!dialog) return;
             auto *table = dialog->findChild<QTableWidget *>("shortcutTable");
-            dialog->findChild<QTabWidget *>("settingsTabs")->setCurrentIndex(1);
+            dialog->showPage(SettingsPage::Shortcuts);
             dialog->findChild<QLineEdit *>("shortcutFilter")->setText(back->text());
             if (table->rowCount() == 1 && table->item(0, 1)->data(Qt::UserRole).toString() == back->objectName()) {
                 table->setCurrentCell(0, 1);
@@ -590,7 +591,7 @@ struct Probe
         auto *pin = actions->get(Id::PinReferenceFrame);
         auto *toggle = actions->get(Id::ToggleReferenceFrame);
         auto *clear = actions->get(Id::ClearReferenceFrame);
-        auto *picture = main.findChild<QMenu *>("pictureMenu");
+        auto *picture = main.findChild<QMenu *>("referenceFrameMenu");
         auto *layer = main.findChild<QLabel *>("referenceFrameImage");
         auto *notice = main.findChild<QLabel *>("referenceFrameNotice");
         auto *pinButton = control->findChild<QToolButton *>("controlPinReferenceFrame");
@@ -632,7 +633,7 @@ struct Probe
         activate(main);
         const auto playback = player.playbackIdentity();
         const auto beforeToggle = requests.size();
-        clickMenuAction("pictureMenu", toggle);
+        clickMenuAction("referenceFrameMenu", toggle);
         check(visible() && notice->text().contains("00:00:01.000")
             && toggleButton->isChecked() && toggleButton->accessibleName() == QStringLiteral("返回当前画面")
             && rgb(layer->grab().toImage()) == green, "the Picture menu shows the exact reference pixels with a separate time label");

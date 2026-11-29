@@ -106,16 +106,16 @@ public:
         require(repeat && modeButton && search && mainMenu && play && context && !repeat->icon().isNull()
                     && !panel->findChild<QToolButton *>("playlistShuffleButton"), "playlist exposes a repeat icon and menu-only shuffle");
         auto *mainRepeat = play->findChild<QMenu *>("repeatModeMenu");
-        auto *contextRepeat = context->findChild<QMenu *>("repeatModeMenu");
+        auto *contextRepeat = context->findChild<QMenu *>("playlistOrderMenu");
         require(mainRepeat && contextRepeat && repeat->defaultAction() == action(PlayerActions::RepeatCycle),
                 "repeat button uses the shared action");
         for (auto *menu : {mainRepeat, contextRepeat}) {
             const auto entries = menu->actions();
-            require(entries.size() == 5 && entries[0] == repeatAction(RepeatMode::None)
+            require(entries.size() == (menu == mainRepeat ? 5 : 6) && entries[0] == repeatAction(RepeatMode::None)
                         && entries[1] == repeatAction(RepeatMode::One) && entries[2] == repeatAction(RepeatMode::All)
                         && entries[3]->isSeparator() && entries[4] == repeat->defaultAction(), "both menus use the same repeat choices");
         }
-        require(play->actions().contains(shuffle) && context->actions().contains(shuffle), "both menus use the same shuffle action");
+        require(play->actions().contains(shuffle) && contextRepeat->actions().contains(shuffle), "both menus use the same shuffle action");
 
         const auto state = [&](RepeatMode mode, bool enabled) {
             checkMode(mode, enabled);
@@ -123,18 +123,26 @@ public:
             const auto shuffleText = enabled ? QStringLiteral("随机播放：开") : QStringLiteral("随机播放：关");
             const auto title = QStringLiteral("循环模式（%1）").arg(modeText);
             require(repeat->toolTip().contains(modeText) && shuffle->iconText() == shuffleText && shuffle->isChecked() == enabled
-                        && mainRepeat->title() == title && contextRepeat->title() == title,
+                        && mainRepeat->title() == title && contextRepeat->title() == QStringLiteral("播放顺序"),
                     "repeat tooltip and menu entries reflect playback state");
             require(repeat->isEnabled() && shuffle->isEnabled() && mainRepeat->isEnabled() && contextRepeat->isEnabled()
                         && repeatAction(mode)->isEnabled() && !repeat->accessibleName().isEmpty()
                         && repeat->accessibleDescription().contains(modeText),
                     "controls are enabled and accessible with their current state");
         };
-        const auto openContext = [&](QWidget *target) {
-            const auto local = target->rect().center();
+        const auto openContext = [&] {
+            auto *view = panel->view();
+            auto *target = view->viewport();
+            const auto current = view->visualRect(view->currentIndex());
+            const auto local = current.isEmpty() ? target->rect().center() : current.center();
             QContextMenuEvent event(QContextMenuEvent::Mouse, local, target->mapToGlobal(local));
             QApplication::sendEvent(target, &event);
             require(until([&] { return context->isVisible(); }), "playlist context menu opens from its visible content");
+        };
+        const auto contextShuffle = [&] {
+            openContext();
+            openSubmenu(context, contextRepeat);
+            clickMenu(contextRepeat, shuffle);
         };
         const auto screenshot = [&](QWidget *widget, const QString &name) {
             require(widget->grab().save(output_.filePath(name + ".png")), "saved " + name);
@@ -150,11 +158,9 @@ public:
                     && emptyAdd->isVisible() && emptyAdd->defaultAction() == action(PlayerActions::Add)
                     && !search->isVisible() && panel->view()->model()->rowCount() == 0,
                 "empty playlist’s single title and Add button are visible");
-        openContext(panel->view()->viewport());
-        clickMenu(context, shuffle);
+        contextShuffle();
         state(RepeatMode::One, true);
-        openContext(panel->view()->viewport());
-        clickMenu(context, shuffle);
+        contextShuffle();
         state(RepeatMode::One, false);
         require(queue_->model().rowCount() == 0 && player_.generation() == emptyGeneration, "empty controls submit no load");
 
@@ -199,11 +205,10 @@ public:
         search->clear();
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::None, false);
-        openContext(panel->view()->viewport());
-        clickMenu(context, shuffle);
+        contextShuffle();
         state(RepeatMode::None, true);
         screenshot(floating, "independent-minimum");
-        openContext(panel->view()->viewport());
+        openContext();
         openSubmenu(context, contextRepeat);
         screenshot(contextRepeat, "context-repeat-menu");
         clickMenu(contextRepeat, repeatAction(RepeatMode::One));
@@ -213,8 +218,7 @@ public:
         window_.resize(640, 400);
         require(until([&] { return host->overlayVisible(); }), "narrow playlist overlay visible");
         requireControlsFit(panel, search);
-        openContext(panel->view()->viewport());
-        clickMenu(context, shuffle);
+        contextShuffle();
         state(RepeatMode::One, false);
         screenshot(panel, "narrow-overlay");
 

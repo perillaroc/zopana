@@ -5,6 +5,7 @@
 #include "playeractions.h"
 #include "playlistcontroller.h"
 #include "sessioncontroller.h"
+#include "settingsdialog.h"
 #include "videowidget.h"
 
 #include <QAction>
@@ -123,7 +124,7 @@ public:
         auto *clipboard = QApplication::clipboard();
         auto *copy = action(Id::CopyViewport);
         auto *copyButton = button("controlCopyViewport");
-        auto *picture = window_.findChild<QMenu *>("pictureMenu");
+        auto *picture = window_.findChild<QMenu *>("captureMenu");
         const QString sentinel = "zopana clipboard regression";
         showSmall();
         tabs()->setCurrentIndex(1);
@@ -298,7 +299,7 @@ private:
     {
         auto *toggle = action(Id::ControlWindowToggle);
         auto *toolbar = window_.findChild<QToolButton *>("controlWindowButton");
-        auto *view = window_.findChild<QMenu *>("viewMenu");
+        auto *view = window_.findChild<QMenu *>("windowMenu");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "the hold action and button are disabled before video is available");
         require(small_->isWindow() && !small_->isVisible() && view->actions().contains(toggle) && toolbar->defaultAction() == toggle
@@ -682,7 +683,7 @@ private:
         QTimer::singleShot(0, &window_, [&] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             if (!dialog) return;
-            dialog->findChild<QTabWidget *>("settingsTabs")->setCurrentIndex(1);
+            qobject_cast<SettingsDialog *>(dialog)->showPage(SettingsPage::Shortcuts);
             auto *filter = dialog->findChild<QLineEdit *>("shortcutFilter");
             filter->setFocus();
             QTest::keyClick(filter, Qt::Key_W);

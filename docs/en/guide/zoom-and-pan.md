@@ -37,7 +37,7 @@ To check where a detail lies, pause the video, press **Alt+K** to rotate it 90°
 ### Compare a pinned reference frame {#reference-frame}
 
 1. Pause at the start of an action and frame the picture. Open **F7 → Zoom and Pan → Reference Frame** (缩放与平移 → 参考帧) and click the pin icon, **Pin Current Frame** (固定当前帧).
-2. Use the frame step icons on the left to move forward or backward one frame. Click the eye icon to switch between the reference and the current picture. The display shows the reference frame timestamp. The main window's Picture (画面) menu also provides commands to pin, toggle, and clear the reference.
+2. Use the frame step icons on the left to move forward or backward one frame. Click the eye icon to switch between the reference and the current picture. The display shows the reference frame timestamp. **Picture → Reference Frame** (画面 → 参考帧) also provides commands to pin, toggle, and clear the reference.
 3. Pin again to replace the reference with the current frame. Click the crossed-out pin, **Clear Reference Frame** (清除参考帧), to return to the current picture. A reference belongs to the current session.
 
 Switching views works during playback or while paused and preserves undo seek. Frame stepping, seeking, or holding the full-frame control first returns to the current picture. If the original framing is restored after the preview, the reference is available again. Pin a new reference after changing the zoom, position, angle, or video area size.

@@ -7,9 +7,11 @@
 #include "captureservice.h"
 #include "playbackdialogs.h"
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QDir>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -87,11 +89,15 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(captures_, &CaptureService::referenceInvalidated, this, [this] {
         surface_.showOsd("reference", QStringLiteral("取景已改变，请重新固定参考帧"), 3000);
     });
-    connect(action(PlayerActions::CaptureFolder), &QAction::triggered, this, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(captures_->lastSaved()).absolutePath())); });
+    connect(action(PlayerActions::CaptureFolder), &QAction::triggered, this, [this] {
+        const auto directory = captures_->directory();
+        if (!QDir().mkpath(directory) || !QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
+            surface_.showOsd("error", QStringLiteral("无法打开截图文件夹：%1").arg(directory), 4000);
+    });
     connect(action(PlayerActions::FileLocation), &QAction::triggered, this, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(player_.path()).absolutePath())); });
     connect(action(PlayerActions::MediaInfo), &QAction::triggered, this, &MediaControls::showInformation);
     connect(action(PlayerActions::AlwaysOnTop), &QAction::triggered, this, &MediaControls::setAlwaysOnTop);
-    connect(captures_, &CaptureService::saved, this, [this](const QString &path) { actions_.get(PlayerActions::CaptureFolder)->setEnabled(true); surface_.showCaptureSaved(path,actions_.get(PlayerActions::CaptureFolder)); });
+    connect(captures_, &CaptureService::saved, this, [this](const QString &path) { surface_.showCaptureSaved(path,actions_.get(PlayerActions::CaptureFolder)); });
     connect(captures_, &CaptureService::failed, this, [this](const QString &message) { surface_.showOsd("error",message,4000); });
     connect(&player_, &Player::notice, this, [this](const QString &message) { surface_.showOsd("media",message,2500); });
     const auto queueRefresh = [this] {
@@ -115,32 +121,35 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
         if (captures_->canCaptureViewport() != captureReady_) updateVideoActions();
     });
-    auto *audio = window.findChild<QMenu *>("audioMenu");
-    audioTracks_ = audio->addMenu(QStringLiteral("音轨")); audioTracks_->setObjectName("audioTracksMenu");
-    audio->addAction(action(PlayerActions::AudioNext)); audio->addSeparator();
-    audioDelay_ = numberControl(audio,"audio-delay","audioDelaySpin",-3600,3600,QStringLiteral("音频延迟（秒，正值表示音频较晚）"));
-    for (auto id : {PlayerActions::AudioDelayLess,PlayerActions::AudioDelayMore,PlayerActions::AudioDelayReset}) audio->addAction(action(id));
-    auto *sub = new QMenu(QStringLiteral("字幕(&S)"),&window); sub->setObjectName("subtitleMenu");
-    window.findChild<QMenu *>("playerMenu")->insertMenu(window.findChild<QMenu *>("viewMenu")->menuAction(),sub);
-    sub->addAction(action(PlayerActions::SubLoad)); sub->addAction(action(PlayerActions::SubToggle));
-    subtitleTracks_ = sub->addMenu(QStringLiteral("字幕轨道")); subtitleTracks_->setObjectName("subtitleTracksMenu");
-    sub->addAction(action(PlayerActions::SubNext)); sub->addSeparator();
-    auto *note = new QWidgetAction(sub); auto *label = new QLabel(QStringLiteral("字幕跟随画面缩放，放大后可能裁切")); label->setMargin(8); label->setWordWrap(true); label->setMaximumWidth(320); note->setDefaultWidget(label); sub->addAction(note);
-    sub->addAction(action(PlayerActions::ResetView));
-    subDelay_ = numberControl(sub,"sub-delay","subDelaySpin",-3600,3600,QStringLiteral("字幕延迟（秒，正值表示字幕较晚）"));
-    for (auto id : {PlayerActions::SubDelayLess,PlayerActions::SubDelayMore,PlayerActions::SubDelayReset}) sub->addAction(action(id));
-    subScale_ = numberControl(sub,"sub-scale","subScaleSpin",.5,2,QStringLiteral("字幕字体缩放（ASS 保留自带样式）"));
-    for (auto id : {PlayerActions::SubScaleUp,PlayerActions::SubScaleDown,PlayerActions::SubScaleReset}) sub->addAction(action(id));
-    auto *play = window.findChild<QMenu *>("playMenu"); rateMenu_ = play->addMenu(QStringLiteral("倍速")); rateMenu_->setObjectName("rateMenu");
-    auto *before = play->findChild<QMenu *>("repeatModeMenu")->menuAction();
+    using Id = PlayerActions::Id;
+    audioTracks_ = window.findChild<QMenu *>("audioTracksMenu");
+    subtitleTracks_ = window.findChild<QMenu *>("subtitleTracksMenu");
+    audioTrackActions_ = new QActionGroup(audioTracks_);
+    subtitleTrackActions_ = new QActionGroup(subtitleTracks_);
+    auto *audioDelay = window.findChild<QMenu *>("audioDelayMenu");
+    audioDelay_ = numberControl(audioDelay, "audio-delay", "audioDelaySpin", -3600, 3600,
+        QStringLiteral("秒数，正值表示音频较晚"));
+    actions_.addMenuActions(*audioDelay, {Id::AudioDelayLess, Id::AudioDelayMore, Id::AudioDelayReset});
+    auto *subtitleDelay = window.findChild<QMenu *>("subtitleDelayMenu");
+    subDelay_ = numberControl(subtitleDelay, "sub-delay", "subDelaySpin", -3600, 3600,
+        QStringLiteral("秒数，正值表示字幕较晚"));
+    actions_.addMenuActions(*subtitleDelay, {Id::SubDelayLess, Id::SubDelayMore, Id::SubDelayReset});
+    auto *subtitleScale = window.findChild<QMenu *>("subtitleScaleMenu");
+    subScale_ = numberControl(subtitleScale, "sub-scale", "subScaleSpin", .5, 2,
+        QStringLiteral("字体比例，ASS 保留自带样式"));
+    actions_.addMenuActions(*subtitleScale, {Id::SubScaleUp, Id::SubScaleDown, Id::SubScaleReset});
+    for (auto *menu : {audioDelay, subtitleDelay, subtitleScale}) {
+        auto *availability = menu->actions().last();
+        const auto sync = [menu, availability] { menu->menuAction()->setEnabled(availability->isEnabled()); };
+        connect(availability, &QAction::changed, menu, sync);
+        sync();
+    }
+    rateMenu_ = window.findChild<QMenu *>("rateMenu");
+    chaptersMenu_ = window.findChild<QMenu *>("chaptersMenu");
+    chapterEntries_ = new QActionGroup(chaptersMenu_);
     auto *previousChapter = action(PlayerActions::PreviousChapter);
     auto *nextChapter = action(PlayerActions::NextChapter);
     auto *undoSeek = action(PlayerActions::UndoSeek);
-    chaptersMenu_ = new QMenu(QStringLiteral("章节"), play);
-    chaptersMenu_->setObjectName("chaptersMenu");
-    play->insertActions(before, {previousChapter, nextChapter});
-    play->insertMenu(before, chaptersMenu_);
-    play->insertAction(before, undoSeek);
     connect(previousChapter, &QAction::triggered, this, [this] { jumpToChapter(currentChapter_ - 1, player_.position()); });
     connect(nextChapter, &QAction::triggered, this, [this] { jumpToChapter(currentChapter_ + 1, player_.position()); });
     connect(undoSeek, &QAction::triggered, &player_, &Player::undoSeek);
@@ -152,22 +161,13 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         if (!player_.seekInProgress() && player_.currentChapter() != currentChapter_) updateSeekNavigation();
     });
     bar_.setRateMenu(rateMenu_);
-    for (auto [id,rate] : rates) rateMenu_->addAction(action(id));
-    rateMenu_->addSeparator(); for (auto id : {PlayerActions::RateLess,PlayerActions::RateMore,PlayerActions::Pitch}) rateMenu_->addAction(action(id));
-    play->addAction(action(PlayerActions::FrameForward));
-    play->addAction(action(PlayerActions::FrameBackward));
-    for (auto id : {PlayerActions::LoopA,PlayerActions::LoopB,PlayerActions::LoopClear}) play->addAction(action(id));
-    auto *picture = window.findChild<QMenu *>("pictureMenu"); picture->addSeparator();
-    for (auto id : {PlayerActions::CaptureSource, PlayerActions::CaptureViewport, PlayerActions::CopyViewport, PlayerActions::CaptureFolder})
-        picture->addAction(action(id));
-    picture->addSeparator();
-    for (auto id : {PlayerActions::PinReferenceFrame, PlayerActions::ToggleReferenceFrame, PlayerActions::ClearReferenceFrame})
-        picture->addAction(action(id));
-    auto *view = window.findChild<QMenu *>("viewMenu"); view->addAction(action(PlayerActions::AlwaysOnTop)); view->addAction(action(PlayerActions::MediaInfo));
-    window.findChild<QMenu *>("fileMenu")->addAction(action(PlayerActions::FileLocation));
-    auto *context = window.findChild<QMenu *>("videoContextMenu");
-    context->addMenu(rateMenu_); context->addMenu(audio); context->addMenu(sub);
-    for (auto id : {PlayerActions::CaptureSource,PlayerActions::CaptureViewport,PlayerActions::MediaInfo}) context->addAction(action(id));
+    auto *ratePresets = new QActionGroup(rateMenu_);
+    for (auto [id, rate] : rates) {
+        ratePresets->addAction(action(id));
+        rateMenu_->addAction(action(id));
+    }
+    rateMenu_->addSeparator();
+    actions_.addMenuActions(*rateMenu_, {Id::RateLess, Id::RateMore, Id::Pitch});
     refresh();
 }
 
@@ -180,17 +180,20 @@ QDoubleSpinBox *MediaControls::numberControl(QMenu *menu, const QString &propert
     connect(spin,&QDoubleSpinBox::valueChanged,this,[this,property](double value) { player_.setMediaProperty(property,value); });
     action->setDefaultWidget(widget); menu->addAction(action); return spin;
 }
-void MediaControls::tracksMenu(QMenu *menu, const QString &type)
+void MediaControls::tracksMenu(QMenu *menu, QActionGroup *group, const QString &type)
 {
+    const auto selected = player_.mediaProperty(type == "audio" ? "aid" : "sid").toLongLong();
     if (menu->isVisible()) {
-        for (auto *action : menu->actions()) if (action->property("trackId").isValid()) action->setChecked(action->property("trackId").toLongLong() == player_.mediaProperty(type == "audio" ? "aid" : "sid").toLongLong());
+        for (auto *action : group->actions()) action->setChecked(action->property("trackId").toLongLong() == selected);
         return;
     }
     menu->clear(); const auto generation = player_.generation();
     for (const auto &track : player_.tracks()) if (track.type == type) {
-        auto *action = menu->addAction(track.label()); action->setObjectName(QStringLiteral("%1.track.%2.%3").arg(type).arg(generation).arg(track.id));
+        auto *action = menu->addAction(track.label().replace('&', "&&"));
+        action->setObjectName(QStringLiteral("%1.track.%2.%3").arg(type).arg(generation).arg(track.id));
         action->setProperty("trackId",track.id); action->setCheckable(true); action->setAutoRepeat(false);
-        action->setChecked(track.id == player_.mediaProperty(type == "audio" ? "aid" : "sid").toLongLong());
+        group->addAction(action);
+        action->setChecked(track.id == selected);
         action->setToolTip(track.externalPath.isEmpty() ? track.label() : track.externalPath);
         action->setEnabled(player_.state() == Player::State::Loaded);
         connect(action,&QAction::triggered,this,[this,type,id=track.id,generation] { player_.selectTrack(type,id,generation); refresh(); });
@@ -201,6 +204,8 @@ void MediaControls::refresh()
 {
     const bool loaded = player_.state() == Player::State::Loaded;
     int audio = 0, subs = 0; for (const auto &track : player_.tracks()) { audio += track.type == "audio"; subs += track.type == "sub"; }
+    audioTracks_->menuAction()->setEnabled(loaded && audio > 0);
+    subtitleTracks_->menuAction()->setEnabled(loaded && subs > 0);
     for (auto id : {PlayerActions::AudioDelayLess,PlayerActions::AudioDelayMore,PlayerActions::AudioDelayReset}) actions_.get(id)->setEnabled(loaded && audio > 0);
     actions_.get(PlayerActions::AudioNext)->setEnabled(loaded && audio > 1);
     actions_.get(PlayerActions::SubLoad)->setEnabled(loaded);
@@ -212,10 +217,10 @@ void MediaControls::refresh()
     for (auto id : {PlayerActions::RateLess,PlayerActions::RateMore,PlayerActions::Pitch}) actions_.get(id)->setEnabled(loaded || player_.recovering());
     actions_.get(PlayerActions::Pitch)->setChecked(player_.mediaProperty("audio-pitch-correction").toBool());
     rateMenu_->setTitle(QStringLiteral("倍速 · %1×").arg(speed,0,'f',2));
+    rateMenu_->menuAction()->setEnabled(loaded || player_.recovering());
     bar_.setPlaybackRate(speed, loaded || player_.recovering());
     updateVideoActions();
     updateLoopActions();
-    actions_.get(PlayerActions::CaptureFolder)->setEnabled(!captures_->lastSaved().isEmpty());
     actions_.get(PlayerActions::MediaInfo)->setEnabled(!player_.path().isEmpty()); actions_.get(PlayerActions::FileLocation)->setEnabled(QFileInfo::exists(player_.path()));
     actions_.get(PlayerActions::AlwaysOnTop)->setChecked(window_.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
     for (auto [spin,name,enabled] : {std::tuple{audioDelay_,QString("audio-delay"),loaded && audio > 0}, {subDelay_,QString("sub-delay"),loaded && subs > 0}, {subScale_,QString("sub-scale"),loaded && subs > 0}}) {
@@ -223,7 +228,9 @@ void MediaControls::refresh()
     }
     bar_.setLoop(player_.mediaProperty("ab-loop-a"),player_.mediaProperty("ab-loop-b"));
     updateSeekNavigation();
-    tracksMenu(audioTracks_,"audio"); tracksMenu(subtitleTracks_,"sub"); actions_.refreshIcons();
+    tracksMenu(audioTracks_, audioTrackActions_, "audio");
+    tracksMenu(subtitleTracks_, subtitleTrackActions_, "sub");
+    actions_.refreshIcons();
 }
 
 void MediaControls::updateVideoActions()
@@ -276,7 +283,7 @@ void MediaControls::updateLoopActions()
 void MediaControls::rebuildChapters()
 {
     currentChapter_ = -1;
-    chaptersMenu_->clear();
+    qDeleteAll(chapterEntries_->actions());
     const auto &chapters = player_.chapters();
     for (qsizetype i = 0; i < chapters.size(); ++i) {
         const auto &chapter = chapters[i];
@@ -284,9 +291,10 @@ void MediaControls::rebuildChapters()
         title.replace('&', "&&");
         auto *entry = chaptersMenu_->addAction(QStringLiteral("%1  %2").arg(PlaybackDialogs::timestamp(chapter.start), title));
         entry->setCheckable(true);
-        connect(entry, &QAction::triggered, this, [this, i, entry] {
-            entry->setChecked(i == currentChapter_);
+        chapterEntries_->addAction(entry);
+        connect(entry, &QAction::triggered, this, [this, i] {
             jumpToChapter(i, player_.position());
+            updateSeekNavigation();
         });
     }
     bar_.setChapters(chapters);
@@ -304,7 +312,7 @@ void MediaControls::updateSeekNavigation()
     actions_.get(PlayerActions::NextChapter)->setEnabled(available(currentChapter_ + 1));
     actions_.get(PlayerActions::UndoSeek)->setEnabled(player_.canUndoSeek());
     chaptersMenu_->menuAction()->setEnabled(seekable && !chapters.isEmpty());
-    const auto entries = chaptersMenu_->actions();
+    const auto entries = chapterEntries_->actions();
     for (qsizetype i = 0; i < entries.size(); ++i) {
         entries[i]->setEnabled(available(i));
         entries[i]->setChecked(i == currentChapter_);

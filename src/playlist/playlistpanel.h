@@ -46,7 +46,7 @@ private:
     QLineEdit *search_;
     QList<quint64> rememberedIds_;
     quint64 rememberedCurrent_ = 0;
-    bool applyingFilter_ = false;
+    bool updatingSelection_ = false;
     QLabel *count_, *noResults_;
     QToolButton *sortButton_, *addButton_, *emptyAdd_;
     QWidget *header_, *scan_, *sortProgressRow_;

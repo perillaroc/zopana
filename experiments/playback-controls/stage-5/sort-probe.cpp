@@ -266,16 +266,17 @@ void Suite::interfaces()
     auto *button = panel.findChild<QToolButton *>("playlistSortButton");
     auto *progress = panel.findChild<QProgressBar *>("playlistSortProgress");
     const auto *rightClick = panel.findChild<QMenu *>("playlistContextMenu");
-    const auto *mainPlay = window.findChild<QMenu *>("playMenu");
+    const auto *mainQueue = window.findChild<QMenu *>("playlistMenu");
     auto *order = button ? button->menu() : nullptr;
-    const auto *mainSort = mainPlay ? mainPlay->findChild<QMenu *>("playlistSortMenu") : nullptr;
+    const auto *mainSort = mainQueue ? mainQueue->findChild<QMenu *>("playlistSortMenu") : nullptr;
+    const auto *contextSort = rightClick ? rightClick->findChild<QMenu *>("playlistSortMenu") : nullptr;
     const auto commands = [](const QMenu &menu) {
         auto items = menu.actions();
         items.removeIf([](auto *action) { return action->isSeparator(); });
         return items;
     };
-    check(button && button->isVisible() && rightClick && order && mainSort
-        && rightClick->actions().contains(order->menuAction()) && commands(*mainSort) == commands(*order),
+    check(button && button->isVisible() && contextSort && order && mainSort
+        && commands(*contextSort) == commands(*order) && commands(*mainSort) == commands(*order),
         "toolbar, main menu and context menu share a sort menu's actions");
     const auto options = order->actions();
     check(std::none_of(options.begin(), options.end(), [](auto *action) { return action->menu(); })

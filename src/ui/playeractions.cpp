@@ -1,4 +1,5 @@
 #include "playeractions.h"
+#include "playermenu.h"
 #include "settingsstore.h"
 #include "theme.h"
 #include "videowidget.h"
@@ -17,7 +18,7 @@
 namespace {
 struct Definition { const char *id; const char *text; const char *icon; };
 constexpr Definition definitions[] = {
-    {"file.open", "打开文件", "folder-open"}, {"file.retry", "重试", "refresh-cw"},
+    {"file.open", "打开文件…", "folder-open"}, {"file.retry", "重试当前文件", "refresh-cw"},
     {"play.toggle", "播放", "play"}, {"view.reset", "恢复适窗", "scan"},
     {"window.fullscreen", "全屏", "maximize"}, {"window.escape", "返回", ""},
     {"view.mode.feature", "缩放拖动", "move"}, {"view.mode.standard", "常规播放", "mouse-pointer-2"},
@@ -33,9 +34,9 @@ constexpr Definition definitions[] = {
     {"audio.mute", "静音", "volume-2"}, {"view.inputMode", "切换鼠标模式", ""},
     {"view.zoomIn", "放大画面", "zoom-in"}, {"view.zoomOut", "缩小画面", "zoom-out"},
     {"window.shortcuts", "快捷键帮助", "keyboard"},
-    {"file.add", "添加文件", "list-plus"}, {"file.addFolder", "添加文件夹", "folder-plus"}, {"file.cancelScan", "取消扫描", ""},
+    {"file.add", "添加文件…", "list-plus"}, {"file.addFolder", "添加文件夹…", "folder-plus"}, {"file.cancelScan", "取消扫描", ""},
     {"play.previous", "上一项", "skip-back"}, {"play.next", "下一项", "skip-forward"},
-    {"window.playlist", "播放列表", "list-video"}, {"window.playlistMode", "独立窗口", "panel-right-close"}, {"window.closePlaylist", "隐藏列表窗口", ""},
+    {"window.playlist", "显示播放列表", "list-video"}, {"window.playlistMode", "独立窗口", "panel-right-close"}, {"window.closePlaylist", "收起播放列表", ""},
     {"queue.playSelected", "播放所选", "play"}, {"queue.removeSelected", "移除所选", ""},
     {"queue.moveUp", "上移", ""}, {"queue.moveDown", "下移", ""}, {"queue.clear", "清空列表", ""},
     {"queue.order.sequential", "不循环", ""}, {"queue.order.single", "单个循环", ""},
@@ -51,8 +52,8 @@ constexpr Definition definitions[] = {
     {"frame.forward","暂停并前进一帧","step-forward"}, {"frame.backward","后退一帧","step-back"},
     {"loop.setA","设置 A 点",""}, {"loop.setB","设置 B 点",""}, {"loop.clear","清除 A–B","x"},
     {"capture.source","完整画面截图","camera"}, {"capture.viewport","当前取景截图","camera"}, {"capture.openFolder","打开截图文件夹","folder-open"},
-    {"window.mediaInfo","媒体信息","info"}, {"file.location","打开文件位置","folder-open"}, {"window.alwaysOnTop","窗口置顶","pin"},
-    {"window.settings","设置",""}, {"file.clearHistory","清除最近文件和进度",""},
+    {"window.mediaInfo","媒体信息","info"}, {"file.location","打开当前文件位置","folder-open"}, {"window.alwaysOnTop","窗口置顶","pin"},
+    {"window.settings","设置…","sliders-horizontal"}, {"file.clearHistory","清除最近文件和进度",""},
     {"play.skip.toggle","启用跳略播放",""}, {"play.skip.intro","跳过片头",""},
     {"play.skip.outro","跳过片尾",""}, {"play.skip.settings","跳略设置…",""},
     {"view.rotate.next","顺时针旋转 90°",""}, {"view.rotate.previous","逆时针旋转 90°",""}, {"view.rotate.reset","复位额外旋转",""},
@@ -77,7 +78,9 @@ constexpr Definition definitions[] = {
     {"capture.copyViewport", "复制当前取景", "copy"},
     {"view.pinReferenceFrame", "固定当前帧", "pin"},
     {"view.toggleReferenceFrame", "查看参考帧", "eye"},
-    {"view.clearReferenceFrame", "清除参考帧", "pin-off"}
+    {"view.clearReferenceFrame", "清除参考帧", "pin-off"},
+    {"capture.settings", "截图保存设置…", ""},
+    {"tracks.languageSettings", "优先语言设置…", ""}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -169,7 +172,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(ControlWindowToggle)->setCheckable(true);
     get(ClosePlaylist)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W)); get(ClosePlaylist)->setProperty("scope", QStringLiteral("独立列表"));
     for (auto id : {QueuePlay, QueueRemove, QueueUp, QueueDown}) { get(id)->setShortcutContext(Qt::WidgetShortcut); get(id)->setProperty("scope", QStringLiteral("队列")); }
-    get(QueuePlay)->setShortcuts({QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
+    get(QueuePlay)->setShortcuts({QKeySequence(Qt::Key_Enter), QKeySequence(Qt::Key_Return)});
     get(QueueRemove)->setShortcut(QKeySequence(Qt::Key_Delete));
     get(QueueUp)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Up)); get(QueueDown)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Down));
     auto *repeat = new QActionGroup(this);
@@ -223,7 +226,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(CaptureSource)->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_S)); get(CaptureViewport)->setShortcut(QKeySequence(Qt::CTRL|Qt::SHIFT|Qt::Key_S));
     view(MediaInfo,{QKeySequence(Qt::Key_I)}); view(AlwaysOnTop,{QKeySequence(Qt::Key_T)}); get(AlwaysOnTop)->setCheckable(true);
     get(Settings)->setShortcut(QKeySequence(Qt::Key_F5));
-    get(Settings)->setEnabled(false); get(ClearHistory)->setEnabled(false);
+    for (auto id : {Settings, ClearHistory, CaptureSettings, LanguageSettings}) get(id)->setEnabled(false);
     view(SkipToggle, {QKeySequence(Qt::SHIFT | Qt::Key_Apostrophe)});
     view(SkipSettings, {QKeySequence(Qt::Key_Apostrophe)});
     for (auto id : {SkipToggle, SkipIntro, SkipOutro}) get(id)->setCheckable(true);
@@ -242,6 +245,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(FeatureMode)->setChecked(true);
     get(FeatureMode)->setStatusTip(QStringLiteral("视频区滚轮缩放，按住左键拖动画面"));
     get(StandardMode)->setStatusTip(QStringLiteral("视频区滚轮调音量，单击播放或暂停，拖动窗口"));
+    for (auto *action : actions_) if (action->isCheckable()) action->setIconVisibleInMenu(false);
     for(auto *action:actions_) { QStringList keys; for(const auto &key:action->shortcuts()) keys.append(key.toString(QKeySequence::PortableText)); defaults_[action->objectName()]=keys; }
     qApp->installEventFilter(this);
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
@@ -257,20 +261,22 @@ QAction *PlayerActions::repeatModeAction(RepeatMode mode) const
     return get(repeatActions[static_cast<size_t>(mode)]);
 }
 
-void PlayerActions::addPlaybackOrderActions(QMenu &menu) const
+void PlayerActions::addMenuActions(QMenu &menu, std::initializer_list<Id> ids) const
 {
-    auto *repeat = menu.addMenu(QStringLiteral("循环模式"));
-    repeat->setObjectName("repeatModeMenu");
-    for (auto id : repeatActions) repeat->addAction(get(id));
-    repeat->addSeparator();
-    auto *cycle = get(RepeatCycle);
-    repeat->addAction(cycle);
-    const auto updateTitle = [repeat, cycle] {
-        repeat->setTitle(QStringLiteral("循环模式（%1）").arg(cycle->iconText()));
-    };
-    connect(cycle, &QAction::changed, repeat, updateTitle);
-    updateTitle();
-    menu.addAction(get(ShuffleToggle));
+    for (auto id : ids) menu.addAction(get(id));
+}
+
+void PlayerActions::addRepeatModeActions(QMenu &menu) const
+{
+    for (auto id : repeatActions) menu.addAction(get(id));
+    menu.addSeparator();
+    menu.addAction(get(RepeatCycle));
+}
+
+void PlayerActions::addPlaylistFileMenu(PlayerMenu &parent) const
+{
+    auto *menu = parent.submenu(QStringLiteral("本地片单"), "playlistFileMenu", "file-text");
+    addMenuActions(*menu, {OpenPlaylistFile, AppendPlaylistFile, ExportPlaylistFile});
 }
 
 QString PlayerActions::sortLabel(std::optional<PlaylistSort> sort)
@@ -279,9 +285,9 @@ QString PlayerActions::sortLabel(std::optional<PlaylistSort> sort)
     return QStringLiteral("%1 · %2").arg(QString::fromUtf8(definitions[sortAction(*sort)].text), directionText(sort->direction));
 }
 
-QMenu *PlayerActions::playlistSortMenu(QWidget *parent) const
+PlayerMenu *PlayerActions::playlistSortMenu(QWidget *parent) const
 {
-    auto *menu = new QMenu(QStringLiteral("列表排序"), parent);
+    auto *menu = new PlayerMenu(QStringLiteral("列表排序"), parent);
     menu->setObjectName("playlistSortMenu");
     auto *sortAgain = get(SortAgain);
     const auto updateIcon = [menu, sortAgain] { menu->setIcon(sortAgain->icon()); };
@@ -664,6 +670,7 @@ void PlayerActions::setFullscreen(bool fullscreen)
     get(Fullscreen)->setText(fullscreen ? QStringLiteral("退出全屏") : QStringLiteral("全屏"));
     get(Fullscreen)->setProperty("iconName", fullscreen ? "minimize" : "maximize");
     get(Fullscreen)->setCheckable(true);
+    get(Fullscreen)->setIconVisibleInMenu(false);
     get(Fullscreen)->setChecked(fullscreen);
     refreshIcons();
 }

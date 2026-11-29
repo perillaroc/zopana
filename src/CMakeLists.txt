@@ -4,6 +4,7 @@ add_library(zopana_core STATIC
     video/viewgeometry.h
     video/videowidget.cpp video/videowidget.h
     ui/playeractions.cpp ui/playeractions.h
+    ui/playermenu.cpp ui/playermenu.h
     ui/controlbar.cpp ui/controlbar.h
     ui/controlwindow.cpp ui/controlwindow.h
     ui/videosurface.cpp ui/videosurface.h

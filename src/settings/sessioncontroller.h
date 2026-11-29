@@ -61,7 +61,7 @@ private:
     void hideResumePrompt();
     void armStartTimer(int milliseconds);
     void startTimedOut();
-    void showSettingsPage(bool skipPage);
+    void showSettingsPage(SettingsPage page);
     void arrangePrompt();
     void settingsError(const QString &message, bool runtimeChanged = false);
     Player &player_;

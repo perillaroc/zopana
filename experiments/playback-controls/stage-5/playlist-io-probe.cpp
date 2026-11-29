@@ -9,6 +9,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -21,6 +22,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QMimeData>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -323,6 +325,92 @@ struct Probe {
             output.filePath(QStringLiteral("media/开场 A.mp4"))};
     }
 
+    void playlistMenus()
+    {
+        const auto a = copy("menu/E1.mp4"), b = copy("menu/E2.mp4", "E2.mp4"), c = copy("menu/E10.mp4", "E10.mp4");
+        const auto ids = queue.addFiles({a, b, c}, true);
+        pause(ids[0]);
+        host.setVisible(true, false);
+        auto *menu = panel.findChild<QMenu *>("playlistContextMenu");
+        auto *add = menu->findChild<QMenu *>("playlistAddMenu");
+        auto *move = menu->findChild<QMenu *>("playlistMoveMenu");
+        auto *mainQueue = main.findChild<QMenu *>("playlistMenu");
+        check(menu->actions().mid(0, 2) == QList<QAction *>{action(Id::QueuePlay), action(Id::QueueRemove)}
+            && mainQueue->actions().mid(0, 4) == QList<QAction *>{action(Id::QueuePlay), action(Id::QueueUp),
+                action(Id::QueueDown), action(Id::QueueRemove)}, "both playlist menus share the queue's selection commands");
+
+        auto *rows = view->viewport();
+        const auto point = [&](int row) { return view->visualRect(view->model()->index(row, 0)).center(); };
+        const auto popup = [&](QPoint pos, Qt::KeyboardModifiers modifiers = {}) {
+            QTest::mouseClick(rows, Qt::RightButton, modifiers, pos);
+            if (!menu->isVisible()) {
+                QContextMenuEvent event(QContextMenuEvent::Mouse, pos, rows->mapToGlobal(pos), modifiers);
+                QApplication::sendEvent(rows, &event);
+            }
+            require(until([&] { return QApplication::activePopupWidget() == menu; }), "right click opens the playlist menu");
+        };
+        const auto dismiss = [&] {
+            QTest::keyClick(menu, Qt::Key_Escape);
+            require(until([&] { return !menu->isVisible() && view->hasFocus(); }), "closing the context menu restores list focus");
+        };
+        const auto blank = [&] { return rows->rect().bottomRight() - QPoint(8, 8); };
+
+        const auto generation = player.generation();
+        popup(point(2));
+        check(panel.selectedIds() == QList<quint64>{ids[2]} && player.generation() == generation
+            && action(Id::QueueUp)->isEnabled() && !action(Id::QueueDown)->isEnabled(), "right clicking an unselected last row selects it without playing");
+        dismiss();
+        QTest::mouseClick(rows, Qt::LeftButton, Qt::ControlModifier, point(1));
+        popup(point(2), Qt::ControlModifier);
+        const auto selected = panel.selectedIds();
+        check(selected.size() == 2 && selected.contains(ids[1]) && selected.contains(ids[2]) && panel.selectedId() == ids[2],
+            "right clicking a selected row preserves the multi-selection and moves focus");
+        menu->setActiveAction(action(Id::QueuePlay));
+        QTest::keyClick(menu, Qt::Key_Return);
+        pause(ids[2]);
+        check(!menu->isVisible() && !main.isFullScreen(), "menu Enter plays the focused row");
+
+        popup(blank());
+        check(panel.selectedIds().isEmpty() && !view->currentIndex().isValid() && !action(Id::QueuePlay)->isEnabled()
+            && !action(Id::QueueRemove)->isEnabled() && !move->menuAction()->isEnabled() && add->menuAction()->isEnabled()
+            && action(Id::OpenPlaylistFile)->isEnabled(), "right clicking empty space clears the selection and keeps add and open available");
+        dismiss();
+        QTest::mouseClick(rows, Qt::LeftButton, {}, point(0));
+        QTest::mouseClick(rows, Qt::LeftButton, Qt::ControlModifier, point(1));
+        search->setText("E2.mp4");
+        popup(point(0));
+        check(panel.selectedIds() == QList<quint64>{ids[1]} && !move->menuAction()->isEnabled(),
+            "a filtered right click targets visible rows and disables both move directions");
+        menu->setActiveAction(action(Id::QueueRemove));
+        QTest::keyClick(menu, Qt::Key_Return);
+        check(model.rowCount() == 2 && model.rowOf(ids[0]) >= 0 && model.rowOf(ids[1]) < 0 && player.itemId() == ids[2],
+            "filtered removal leaves the hidden selection and current media in the queue");
+        search->clear();
+
+        host.setDetached(true);
+        auto *floating = host.window();
+        activate(*floating);
+        const auto area = floating->screen()->availableGeometry();
+        floating->move(area.right() - floating->frameGeometry().width() + 1, area.top() + 20);
+        popup(blank());
+        menu->setActiveAction(add->menuAction());
+        QTest::keyClick(menu, Qt::Key_Right);
+        check(until([&] { return add->isVisible(); }) && area.contains(menu->geometry()) && area.contains(add->geometry())
+            && add->geometry().left() < menu->geometry().left(), "detached menu and its left-opening submenu fit the work area");
+        menu->grab().save(output.filePath("playlist-context.png"));
+        QTest::keyClick(add, Qt::Key_Escape);
+        check(!add->isVisible() && menu->isVisible(), "Escape returns from the submenu to the playlist menu");
+        dismiss();
+        host.setDetached(false);
+        main.resize(640, 460);
+        activate(main);
+        require(until([&] { return host.overlayVisible(); }), "narrow playlist overlay is visible");
+        popup(blank());
+        dismiss();
+        main.resize(1100, 700);
+        check(model.rowCount() == 2, "all playlist hosts use the same popup and queue");
+    }
+
     void playlistFiles()
     {
         const auto a = copy(QStringLiteral("media/开场 A.mp4"));
@@ -335,10 +423,11 @@ struct Probe {
             "../media/./开场 A.mp4\r\n../media/missing file.mp4\r\n../media/note.txt\r\nZ:incomplete.mp4\r\n"
             "https://example.invalid/video.mp4\r\n\\\\example.invalid\\share\\video.mp4\r\n").arg(QDir::toNativeSeparators(b));
         write(list, QByteArray("\xEF\xBB\xBF") + mixed.toUtf8());
-        auto *fileMenu = main.findChild<QMenu *>("fileMenu");
-        auto *context = panel.findChild<QMenu *>("playlistContextMenu");
+        auto *mainFiles = main.findChild<QMenu *>("playlistMenu")->findChild<QMenu *>("playlistFileMenu");
+        auto *contextFiles = panel.findChild<QMenu *>("playlistContextMenu")->findChild<QMenu *>("playlistFileMenu");
         for (auto id : {Id::OpenPlaylistFile, Id::AppendPlaylistFile, Id::ExportPlaylistFile})
-            check(fileMenu->actions().contains(action(id)) && context->actions().contains(action(id)), "file and playlist context menus share each playlist command");
+            check(mainFiles->actions().contains(action(id)) && contextFiles->actions().contains(action(id)),
+                "main and context menus share each local playlist command");
         opens.clear();
         messages.clear();
         choose(Id::OpenPlaylistFile, list);
@@ -454,6 +543,7 @@ int main(int argc, char **argv)
         if (args[1] == "write") {
             probe.searchLargeQueue();
             probe.playbackWithFilter();
+            probe.playlistMenus();
             probe.playlistFiles();
         } else {
             probe.restart();

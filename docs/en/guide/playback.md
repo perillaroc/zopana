@@ -24,13 +24,13 @@ Press **F5** to change the step sizes in Settings (设置) and **F1** to see the
 
 For files with chapters, open **Playback → Chapters** (播放 → 章节) to see the chapter names and start times. The current chapter is checked. Select a chapter from the menu or click its triangle below the progress slider. Hover over the marker to see the precise time and name. Previous Chapter (上一章) and Next Chapter (下一章) are available when the corresponding chapter exists.
 
-Choose **Undo Last Seek** (撤销上次定位) from the Playback menu to return to the position before the last successful manual seek in the current file. This works during playback and while paused. Dragging the slider once or holding a seek key records a single starting position. Cancelled seeks, failed seeks, and seeks that end at the starting position leave the saved position available. Undoing the seek, opening another item, or stopping clears it.
+Choose **Playback → Seek → Undo Last Seek** (播放 → 定位 → 撤销上次定位) to return to the position before the last successful manual seek in the current file. This works during playback and while paused. Dragging the slider once or holding a seek key records a single starting position. Cancelled seeks, failed seeks, and seeks that end at the starting position leave the saved position available. Undoing the seek, opening another item, or stopping clears it.
 
 The **Chapters and Undo** menu (章节与撤销) on the control window's Playback tab offers the same commands. You can jump to a chapter there and undo the seek in the main window. Manually seeking outside an A–B loop clears it. Seeking into the outro lets you continue watching that part.
 
 ## Control window {#control-window}
 
-Click **Control Window** (控制窗口) next to the playlist button in the bottom bar or open **View → Control Window** (视图 → 控制窗口). The default shortcut is **F7** and can be changed in Settings. You can move the window separately and open it in full screen. It hides when you minimize the main window and reappears when you restore it. Close it to return to the main window.
+Click **Control Window** (控制窗口) next to the playlist button in the bottom bar or open **Window → Control Window** (窗口 → 控制窗口). The default shortcut is **F7** and can be changed in Settings. You can move the window separately and open it in full screen. It hides when you minimize the main window and reappears when you restore it. Close it to return to the main window.
 
 Use the control window's **Playback** (播放) tab to seek, step through frames, and set loops in either mouse mode. Hover over an icon to see its full action name.
 
@@ -50,9 +50,9 @@ Select **Resume** (继续) to start from a valid saved position. If it falls in 
 
 ## Move the window and switch full screen {#window-and-fullscreen}
 
-Choose 50%, 100%, 150%, 200%, or **Fit to Work Area** (适合工作区) under **View → Window Size** (视图 → 窗口大小) or in the video context menu. During playback, press **1–5** or use the number pad with Num Lock on. Choose **100%** or press **2** to center the full frame at 1× zoom and display it at the video's effective pixel dimensions. Window sizing accounts for controls, borders, a docked playlist, the work area, and the minimum window size. If the work area is too small, the player scales the full picture down proportionally. The player shows the actual percentage when sizing is limited.
+Choose 50%, 100%, 150%, 200%, or **Fit to Work Area** (适合工作区) under **Window → Window Size** (窗口 → 窗口大小). During playback, press **1–5** or use the number pad with Num Lock on. Choose **100%** or press **2** to center the full frame at 1× zoom and display it at the video's effective pixel dimensions. Window sizing accounts for controls, borders, a docked playlist, the work area, and the minimum window size. If the work area is too small, the player scales the full picture down proportionally. The player shows the actual percentage when sizing is limited.
 
-Selecting a scale in full screen or while maximized returns to a regular window and applies that scale. These commands resize the current window. The next video uses **Settings → Picture and Window → Window size when opening a video** (打开视频时的窗口大小), which defaults to **Keep window size** (保持窗口大小). Dragging a window edge also selects **Keep window size**. The 50%, 150%, 200%, and Fit to Work Area commands size the window for the full video and use the current framing. The scale commands are available for video files. [Window size preferences](./settings.md#video-and-window)
+Selecting a scale in full screen or while maximized returns to a regular window and applies that scale. These commands resize the current window. The next video uses **Settings → Picture and Window → Window Size** (设置 → 画面与窗口 → 窗口大小), which defaults to **Keep window size** (保持窗口大小). Dragging a window edge also selects **Keep window size**. The 50%, 150%, 200%, and Fit to Work Area commands size the window for the full video and use the current framing. The scale commands are available for video files. [Window size preferences](./settings.md#video-and-window)
 
 The left side of the top bar opens the main menu. Full screen, minimize, maximize or restore, and close are on the right. Drag an empty part of the top bar to move the window or double-click that area to maximize or restore it. In Normal Playback mode, you can also drag the video area to move the window. Drag an edge or corner to resize it.
 

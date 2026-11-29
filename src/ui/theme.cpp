@@ -74,8 +74,16 @@ QWidget#playerTopBar { border-bottom:1px solid palette(mid); }
 QMenu::item:selected { background:palette(highlight); color:palette(highlighted-text); }
 QMenu { background:palette(button); border:1px solid palette(mid); padding:5px; }
 QMenu::item { padding:7px 24px 7px 28px; border-radius:3px; }
+PlayerMenu::item { padding-left:14px; }
 QMenu::item:disabled { color:palette(disabled,button-text); }
 QMenu::separator { height:1px; background:palette(mid); margin:5px; }
+QTreeWidget#settingsTree { background:palette(base); border:0; border-right:1px solid palette(mid); padding:8px 8px 8px 4px; show-decoration-selected:0; }
+QTreeWidget#settingsTree::item { border:1px solid transparent; border-radius:3px; padding-left:4px; }
+QTreeWidget#settingsTree::item:selected { background:palette(midlight); color:palette(window-text); }
+QTreeWidget#settingsTree::item:focus { border-color:palette(highlight); }
+QDialog#settingsDialog QLabel[secondary="true"] { color:palette(placeholder-text); }
+QDialog#settingsDialog QPushButton { min-height:24px; padding:3px 8px; }
+QDialog#settingsDialog QPushButton:default { background:palette(highlight); color:palette(highlighted-text); border:1px solid palette(highlight); border-radius:4px; }
 QToolButton { color:palette(button-text); border:1px solid transparent; border-bottom-width:2px; border-radius:5px; padding:6px; }
 QToolButton:hover { background:palette(alternate-base); }
 QToolButton:pressed { background:palette(mid); }

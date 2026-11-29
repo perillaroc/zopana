@@ -8,6 +8,8 @@
 #include <QVariantMap>
 #include <functional>
 
+enum class SettingsPage { SeekSteps, SkipPlayback, History, Framing, WindowSize, Capture, Languages, Shortcuts };
+
 struct Preferences {
     static constexpr int minSeekStepSeconds = 1, maxSeekStepSeconds = 3600;
     static constexpr int maxSkipSeconds = 86400;
@@ -35,6 +37,7 @@ struct Preferences {
     QRect mainGeometry, playlistGeometry;
     bool maximized = false, alwaysOnTop = false, detached = false, playlistVisible = false;
     int dockWidth = 320;
+    SettingsPage settingsPage = SettingsPage::SeekSteps;
     QVariantMap shortcuts;
 
     bool operator==(const Preferences &) const = default;

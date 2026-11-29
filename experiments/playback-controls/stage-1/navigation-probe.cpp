@@ -120,9 +120,16 @@ struct Probe
         requests.clear();
     }
 
+    QList<QAction *> chapterEntries() const
+    {
+        auto entries = chapters->actions();
+        entries.removeIf([](const QAction *action) { return !action->isCheckable(); });
+        return entries;
+    }
+
     bool highlighted(qsizetype index) const
     {
-        const auto entries = chapters->actions();
+        const auto entries = chapterEntries();
         for (qsizetype i = 0; i < entries.size(); ++i)
             if (entries[i]->isChecked() != (i == index)) return false;
         return index >= 0 && index < entries.size();
@@ -184,29 +191,29 @@ struct Probe
         const auto raw = nodeValue(rawChapters).toList();
         mpv_free_node_contents(&rawChapters);
         check(raw.size() == 4 && raw.back().toMap().value("time").toDouble() > player.duration()
-            && until([&] { return chapters->actions().size() == 3; }), "out-of-range chapter is excluded from the menu");
+            && until([&] { return chapterEntries().size() == 3; }), "out-of-range chapter is excluded from the menu");
         const auto &list = player.chapters();
         check(list[0].title == QStringLiteral("开场 & 引子") && list[1].title == QStringLiteral("第 2 章")
             && near(list[1].start, 2, 1e-7) && near(list[2].start, 5.4, 1e-7), "titles, fallback label and fractional starts are retained");
         check(play->actions().contains(chapters->menuAction()) && navigation->menu()->actions().contains(chapters->menuAction())
-            && play->actions().contains(undo) && navigation->menu()->actions().contains(undo), "the two windows share the chapter list and undo action");
+            && main.findChild<QMenu *>("seekMenu")->actions().contains(undo) && navigation->menu()->actions().contains(undo), "the two windows share the chapter list and undo action");
         prime(0);
         check(highlighted(0) && !actions->get(Id::PreviousChapter)->isEnabled() && actions->get(Id::NextChapter)->isEnabled(), "first chapter and previous boundary");
-        choose(*more, {play->menuAction(), actions->get(Id::NextChapter)});
+        choose(*more, {play->menuAction(), chapters->menuAction(), actions->get(Id::NextChapter)});
         at(2, "next chapter reaches its start");
         check(highlighted(1), "the exact 2.00 s boundary selects chapter two");
         const QImage original = frame();
         actions->get(Id::ControlWindowToggle)->trigger();
         activate(*control);
         requests.clear();
-        choose(*navigation, {chapters->menuAction(), chapters->actions()[2]});
+        choose(*navigation, {chapters->menuAction(), chapterEntries()[2]});
         requested(5.4, "control-window chapter three submits 5.400000 s");
         check(highlighted(1), "pending chapter seek keeps the confirmed menu selection");
         at(5.4, "control-window chapter reaches 5.40 s and remains paused");
         check(highlighted(2) && actions->get(Id::PreviousChapter)->isEnabled() && !actions->get(Id::NextChapter)->isEnabled(), "last chapter and next boundary");
         const QImage destination = frame();
         activate(main);
-        choose(*more, {play->menuAction(), undo});
+        choose(*more, {play->menuAction(), main.findChild<QMenu *>("seekMenu")->menuAction(), undo});
         requested(2, "main menu undo submits the original 2.000000 s");
         at(2, "main menu undo reaches the original paused time");
         const QImage restored = frame();
@@ -217,11 +224,11 @@ struct Probe
 
         prime(5.36);
         requests.clear();
-        choose(*more, {play->menuAction(), chapters->menuAction(), chapters->actions()[2]});
+        choose(*more, {play->menuAction(), chapters->menuAction(), chapterEntries()[2]});
         requested(5.4, "main chapter menu seeks across the 40 ms boundary");
         at(5.4, "main chapter menu settles on the exact boundary");
         check(highlighted(2), "chapter three highlights at 5.40 s");
-        choose(*more, {play->menuAction(), actions->get(Id::PreviousChapter)});
+        choose(*more, {play->menuAction(), chapters->menuAction(), actions->get(Id::PreviousChapter)});
         at(2, "previous chapter reaches chapter two");
         requests.clear();
         const QPoint point = marker(5.4);
@@ -310,7 +317,7 @@ struct Probe
         prime(3);
         player.setLoopB();
         check(player.loopActive(), "A-B loop set at 2 and 3 seconds");
-        chapters->actions()[2]->trigger();
+        chapterEntries()[2]->trigger();
         at(5.4, "chapter jump outside A-B succeeds while paused");
         check(!player.loopActive() && until([&] { return player.mediaProperty("ab-loop-a").toString() == "no"
             && player.mediaProperty("ab-loop-b").toString() == "no"; }), "jump outside A-B clears both loop points");
@@ -318,7 +325,7 @@ struct Probe
         QSignalSpy restored(&player, &Player::restored);
         player.setRendererReady(false);
         player.setRendererReady(true);
-        check(until([&] { return !restored.isEmpty() && player.canSeek() && chapters->actions().size() == 3; }), "render recovery reloads the same chapters");
+        check(until([&] { return !restored.isEmpty() && player.canSeek() && chapterEntries().size() == 3; }), "render recovery reloads the same chapters");
         at(6, "render recovery restores the paused position");
         requests.clear();
         undo->trigger();
@@ -355,7 +362,7 @@ struct Probe
         video->setFocus();
         QTest::keyClick(video, Qt::Key_PageUp);
         pauseItem(ids.front());
-        check(chapters->actions().size() == 3, "viewing-area PageUp selects the previous media item");
+        check(chapterEntries().size() == 3, "viewing-area PageUp selects the previous media item");
         prime(2);
         player.seek(5.4);
         at(5.4, "manual seek before rapid switching creates undo");
@@ -382,7 +389,7 @@ struct Probe
         playlist->play(ids.back());
         pauseItem(ids.back());
         QObject::disconnect(observeChapters);
-        check(!staleChapters && chapters->actions().isEmpty() && !chapters->menuAction()->isEnabled() && !undo->isEnabled()
+        check(!staleChapters && chapterEntries().isEmpty() && !chapters->menuAction()->isEnabled() && !undo->isEnabled()
             && !actions->get(Id::PreviousChapter)->isEnabled() && !actions->get(Id::NextChapter)->isEnabled(),
             "chapter entries, navigation, markers and undo clear on rapid switch to chapterless media");
         video->setFocus();
@@ -399,7 +406,7 @@ struct Probe
         player.seek(5.4);
         at(5.4, "prepare chapters and undo before stop");
         actions->get(Id::Stop)->trigger();
-        check(player.state() == Player::State::Idle && player.chapters().isEmpty() && chapters->actions().isEmpty()
+        check(player.state() == Player::State::Idle && player.chapters().isEmpty() && chapterEntries().isEmpty()
             && !undo->isEnabled(), "stop immediately clears the chapter list and undo");
     }
 };
