@@ -4,6 +4,7 @@
 #include "playlisthost.h"
 #include "sessioncontroller.h"
 #include "settingsdialog.h"
+#include "theme.h"
 #include "videowidget.h"
 
 #include <QAction>
@@ -14,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -220,7 +222,43 @@ void ui(const QDir &output, const QString &mediaPath)
         require(dialog.page() == SettingsPage::SeekSteps && playback->isExpanded() && !video->isExpanded()
             && tree->currentItem() == playback->child(0) && tree->topLevelItemCount() == 4,
             "settings first opens the seek page with only the playback category expanded");
+
+        const auto colorAt = [](const QImage &image, QPoint position) {
+            const auto scale = image.devicePixelRatio();
+            return image.pixelColor(int((position.x() + .5) * scale), int((position.y() + .5) * scale));
+        };
+        const auto compactSelection = [&](QPalette::ColorRole role) {
+            const auto row = tree->visualItemRect(playback->child(0));
+            const auto image = tree->viewport()->grab().toImage();
+            const auto base = tree->palette().color(QPalette::Base);
+            return colorAt(image, {row.left() - 5, row.top() + 6}) == base
+                && colorAt(image, {row.left() + 16, row.top() + 6}) == tree->palette().color(role)
+                && colorAt(image, {row.right() - 8, row.center().y()}) == base;
+        };
+        auto *theme = s.window.findChild<Theme::Controller *>();
+        const bool previousContrast = theme->highContrast();
+        if (previousContrast) theme->apply(false);
+        dialog.raise();
+        dialog.activateWindow();
+        require(QTest::qWaitForWindowFocused(&dialog), "settings dialog has keyboard focus");
+        tree->setFocus(Qt::TabFocusReason);
+        require(until([&] { return tree->hasFocus(); }), "settings tree receives keyboard focus");
         dialog.grab().save(output.filePath("settings-seek.png"));
+        const bool darkSelection = compactSelection(QPalette::Midlight);
+        QTest::keyClick(tree, Qt::Key_Down);
+        const auto focused = tree->visualItemRect(playback->child(1));
+        dialog.grab().save(output.filePath("settings-keyboard.png"));
+        const bool movedFocus = tree->currentItem() == playback->child(1) && dialog.page() == SettingsPage::SeekSteps
+            && compactSelection(QPalette::Midlight)
+            && colorAt(tree->viewport()->grab().toImage(), {focused.left() + 4, focused.center().y()})
+                == tree->palette().color(QPalette::Highlight);
+        QTest::keyClick(tree, Qt::Key_Up);
+        theme->apply(true);
+        const bool contrastSelection = compactSelection(QPalette::Highlight);
+        if (!previousContrast) theme->apply(false);
+        require(darkSelection && contrastSelection, "selection highlights only the label in both color themes");
+        require(movedFocus, "keyboard focus can move while the selected page stays highlighted");
+
         auto *small = dialog.findChild<QSpinBox *>("seekSmallSpin");
         small->setValue(8);
         QTest::keyClick(tree, Qt::Key_Left);

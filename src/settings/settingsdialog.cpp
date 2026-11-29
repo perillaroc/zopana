@@ -2,6 +2,7 @@
 #include "playeractions.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -20,15 +21,58 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
 namespace {
+class SettingsTreeDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem item(option);
+        initStyleOption(&item, index);
+        constexpr int padding = 8;
+        QRect label = item.rect.adjusted(2, 3, -2, -3);
+        if (label.width() <= 2 * padding) return;
+        const auto text = item.fontMetrics.elidedText(item.text, Qt::ElideRight, label.width() - 2 * padding);
+        label.setWidth(item.fontMetrics.horizontalAdvance(text) + 2 * padding);
+
+        const bool selected = item.state.testFlag(QStyle::State_Selected);
+        const bool highContrast = qApp->property("playerHighContrast").toBool();
+        const auto textRole = selected && highContrast ? QPalette::HighlightedText : QPalette::Text;
+        painter->save();
+        if (selected) {
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(item.palette.brush(highContrast ? QPalette::Highlight : QPalette::Midlight));
+            painter->drawRoundedRect(label, 4, 4);
+        }
+        if (item.state.testFlag(QStyle::State_HasFocus)) {
+            const auto focusRole = selected && highContrast ? QPalette::HighlightedText : QPalette::Highlight;
+            painter->fillRect(QRect(label.left() + 2, label.center().y() - 5, 2, 11), item.palette.brush(focusRole));
+        }
+        painter->setFont(item.font);
+        item.widget->style()->drawItemText(painter, label.adjusted(padding, 0, -padding, 0),
+            Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, item.palette,
+            item.state.testFlag(QStyle::State_Enabled), text, textRole);
+        painter->restore();
+    }
+};
+
 class SettingsTree final : public QTreeWidget
 {
 public:
-    using QTreeWidget::QTreeWidget;
+    explicit SettingsTree(QWidget *parent) : QTreeWidget(parent)
+    {
+        setSelectionBehavior(QAbstractItemView::SelectItems);
+        setItemDelegate(new SettingsTreeDelegate(this));
+    }
 
 protected:
     QItemSelectionModel::SelectionFlags selectionCommand(const QModelIndex &, const QEvent *) const override
@@ -83,9 +127,14 @@ protected:
         };
         const int x = rect.right() + 1 - indentation() / 2;
         const int y = rect.center().y();
+        const auto guide = palette().color(qApp->property("playerHighContrast").toBool()
+            ? QPalette::Text : QPalette::PlaceholderText);
         painter->save();
-        painter->setPen(QPen(palette().color(QPalette::Text), 1, Qt::DotLine));
-        painter->drawLine(x, rect.top(), x, hasNextSibling(index) ? rect.bottom() : y);
+        // Qt can paint selection in the indentation before drawing these branches.
+        painter->fillRect(rect, palette().base());
+        painter->setPen(QPen(guide, 1, Qt::DotLine));
+        const int top = !index.parent().isValid() && index.row() == 0 ? y : rect.top();
+        painter->drawLine(x, top, x, hasNextSibling(index) ? rect.bottom() : y);
         painter->drawLine(x, y, rect.right() - 2, y);
         int ancestorX = x;
         for (auto parent = index.parent(); parent.isValid(); parent = parent.parent()) {
@@ -93,9 +142,9 @@ protected:
             if (hasNextSibling(parent)) painter->drawLine(ancestorX, rect.top(), ancestorX, rect.bottom());
         }
         if (model()->hasChildren(index)) {
-            const QRect button(x - 6, y - 6, 13, 13);
+            const QRect button(x - 5, y - 5, 11, 11);
             painter->fillRect(button, palette().base());
-            painter->setPen(palette().color(QPalette::Text));
+            painter->setPen(guide);
             painter->drawRect(button);
             painter->drawLine(x - 3, y, x + 3, y);
             if (!isExpanded(index)) painter->drawLine(x, y - 3, x, y + 3);
@@ -496,7 +545,7 @@ void SettingsDialog::showPage(SettingsPage page)
 {
     auto *item = pageItems_[int(page)];
     if (auto *parent = item->parent()) parent->setExpanded(true);
-    tree_->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    tree_->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
     tree_->scrollToItem(item);
     pages_->setCurrentIndex(int(page));
 }
