@@ -56,6 +56,8 @@ Selecting a scale in full screen or while maximized returns to a regular window 
 
 The left side of the top bar opens the main menu. Full screen, minimize, maximize or restore, and close are on the right. Drag an empty part of the top bar to move the window or double-click that area to maximize or restore it. In Normal Playback mode, you can also drag the video area to move the window. Drag an edge or corner to resize it.
 
-Press **F11** or **Enter** over the video to toggle full screen. The number pad Enter key also works. Double-click the picture to pause or resume playback. In full screen, the top and bottom bars overlay the picture and hide after 2.5 seconds of inactivity. Move the mouse to the corresponding edge or use the keyboard to reveal them.
+Click **Full Screen**, press **F11**, or press **Enter** over the video to toggle full screen. The number pad Enter key also works. The bars start hidden. Move the pointer to the top or bottom of the screen to reveal the corresponding bar. It hides as soon as the pointer leaves, or when you release the mouse button if you are dragging the seek slider. The keyboard can also reveal both bars, which hide after 2.5 seconds of inactivity.
+
+Click **Maximize** to fill the screen and cover the taskbar with both bars always visible. Click **Restore** to return to a regular window. If you enter full screen from the maximized view, exiting full screen returns you to that view. Double-click the picture to pause or resume playback.
 
 **Esc** first cancels a drag or closes an open menu or playlist overlay. Press it in full screen with those controls closed to return to the previous window state.

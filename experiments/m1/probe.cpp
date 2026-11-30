@@ -20,6 +20,7 @@
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSet>
 #include <QShortcut>
 #include <QSignalSpy>
@@ -348,14 +349,30 @@ public:
 
         auto *maximize = widget<QToolButton>("windowMaximizeButton");
         auto *fullscreen = widget<QToolButton>("fullscreenButton");
+        auto *top = widget<QWidget>("playerTopBar");
+        auto *bar = widget<QWidget>("controlBar");
         QTest::mouseClick(maximize, Qt::LeftButton);
-        require("top bar maximizes window", until([this] { return window.isMaximized(); }));
+        require("maximize fills the entire screen with both bars visible", until([&] {
+            return window.isFullScreen() && window.geometry() == window.screen()->geometry()
+                && top->isVisible() && bar->isVisible() && fullscreen->isVisible();
+        }));
+        QTest::qWait(2700);
+        check("maximized bars remain visible after inactivity", top->isVisible() && bar->isVisible());
+        const auto maximizedViewport = video->geometry();
+        screenshot("maximized");
         QTest::mouseClick(fullscreen, Qt::LeftButton);
-        require("top bar enters fullscreen from maximized", until([this] { return window.isFullScreen(); }));
+        require("fullscreen button hides both bars without resizing the maximized video",
+                window.isFullScreen() && !top->isVisible() && !bar->isVisible() && video->geometry() == maximizedViewport);
         QTest::keyClick(video, Qt::Key_Escape);
-        check("fullscreen exit restores maximized state", until([this] { return window.isMaximized() && !window.isFullScreen(); }));
+        check("fullscreen exit restores maximized bars", window.isFullScreen() && top->isVisible() && bar->isVisible());
+        QTest::keyClick(video, Qt::Key_Enter, Qt::KeypadModifier);
+        require("keypad Enter hides maximized bars", window.isFullScreen() && !top->isVisible() && !bar->isVisible());
+        QTest::keyClick(video, Qt::Key_Enter, Qt::KeypadModifier);
+        check("second keypad Enter restores maximized bars", window.isFullScreen() && top->isVisible() && bar->isVisible());
         QTest::mouseClick(maximize, Qt::LeftButton);
-        check("top bar restores previous normal geometry", until([&] { return !window.isMaximized() && window.geometry() == normalGeometry; }));
+        check("maximize button restores previous normal geometry", until([&] {
+            return !window.isFullScreen() && !window.isMaximized() && window.geometry() == normalGeometry;
+        }));
 
         bool licenseSeen = false, modalSafe = false;
         QTimer::singleShot(100, &window, [&] {

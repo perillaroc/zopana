@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QTableWidget>
@@ -28,6 +29,7 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QWheelEvent>
+#include <qt_windows.h>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -323,32 +325,88 @@ public:
     }
     void fullscreen()
     {
-        auto *bar = widget<QWidget>("controlBar"); auto *context = video->context(); const int before = loads;
+        auto *top = widget<QWidget>("playerTopBar"); auto *bar = widget<QWidget>("controlBar");
+        auto *context = video->context(); const int before = loads;
         window.raise(); window.activateWindow(); video->setFocus();
         require("fullscreen test window active", QTest::qWaitForWindowActive(&window));
-        video->setFocus(); key(Qt::Key_F11);
-        require("fullscreen shortcut entered fullscreen", until([&] { return window.isFullScreen(); }));
+        video->setFocus(); key(Qt::Key_Return);
+        require("Enter starts fullscreen with both bars hidden", window.isFullScreen() && !top->isVisible() && !bar->isVisible());
         QCursor::setPos(video->mapToGlobal(video->rect().center())); QTest::qWait(100);
         const auto geometry = video->geometry(); const auto frame = video->grabFramebuffer();
+        const auto moveOverVideo = [this](QPoint point, Qt::MouseButtons buttons = Qt::NoButton) {
+            QMouseEvent move(QEvent::MouseMove, point, video->mapToGlobal(point), Qt::NoButton, buttons, Qt::NoModifier);
+            QApplication::sendEvent(video, &move);
+        };
+        const auto center = video->rect().center();
+        const auto bottom = QPoint(center.x(), video->rect().bottom());
+        moveOverVideo(center);
+        check("fullscreen center motion keeps both bars hidden", !top->isVisible() && !bar->isVisible());
+        moveOverVideo(QPoint(center.x(), video->rect().top()));
+        check("fullscreen top edge reveals the top bar only", top->isVisible() && !bar->isVisible());
+        moveOverVideo(bottom);
+        require("leaving the top edge hides its bar while revealing the playback bar", !top->isVisible() && bar->isVisible());
         const auto barImage = bar->grab().toImage();
         check("fullscreen bar has an opaque palette background", barImage.pixelColor(2, 2) == bar->palette().color(QPalette::Button));
-        const bool hidden = until([&] { return !bar->isVisible(); }, 3600);
-        check("fullscreen auto hides controls after inactivity", hidden,
-            {{"active", window.isActiveWindow()}, {"focus", QApplication::focusWidget() ? QApplication::focusWidget()->objectName() : "none"},
-             {"popup", QApplication::activePopupWidget() != nullptr}, {"modal", QApplication::activeModalWidget() != nullptr},
-             {"pointerInBar", bar->rect().contains(bar->mapFromGlobal(QCursor::pos()))}, {"gesture", video->gestureActive()}});
-        if (!hidden) throw std::runtime_error("fullscreen did not hide");
-        check("hiding preserves viewport and paused frame", geometry == video->geometry() && frame == video->grabFramebuffer() && window.cursor().shape() == Qt::BlankCursor);
+        auto *play = widget<QToolButton>("playPauseButton");
+        play->setFocus(Qt::MouseFocusReason);
+        moveOverVideo(center);
+        require("moving back to the video immediately hides the mouse-focused playback bar",
+                !top->isVisible() && !bar->isVisible() && video->hasFocus());
+
+        const auto hwnd = reinterpret_cast<HWND>(window.winId());
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        require("fullscreen monitor pixel coordinates available",
+                GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor));
+        const auto screenRect = monitor.rcMonitor;
+        const int screenCenterX = screenRect.left + (screenRect.right - screenRect.left) / 2;
+        const auto moveToScreenRow = [&](int row) {
+            POINT cursor{};
+            if (!SetCursorPos(screenCenterX, row) || !GetCursorPos(&cursor) || cursor.y != row) return false;
+            // Deliver the real pointer coordinate even if another desktop window receives the native mouse move.
+            moveOverVideo(video->mapFromGlobal(QCursor::pos()));
+            return true;
+        };
+        const int hoverRow = screenRect.bottom - qRound(bar->height() * window.devicePixelRatioF() * .75);
+        require("moving near the bottom reveals the playback bar", moveToScreenRow(hoverRow) && bar->isVisible());
+        require("moving to the last physical pixel row keeps the playback bar visible",
+                moveToScreenRow(screenRect.bottom - 1) && bar->isVisible());
+        if (video->mapFromGlobal(QCursor::pos()).y() == video->height()) {
+            QTest::qWait(2800);
+            const auto cursorY = video->mapFromGlobal(QCursor::pos()).y();
+            check("playback bar survives the idle timer at the rounded screen edge",
+                  bar->isVisible() && cursorY == video->height(),
+                  {{"localCursorY", cursorY}, {"videoHeight", video->height()}});
+        }
+        QCursor::setPos(video->mapToGlobal(center));
+        moveOverVideo(center);
+        require("returning from the last screen row to the video hides the playback bar", !bar->isVisible());
+
+        check("hiding preserves viewport and paused frame", geometry == video->geometry() && frame == video->grabFramebuffer());
+        window.raise(); window.activateWindow();
+        require("player is active after the native edge check", QTest::qWaitForWindowActive(&window));
+        video->setFocus();
+        QTest::qWait(100);
         screenshot("fullscreen-hidden"); key(Qt::Key_M); QTest::qWait(80);
-        check("keyboard action reveals controls and cursor", bar->isVisible() && window.cursor().shape() != Qt::BlankCursor);
+        check("keyboard action reveals controls and cursor", top->isVisible() && bar->isVisible() && window.cursor().shape() != Qt::BlankCursor);
+        const bool hidden = until([&] { return !top->isVisible() && !bar->isVisible() && window.cursor().shape() == Qt::BlankCursor; }, 6000);
+        check("keyboard-revealed controls still hide after inactivity", hidden,
+              {{"active", window.isActiveWindow()}, {"videoFocused", video->hasFocus()},
+               {"pointerY", video->mapFromGlobal(QCursor::pos()).y()}, {"videoHeight", video->height()}});
+        moveOverVideo(bottom);
+        auto *slider = widget<QSlider>("seekSlider");
+        QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center());
+        moveOverVideo(center, Qt::LeftButton);
+        check("leaving the playback bar during a seek keeps it visible", bar->isVisible() && slider->isSliderDown());
+        QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, slider->mapFromGlobal(video->mapToGlobal(center)));
+        require("releasing a seek over the video hides the playback bar",
+                until([&] { return !bar->isVisible() && !slider->isSliderDown(); }, 500));
         QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, QPoint(100, 100)); key(Qt::Key_Escape);
         check("first Escape cancels video gesture only", window.isFullScreen() && !video->gestureActive());
         QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, QPoint(100, 100));
-        auto *slider = widget<QSlider>("seekSlider");
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center()); QTest::keyClick(slider, Qt::Key_Escape);
         check("first Escape cancels timeline without leaving fullscreen", !slider->isSliderDown() && window.isFullScreen());
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center());
-        auto *play = widget<QToolButton>("playPauseButton"); play->setFocus(); QTest::qWait(2700);
+        play->setFocus(); QTest::qWait(2700);
         check("focused controls prevent auto hide", bar->isVisible()); video->setFocus();
         QMenu menu(&window); menu.addAction(action("play.toggle")); menu.popup(video->mapToGlobal(QPoint(100, 100))); QTest::qWait(2700);
         check("open menu prevents auto hide", bar->isVisible()); QTest::keyClick(&menu, Qt::Key_Escape); QTest::qWait(50);

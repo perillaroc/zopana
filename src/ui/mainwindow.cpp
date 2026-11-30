@@ -26,7 +26,6 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QResizeEvent>
-#include <QSlider>
 #include <QSplitter>
 #include <QListView>
 #include <QCloseEvent>
@@ -156,7 +155,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (QApplication::activeWindow() == playlistHost_->window()) return;
         if (controls_->cancelSeekPreview() || video_->cancelInput()) { revealControls(); return; }
         if (playlistHost_->dismissOverlay()) return;
-        if (isFullScreen()) toggleFullscreen();
+        if (isImmersiveFullscreen()) toggleFullscreen();
     });
     connect(action(PlayerActions::FeatureMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Feature);
@@ -364,7 +363,7 @@ PlayerMenu *MainWindow::setupTopBar()
     close_->setAccessibleName(QStringLiteral("关闭"));
     close_->setToolTip(close_->accessibleName());
     connect(minimize_, &QToolButton::clicked, this, &QWidget::showMinimized);
-    connect(maximize_, &QToolButton::clicked, this, [this] { if (isMaximized()) showNormal(); else showMaximized(); });
+    connect(maximize_, &QToolButton::clicked, this, &MainWindow::toggleMaximize);
     connect(close_, &QToolButton::clicked, this, &QWidget::close);
     updateWindowButtons();
     static_cast<QVBoxLayout *>(centralWidget()->layout())->insertWidget(0, topBar_);
@@ -488,12 +487,11 @@ void MainWindow::updateTopBarLayout()
 
 void MainWindow::updateWindowButtons()
 {
-    const bool maximized = isMaximized();
+    const bool maximized = isMaximized() || (isFullScreen() && fullscreenWithControls_);
     maximize_->setText(maximized ? QStringLiteral("\uE923") : QStringLiteral("\uE922"));
     maximize_->setAccessibleName(maximized ? QStringLiteral("还原窗口") : QStringLiteral("最大化"));
     maximize_->setToolTip(maximize_->accessibleName());
-    minimize_->setVisible(!isFullScreen());
-    maximize_->setVisible(!isFullScreen());
+    minimize_->setVisible(!isImmersiveFullscreen());
 }
 
 void MainWindow::updateFraming()
@@ -545,6 +543,11 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
                 cancelVideoResize();
                 playlistHost_->clearVideoSizing();
             } else setWindowSizing(WindowSizePolicy::LastGeometry, lastVideoScale_);
+        }
+        if (msg.message == WM_NCLBUTTONDBLCLK && msg.wParam == HTCAPTION && !isFullScreen()) {
+            toggleMaximize();
+            *result = 0;
+            return true;
         }
         if (msg.message == WM_NCLBUTTONDOWN && msg.wParam == HTMAXBUTTON && maximize_ && maximize_->isVisible()) {
             maximizePressed_ = true;
@@ -724,16 +727,65 @@ void MainWindow::resizeForVideo()
 
 void MainWindow::toggleFullscreen()
 {
-    if (isFullScreen()) {
-        if (wasMaximized_) showMaximized();
-        else showNormal();
+    if (!isFullScreen()) {
+        enterFullscreen(false);
+    } else if (fullscreenWithControls_ || restoreFullscreenWithControls_) {
+        restoreFullscreenWithControls_ = fullscreenWithControls_;
+        fullscreenWithControls_ = !fullscreenWithControls_;
+        updateFullscreenControls();
     } else {
-        // On Windows, Qt can report a different normal rectangle after the native frame changes.
-        geometryBeforeFullscreen_ = windowedGeometry();
-        wasMaximized_ = isMaximized();
-        showFullScreen();
+        leaveFullscreen();
     }
     video_->setFocus();
+}
+
+void MainWindow::toggleMaximize()
+{
+    if (isImmersiveFullscreen()) {
+        fullscreenWithControls_ = true;
+        restoreFullscreenWithControls_ = false;
+        updateFullscreenControls();
+    } else if (isFullScreen()) {
+        leaveFullscreen();
+    } else if (isMaximized()) {
+        showNormal();
+    } else {
+        enterFullscreen(true);
+    }
+    video_->setFocus();
+}
+
+void MainWindow::enterFullscreen(bool withControls)
+{
+    // On Windows, Qt can report a different normal rectangle after the native frame changes.
+    geometryBeforeFullscreen_ = windowedGeometry();
+    wasMaximized_ = isMaximized();
+    fullscreenWithControls_ = withControls;
+    restoreFullscreenWithControls_ = false;
+    showFullScreen();
+}
+
+void MainWindow::leaveFullscreen()
+{
+    if (wasMaximized_) showMaximized();
+    else showNormal();
+}
+
+void MainWindow::updateFullscreenControls()
+{
+    const bool immersive = isImmersiveFullscreen();
+    actions_->setFullscreen(immersive);
+    updateWindowButtons();
+    hideTimer_.stop();
+    const bool show = !immersive || state_ == Player::State::Error || surface_->property("resumePending").toBool();
+    topBar_->setVisible(show);
+    controls_->setVisible(show);
+    if (show) {
+        unsetCursor();
+        if (immersive) hideTimer_.start();
+    } else {
+        setCursor(Qt::BlankCursor);
+    }
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -743,23 +795,27 @@ void MainWindow::changeEvent(QEvent *event)
     if (event->type() == QEvent::WindowStateChange) {
         const bool fullscreen = isFullScreen();
         if (!fullscreen && isVisible() && !isMinimized()) enableResizeFrame();
-        actions_->setFullscreen(fullscreen);
         auto *layout = static_cast<QVBoxLayout *>(centralWidget()->layout());
         if (fullscreen && layout->indexOf(topBar_) >= 0) {
             layout->removeWidget(topBar_);
             topBar_->setGeometry(0, 0, centralWidget()->width(), topBar_->height());
         } else if (!fullscreen && layout->indexOf(topBar_) < 0) layout->insertWidget(0, topBar_);
-        updateWindowButtons();
         surface_->setFullscreen(fullscreen, fullscreen ? topBar_->height() : 0);
         playlistHost_->setFullscreen(fullscreen);
-        topBar_->show(); controls_->show(); unsetCursor();
-        if (fullscreen) revealControls(); else hideTimer_.stop();
+        updateFullscreenControls();
         if (!fullscreen && !isMaximized() && !isMinimized() && videoResizeDeferred_)
             scheduleVideoResize();
     }
     if (event->type() == QEvent::ActivationChange) {
-        if (isActiveWindow()) revealControls();
-        else { topBar_->show(); controls_->show(); unsetCursor(); hideTimer_.stop(); video_->cancelInput(); controls_->cancelSeekPreview(); }
+        if (!isActiveWindow()) {
+            unsetCursor();
+            hideTimer_.stop();
+            video_->cancelInput();
+            controls_->cancelSeekPreview();
+        } else if (isImmersiveFullscreen()) {
+            if (topBar_->isVisible() || controls_->isVisible()) hideTimer_.start();
+            else setCursor(Qt::BlankCursor);
+        }
     }
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
         actions_->refreshIcons(); if (controls_) controls_->refreshIcons();
@@ -852,20 +908,63 @@ void MainWindow::showShortcuts() { PlaybackDialogs::shortcuts(QApplication::acti
 
 void MainWindow::revealControls()
 {
-    if (!isFullScreen()) return;
+    if (!isImmersiveFullscreen()) return;
     topBar_->show(); topBar_->raise(); controls_->show(); controls_->raise(); unsetCursor(); hideTimer_.start();
+}
+
+bool MainWindow::fullscreenControlsBusy() const
+{
+    return !isActiveWindow() || QApplication::activePopupWidget() || QApplication::activeModalWidget()
+        || controls_->seekPreviewActive() || video_->gestureActive() || playlistHost_->overlayVisible()
+        || surface_->property("resumePending").toBool() || state_ == Player::State::Error;
+}
+
+QWidget *MainWindow::fullscreenBarAt(QPoint globalPosition) const
+{
+    const auto point = centralWidget()->mapFromGlobal(globalPosition);
+    const auto bounds = centralWidget()->rect();
+    if (!bounds.contains(point)) {
+        // High-DPI rounding can place the last physical pixel one logical pixel outside the window.
+        if (!bounds.adjusted(-1, -1, 1, 1).contains(point)) return nullptr;
+        const auto monitor = MonitorFromWindow(reinterpret_cast<HWND>(winId()), MONITOR_DEFAULTTONULL);
+        POINT cursor{};
+        if (!monitor || !GetCursorPos(&cursor) || MonitorFromPoint(cursor, MONITOR_DEFAULTTONULL) != monitor)
+            return nullptr;
+    }
+    if (point.y() < topBar_->height()) return topBar_;
+    if (point.y() >= bounds.height() - controls_->height()) return controls_;
+    return nullptr;
+}
+
+void MainWindow::updateFullscreenHover(QPoint globalPosition, Qt::MouseButtons buttons)
+{
+    if (!isImmersiveFullscreen()) return;
+    const auto *hoveredBar = fullscreenBarAt(globalPosition);
+    const bool canHide = buttons == Qt::NoButton && !fullscreenControlsBusy();
+    const auto updateBar = [this, canHide](QWidget *bar, bool hovered) {
+        if (hovered) {
+            bar->show();
+            bar->raise();
+        } else if (canHide && bar->isVisible()) {
+            const auto *focus = QApplication::focusWidget();
+            if (focus && bar->isAncestorOf(focus)) video_->setFocus(Qt::MouseFocusReason);
+            bar->hide();
+        }
+    };
+    updateBar(topBar_, hoveredBar == topBar_);
+    updateBar(controls_, hoveredBar == controls_);
+    unsetCursor();
+    hideTimer_.start();
 }
 
 void MainWindow::hideControls()
 {
-    if (!isFullScreen()) return;
+    if (!isImmersiveFullscreen()) return;
     auto *focus = QApplication::focusWidget();
     const bool controlFocus = focus && (controls_->isAncestorOf(focus) || topBar_->isAncestorOf(focus));
-    const bool pointerInControls = (controls_->isVisible() && controls_->rect().contains(controls_->mapFromGlobal(QCursor::pos())))
-        || (topBar_->isVisible() && topBar_->rect().contains(topBar_->mapFromGlobal(QCursor::pos())));
-    auto *seek = controls_->findChild<QSlider *>("seekSlider");
-    if (!isActiveWindow() || QApplication::activePopupWidget() || QApplication::activeModalWidget()
-        || controlFocus || pointerInControls || seek->isSliderDown() || video_->gestureActive() || playlistHost_->overlayVisible() || surface_->property("resumePending").toBool() || state_ == Player::State::Error) {
+    const auto *hoveredBar = fullscreenBarAt(QCursor::pos());
+    const bool pointerInControls = hoveredBar && hoveredBar->isVisible();
+    if (fullscreenControlsBusy() || controlFocus || pointerInControls || QApplication::mouseButtons() != Qt::NoButton) {
         hideTimer_.start(); return;
     }
     topBar_->hide(); controls_->hide(); setCursor(Qt::BlankCursor);
@@ -895,16 +994,35 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
     if (object == watchedWindow_ && event->type() == QEvent::DevicePixelRatioChange) scheduleVideoResize();
     if (object == topBar_ && event->type() == QEvent::Resize) updateTopBarLayout();
     auto *widget = qobject_cast<QWidget *>(object);
+    if (isFullScreen() && (object == topBar_ || object == title_) && event->type() == QEvent::MouseButtonDblClick
+        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+        toggleMaximize();
+        return true;
+    }
     if (topBar_ && isFullScreen() && widget && widget->window() == this) {
         switch (event->type()) {
         case QEvent::Resize:
             if (widget == centralWidget()) topBar_->resize(centralWidget()->width(), topBar_->height());
             break;
         case QEvent::MouseMove: {
-            const int y = centralWidget()->mapFromGlobal(static_cast<QMouseEvent *>(event)->globalPosition().toPoint()).y();
-            if (y >= 0 && y < topBar_->height()) { topBar_->show(); topBar_->raise(); }
-            if (y >= centralWidget()->height() - controls_->height()) { controls_->show(); controls_->raise(); }
-            unsetCursor(); hideTimer_.start();
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            updateFullscreenHover(mouse->globalPosition().toPoint(), mouse->buttons());
+            break;
+        }
+        case QEvent::Leave:
+            if (widget == this) updateFullscreenHover(QCursor::pos(), QApplication::mouseButtons());
+            break;
+        case QEvent::MouseButtonRelease: {
+            if (!isImmersiveFullscreen()) break;
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            QWidget *bar = nullptr;
+            if (topBar_->isAncestorOf(widget)) bar = topBar_;
+            else if (controls_->isAncestorOf(widget)) bar = controls_;
+            if (bar && mouse->buttons() == Qt::NoButton
+                && !bar->rect().contains(bar->mapFromGlobal(mouse->globalPosition().toPoint()))) {
+                // Let the slider finish its drag before deciding whether to hide the bar.
+                QTimer::singleShot(0, this, [this] { updateFullscreenHover(QCursor::pos(), QApplication::mouseButtons()); });
+            }
             break;
         }
         case QEvent::MouseButtonPress:

@@ -65,12 +65,20 @@ private:
     void setupPlaylist();
     void updatePlaylistActions();
     void ingestUrls(const QList<QUrl> &urls, bool replace, int row = -1);
+    bool isImmersiveFullscreen() const { return isFullScreen() && !fullscreenWithControls_; }
     void toggleFullscreen();
+    void toggleMaximize();
+    void enterFullscreen(bool withControls);
+    void leaveFullscreen();
+    void updateFullscreenControls();
     void updateMedia(Player::State state, const QString &path, const QString &error);
     void updatePresentation();
     void showLicenses();
     void showShortcuts();
     void gotoTime();
+    bool fullscreenControlsBusy() const;
+    QWidget *fullscreenBarAt(QPoint globalPosition) const;
+    void updateFullscreenHover(QPoint globalPosition, Qt::MouseButtons buttons);
     void revealControls();
     void hideControls();
     void updateTimeline();
@@ -110,6 +118,7 @@ private:
     QRect geometryBeforeFullscreen_;
     double durationSeconds_ = 0, position_ = 0;
     bool paused_ = false, wasMaximized_ = false;
+    bool fullscreenWithControls_ = false, restoreFullscreenWithControls_ = false;
     bool audioAvailable_ = false;
     bool maximizePressed_ = false;
     QTimer hideTimer_, videoResizeTimer_;
