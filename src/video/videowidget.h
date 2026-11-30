@@ -60,7 +60,6 @@ signals:
     void rendererReadyChanged(bool ready);
     void volumeStepsRequested(double steps);
     void playbackToggleRequested();
-    void fullscreenRequested();
     void windowMoveRequested();
     void zoomChanged(double scale);
     void viewChanged();
@@ -111,7 +110,6 @@ private:
     std::optional<FullViewPreview> fullViewPreview_;
     ViewGeometry zoomStart_;
     QTimer zoomTimer_;
-    QTimer clickTimer_;
     QElapsedTimer sinceZoomFrame_;
     QDeadlineTimer zoomDeadline_;
     QPointF zoomPointer_;

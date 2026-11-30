@@ -37,7 +37,7 @@ Click the folder icon in the playback controls to open a local video, or drag a 
 
 On first launch, the mouse wheel zooms in or out around the pointer. Hold the left mouse button and drag to move the picture. Use the fit-to-window button to show the whole frame again.
 
-Use the mouse mode button in the top bar to switch to normal playback. In this mode, the wheel adjusts volume and clicking the video pauses or resumes playback. [Mouse modes](docs/en/guide/zoom-and-pan.md)
+Use the mouse mode button in the top bar to switch to normal playback, where the wheel adjusts volume. In either mode, double-click the video to pause or resume playback. [Mouse modes](docs/en/guide/zoom-and-pan.md)
 
 ## Development
 

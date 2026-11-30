@@ -417,8 +417,10 @@ public:
         auto *hit = surface->childAt(surface->osd->geometry().center());
         require("M0.1 OSD pointer passes to video", hit == video,
                 {{"hitClass", hit ? hit->metaObject()->className() : "null"}});
-        QTest::mouseClick(hit, Qt::LeftButton, Qt::NoModifier, hit->mapFrom(surface, surface->osd->geometry().center()));
-        waitFor([&] { return toggles == 1; }, QApplication::doubleClickInterval() + 200);
+        const auto osdPoint = hit->mapFrom(surface, surface->osd->geometry().center());
+        QTest::mouseClick(hit, Qt::LeftButton, Qt::NoModifier, osdPoint);
+        QTest::mouseDClick(hit, Qt::LeftButton, Qt::NoModifier, osdPoint);
+        QTest::mouseRelease(hit, Qt::LeftButton, Qt::NoModifier, osdPoint);
         check("M0.1 exactly one video toggle", toggles == 1);
         hit = surface->childAt(surface->notice->geometry().center());
         QTest::mouseClick(hit, Qt::LeftButton);

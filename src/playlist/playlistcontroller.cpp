@@ -65,14 +65,16 @@ QList<quint64> PlaylistController::addFiles(const QStringList &paths, bool repla
 {
     QStringList media, subtitles;
     QSet<QString> subtitleKeys;
-    int unreadable = 0, unsupported = 0, duplicates = 0;
+    int folders = 0, unreadable = 0, unsupported = 0, duplicates = 0;
     bool onlySubtitles = true;
     for (const auto &path : paths) {
         const QFileInfo file(path);
         const auto absolutePath = file.absoluteFilePath();
         const bool subtitle = kind == ImportKind::Media && MediaFiles::subtitle(path);
         onlySubtitles &= subtitle;
-        if (!file.isFile() || !QFile(absolutePath).open(QIODevice::ReadOnly)) {
+        if (file.isDir()) {
+            ++folders;
+        } else if (!file.isFile() || !QFile(absolutePath).open(QIODevice::ReadOnly)) {
             ++unreadable;
         } else if (subtitle) {
             const auto key = MediaFiles::key(absolutePath);
@@ -119,12 +121,14 @@ QList<quint64> PlaylistController::addFiles(const QStringList &paths, bool repla
         unmatched = int(subtitles.size() - matching.size());
     }
 
+    if (folders) skipped.append(QStringLiteral("%1 个文件夹").arg(folders));
     if (unreadable) skipped.append(QStringLiteral("%1 个缺失或不可读的文件").arg(unreadable));
     if (unsupported) skipped.append(QStringLiteral("%1 个格式不受支持的文件").arg(unsupported));
     if (duplicates) skipped.append(QStringLiteral("%1 个重复路径").arg(duplicates));
     if (unmatched) skipped.append(QStringLiteral("%1 个未匹配的字幕").arg(unmatched));
     if (!skipped.isEmpty()) notices.append(QStringLiteral("已跳过 %1。").arg(skipped.join(QStringLiteral("、"))));
     else if (kind == ImportKind::Playlist && ids.isEmpty()) notices.append(QStringLiteral("片单中没有可导入的本地媒体。"));
+    if (folders) notices.append(QStringLiteral("可用「添加文件夹」导入其中的媒体。"));
     if (!notices.isEmpty()) emit message(notices.join(' '));
 
     if (!ids.isEmpty()) {

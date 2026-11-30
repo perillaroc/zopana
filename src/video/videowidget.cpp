@@ -49,8 +49,6 @@ VideoWidget::VideoWidget(mpv_handle *handle, QWidget *parent)
 {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
-    clickTimer_.setSingleShot(true);
-    connect(&clickTimer_, &QTimer::timeout, this, &VideoWidget::playbackToggleRequested);
     zoomTimer_.setTimerType(Qt::PreciseTimer);
     zoomTimer_.setInterval(12);
     connect(&zoomTimer_, &QTimer::timeout, this, &VideoWidget::advanceZoom);
@@ -163,14 +161,13 @@ void VideoWidget::resetView()
 void VideoWidget::cancelGestures()
 {
     zoomTimer_.stop();
-    clickTimer_.stop();
     leftPressActive_ = false;
     suppressRelease_ = false;
 }
 
 bool VideoWidget::cancelInput()
 {
-    const bool active = leftPressActive_ || clickTimer_.isActive() || fullViewPreview_.has_value();
+    const bool active = leftPressActive_ || fullViewPreview_.has_value();
     cancelFullViewPreview();
     cancelGestures();
     return active;
@@ -316,7 +313,6 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
         dragTo(event->position());
     else if (!withinClickDistance(event->position())) {
         leftPressActive_ = false;
-        clickTimer_.stop();
         emit windowMoveRequested();
     }
     event->accept();
@@ -368,8 +364,6 @@ void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
         event->accept();
         if (inputMode_ == InputMode::Feature)
             dragTo(event->position());
-        else if (withinClickDistance(event->position()) && QRectF(rect()).contains(event->position()))
-            clickTimer_.start(QApplication::doubleClickInterval());
         return;
     }
     QOpenGLWidget::mouseReleaseEvent(event);
@@ -380,8 +374,8 @@ void VideoWidget::mouseDoubleClickEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton) { QOpenGLWidget::mouseDoubleClickEvent(event); return; }
     cancelGestures();
     suppressRelease_ = true;
-    emit fullscreenRequested();
     event->accept();
+    emit playbackToggleRequested();
 }
 
 void VideoWidget::initializeGL()

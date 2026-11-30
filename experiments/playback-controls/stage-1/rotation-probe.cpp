@@ -340,7 +340,7 @@ private:
         QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, press);
         QTest::qWait(QApplication::doubleClickInterval() + 50);
         require(moves.count() == 1 && toggles.isEmpty() && window_.isFullScreen(),
-            "crossing the drag threshold requests a window move and cancels the click even after returning to the press point");
+            "crossing the drag threshold requests a window move without toggling playback");
         action(PlayerActions::Fullscreen)->trigger();
         action(PlayerActions::FeatureMode)->trigger();
     }

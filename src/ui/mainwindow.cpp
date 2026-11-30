@@ -166,7 +166,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(action(PlayerActions::StandardMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Standard);
         video_->setFocus();
-        surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，单击播放或暂停，拖动窗口"), 2000);
+        surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，双击播放或暂停，拖动窗口"), 2000);
     });
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
     connect(action(PlayerActions::About), &QAction::triggered, this, [this] {
@@ -204,7 +204,6 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (sizePolicy_ == WindowSizePolicy::LastGeometry) playlistHost_->clearVideoSizing();
         else scheduleVideoResize();
     });
-    connect(video_, &VideoWidget::fullscreenRequested, action(PlayerActions::Fullscreen), &QAction::trigger);
     connect(video_, &VideoWidget::windowMoveRequested, this, [this] {
         if (auto *handle = windowHandle(); handle && !isFullScreen()) handle->startSystemMove();
     });

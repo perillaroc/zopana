@@ -187,8 +187,9 @@ public:
             && QFile::copy(fixtures + "/E1.srt", secondCaption));
         messages.clear();
         QSignalSpy subtitles(&player, &Player::subtitleLoaded), starts(&player, &Player::fileOpening);
-        drop(&window, {QUrl::fromLocalFile(fixtures + "/ignore.txt"), QUrl::fromLocalFile(first), QUrl::fromLocalFile(caption),
-            QUrl::fromLocalFile(second), QUrl::fromLocalFile(first), QUrl::fromLocalFile(missing)});
+        drop(&window, {QUrl::fromLocalFile(mixed.path()), QUrl::fromLocalFile(fixtures + "/ignore.txt"),
+            QUrl::fromLocalFile(first), QUrl::fromLocalFile(caption), QUrl::fromLocalFile(second),
+            QUrl::fromLocalFile(first), QUrl::fromLocalFile(missing)});
         require("matching subtitle follows mixed media drop", until([&] { return subtitles.count() == 1; }));
         const auto &model = queue->model();
         require("mixed drop accepts two media items", model.rowCount() == 2);
@@ -198,7 +199,8 @@ public:
             model.item(model.idAt(0))->subtitles == QStringList{caption} && model.item(model.idAt(1))->subtitles.isEmpty()
             && subtitles.first().first().toString() == caption);
         const auto notice = messages.isEmpty() ? QString() : messages.first().first().toString();
-        check("mixed drop explains unsupported, duplicate and missing inputs", messages.count() == 1
+        check("mixed drop explains skipped folders and other inputs", messages.count() == 1
+            && notice.contains(QStringLiteral("1 个文件夹")) && notice.contains(QStringLiteral("添加文件夹"))
             && notice.contains(QStringLiteral("1 个格式不受支持")) && notice.contains(QStringLiteral("1 个重复路径"))
             && notice.contains(QStringLiteral("1 个缺失或不可读")), {{"notice", notice}});
 

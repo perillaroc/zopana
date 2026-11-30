@@ -62,7 +62,7 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
 {
     QDialog dialog(parent); dialog.setObjectName("shortcutsDialog"); dialog.setWindowTitle(QStringLiteral("快捷键帮助"));
     auto *layout = new QVBoxLayout(&dialog);
-    auto *explanation = new QLabel(QStringLiteral("定位步长快捷键也可在进度条上使用。进度条的 PageUp / PageDown 移动 10 秒，Home / End 跳到开头或结尾。\nTab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，双击切换全屏。"));
+    auto *explanation = new QLabel(QStringLiteral("定位步长快捷键也可在进度条上使用。进度条的 PageUp / PageDown 移动 10 秒，Home / End 跳到开头或结尾。\nTab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，双击视频区播放或暂停。"));
     explanation->setWordWrap(true); layout->addWidget(explanation);
     auto *table = new QTableWidget(PlayerActions::Count, 4); table->setObjectName("shortcutsTable");
     table->setHorizontalHeaderLabels({QStringLiteral("操作"), QStringLiteral("快捷键"), QStringLiteral("作用域"), QStringLiteral("允许长按")});

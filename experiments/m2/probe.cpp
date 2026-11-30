@@ -226,32 +226,44 @@ public:
     {
         QSignalSpy toggles(action("play.toggle"), &QAction::triggered);
         const auto point = video->rect().center();
-        QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, point);
-        check("single click waits for double click interval", toggles.isEmpty());
-        require("single click toggles once after interval", until([&] { return toggles.count() == 1; }, QApplication::doubleClickInterval() + 200));
-        until([this] { return !flag("pause"); }); player.setPaused(true); until([this] { return flag("pause"); }); toggles.clear();
-        QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, point);
-        QTest::mouseDClick(video, Qt::LeftButton, Qt::NoModifier, point);
-        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point);
-        QTest::qWait(QApplication::doubleClickInterval() + 80);
-        check("double click enters fullscreen without playback toggle", window.isFullScreen() && toggles.isEmpty() && flag("pause"));
-        key(Qt::Key_F11); QTest::qWait(80);
+        for (const auto *mode : {"view.mode.standard", "view.mode.feature"}) {
+            action(mode)->trigger();
+            for (const bool paused : {true, false}) {
+                toggles.clear();
+                QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, point);
+                QTest::qWait(QApplication::doubleClickInterval() + 80);
+                check(QString("single click keeps playback state (%1, paused=%2)").arg(mode).arg(paused),
+                      toggles.isEmpty() && flag("pause") == paused && !window.isFullScreen());
+
+                QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, point);
+                QTest::mouseDClick(video, Qt::LeftButton, Qt::NoModifier, point);
+                QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point);
+                require(QString("double click %1 (%2)").arg(paused ? "resumes" : "pauses").arg(mode),
+                        until([&] { return flag("pause") != paused; }));
+                QTest::qWait(QApplication::doubleClickInterval() + 80);
+                check(QString("double click toggles playback once and keeps windowed mode (%1)").arg(mode),
+                      toggles.count() == 1 && flag("pause") != paused && !window.isFullScreen());
+            }
+        }
+        toggles.clear();
+        action("view.mode.standard")->trigger();
         QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, point);
         QTest::mouseMove(video, point + QPoint(QApplication::startDragDistance() + 20, 0)); QTest::mouseMove(video, point);
         QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point); QTest::qWait(QApplication::doubleClickInterval() + 50);
-        check("drag crossing threshold and returning never clicks", toggles.isEmpty());
-        QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, point); action("view.mode.feature")->trigger();
-        QTest::qWait(QApplication::doubleClickInterval() + 50); check("mode change cancels pending click", toggles.isEmpty());
+        check("drag crossing threshold and returning keeps playback paused", toggles.isEmpty() && flag("pause"));
+        QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, point);
+        action("view.mode.feature")->trigger();
+        check("mode change cancels active video gesture", !video->gestureActive());
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point);
         action("view.mode.standard")->trigger();
-        QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, point);
-        QFocusEvent lost(QEvent::FocusOut); QApplication::sendEvent(video, &lost); QTest::qWait(QApplication::doubleClickInterval() + 50);
-        check("focus loss cancels pending click", toggles.isEmpty());
+        QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, point);
+        QFocusEvent lost(QEvent::FocusOut); QApplication::sendEvent(video, &lost);
+        check("focus loss cancels active video gesture", !video->gestureActive());
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point);
         QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, point); const auto scale = video->zoomScale(), volume = number("volume");
         wheel(2); wheel(2, Qt::ControlModifier); QTest::mouseMove(video, point + QPoint(50, 0)); QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point + QPoint(50, 0));
         QTest::qWait(150); check("wheel is consumed during drag in regular mode", video->zoomScale() == scale && number("volume") == volume);
-        action("view.mode.feature")->trigger(); QTest::mouseDClick(video, Qt::LeftButton, Qt::NoModifier, point);
-        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, point); QTest::qWait(80);
-        check("zoom mode double click toggles fullscreen only", window.isFullScreen() && toggles.isEmpty()); key(Qt::Key_F11); QTest::qWait(80);
+        action("view.mode.feature")->trigger();
     }
     void timelineAndDialogs()
     {
@@ -358,7 +370,14 @@ public:
         auto *queue = window.findChild<PlaylistController *>();
         check("multiple media drop retains every item", queue->model().rowCount() == 2);
         drop({"https://example.invalid/file.mp4"}); check("remote URL drop rejected", path == current && widget<QLabel>("playerOsd")->text().contains(QStringLiteral("本地")));
-        drop({fixtures}); check("folder drop rejected explicitly", path == current && widget<QLabel>("playerOsd")->text().contains(QStringLiteral("文件夹")));
+        const auto currentId = queue->model().currentId();
+        drop({fixtures});
+        auto *osd = widget<QLabel>("playerOsd");
+        check("folder drop shows import guidance and preserves the playlist and paused video",
+              osd->isVisible() && osd->text().contains(QStringLiteral("已跳过 1 个文件夹"))
+              && osd->text().contains(QStringLiteral("添加文件夹"))
+              && queue->model().rowCount() == 2 && queue->model().currentId() == currentId
+              && path == current && flag("pause"), {{"notice", osd->text()}});
         drop({fixtures + "/grid.mp4"}, Qt::ControlModifier); check("Ctrl append deduplicates without replacing current", path == current && queue->model().rowCount() == 2);
         for (auto extension : {"srt", "ass", "vtt"}) {
             QSignalSpy loaded(&player, &Player::subtitleLoaded); drop({fixtures + "/external." + extension});
