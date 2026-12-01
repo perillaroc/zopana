@@ -87,7 +87,7 @@ void stores(const QDir &output)
         && prefs.audioDelay == .25 && prefs.alwaysOnTop, "schema 1 is read without premature writes");
     require(prefs.seekSmallSeconds == 5 && prefs.seekMediumSeconds == 30 && prefs.seekLargeSeconds == 60
         && prefs.repeatMode == RepeatMode::None && !prefs.shuffleEnabled && prefs.resumePolicy == 0 && prefs.dockWidth == 320
-        && prefs.settingsPage == SettingsPage::SeekSteps,
+        && prefs.settingsPage == SettingsPage::SeekSteps && prefs.relatedVideoMode == RelatedVideoMode::SimilarNames,
         "missing new fields and fractional integers fall back to defaults");
     require(store.save(prefs) && !store.needsWrite() && schema(store) == 2, "first successful save migrates schema 1 to 2");
 
@@ -101,6 +101,7 @@ void stores(const QDir &output)
     prefs.shuffleEnabled = true;
     prefs.sortField = SortField::Duration;
     prefs.sortDirection = SortDirection::Descending;
+    prefs.relatedVideoMode = RelatedVideoMode::Off;
     prefs.userRotationDeg = 270;
     prefs.resetViewOnOpen = true;
     prefs.sizePolicy = WindowSizePolicy::VideoScale;
@@ -123,7 +124,7 @@ void stores(const QDir &output)
         {"playback/seekLargeSeconds","2.5"}, {"playback/speed","Inf"}, {"playback/pitchCorrection","maybe"},
         {"skip/enabled","True"}, {"skip/introSeconds",-1}, {"skip/outroSeconds",86401},
         {"playback/repeatMode","other"}, {"playback/shuffleEnabled","enabled"}, {"playlist/sortField","customField"},
-        {"playlist/sortDirection","sideways"}, {"video/userRotationDeg",45},
+        {"playlist/sortDirection","sideways"}, {"playlist/relatedVideoMode","unrecognized"}, {"video/userRotationDeg",45},
         {"window/sizePolicy","unrecognized"}, {"window/lastVideoScale",.75}, {"settings/lastPage","unknown"},
         {"tracks/audioDelay",3601}, {"tracks/subtitleDelay",-3600}, {"future/extra","keep"}});
     auto expected = SettingsStore::defaults();
@@ -344,6 +345,17 @@ void ui(const QDir &output, const QString &mediaPath)
         && s.window.sizePolicy() == windowPrefs.sizePolicy && s.window.lastVideoScale() == windowPrefs.lastVideoScale,
         "applying the opening size in settings updates the live policy and saves the chosen scale");
 
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
+        dialog.showPage(SettingsPage::RelatedVideos);
+        auto *mode = dialog.findChild<QComboBox *>("relatedVideoModeCombo");
+        require(mode && mode->isVisible() && mode->count() == 3 && mode->currentIndex() == int(RelatedVideoMode::SimilarNames),
+            "the related-video page offers three modes and opens at the default");
+        mode->setCurrentIndex(int(RelatedVideoMode::AllVideos));
+        buttons.button(QDialogButtonBox::Apply)->click();
+    });
+    require(s.settings.load().relatedVideoMode == RelatedVideoMode::AllVideos && s.window.relatedVideoMode() == RelatedVideoMode::AllVideos,
+        "applying the choice updates video discovery and persists it");
+
     auto custom = s.controller.preferences();
     custom.shortcuts["play.toggle"] = QStringList{"Ctrl+P"};
     require(s.controller.applyPreferences(custom), "restore a custom binding before global reset");
@@ -366,6 +378,7 @@ void ui(const QDir &output, const QString &mediaPath)
     const auto reset = s.settings.load();
     require(reset.speed == 1 && reset.subtitleScale == 1 && reset.volume == 100 && !reset.alwaysOnTop
         && reset.sizePolicy == WindowSizePolicy::LastGeometry && s.window.sizePolicy() == reset.sizePolicy
+        && reset.relatedVideoMode == RelatedVideoMode::SimilarNames && s.window.relatedVideoMode() == reset.relatedVideoMode
         && !reset.maximized && !reset.detached && !reset.recordHistory && reset.audioLanguages.isEmpty() && reset.shortcuts == merged.shortcuts
         && s.player.propertyTarget("speed").toDouble() == 1 && video->zoomScale() == 1 && video->viewFocus() == QPointF(.5, .5)
         && !s.window.isMaximized() && !s.window.windowFlags().testFlag(Qt::WindowStaysOnTopHint)

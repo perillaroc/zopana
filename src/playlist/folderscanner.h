@@ -9,8 +9,9 @@ class FolderScanner final : public QObject
     Q_OBJECT
 public:
     explicit FolderScanner(QObject *parent = nullptr) : QObject(parent) {}
-    ~FolderScanner() override { cancel(); }
+    ~FolderScanner() override { if (active_) active_->store(true); }
     void start(const QString &directory);
+    void startRelated(const QString &videoPath, bool allVideos);
     void cancel();
     bool busy() const { return bool(active_); }
 signals:
@@ -18,5 +19,7 @@ signals:
     void completed(const QStringList &paths, int ignored);
     void canceled();
 private:
+    enum class Scope { Media, SimilarVideos, AllVideos };
+    void scan(const QString &directory, Scope scope, const QString &videoPath = {});
     std::shared_ptr<std::atomic_bool> active_;
 };

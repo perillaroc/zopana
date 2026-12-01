@@ -200,6 +200,7 @@ void SessionController::captureRuntime(Preferences &p) const
 }
 void SessionController::applySettings()
 {
+    window_.setRelatedVideoMode(preferences_.relatedVideoMode);
     actions_->setSeekSteps(preferences_.seekSmallSeconds, preferences_.seekMediumSeconds, preferences_.seekLargeSeconds);
     updateSkipSettings();
     window_.findChild<CaptureService *>()->setDirectory(preferences_.captureDirectory); player_.setTrackLanguages(preferences_.audioLanguages,preferences_.subtitleLanguages);
@@ -233,6 +234,7 @@ bool SessionController::applyDialogChanges(const Preferences &draft, const Setti
     if(edits.subtitleLanguages) p.subtitleLanguages=draft.subtitleLanguages;
     if(edits.recordHistory) p.recordHistory=draft.recordHistory;
     if(edits.resumePolicy) p.resumePolicy=draft.resumePolicy;
+    if (edits.relatedVideoMode) p.relatedVideoMode = draft.relatedVideoMode;
     if(edits.seekSmallSeconds) p.seekSmallSeconds=draft.seekSmallSeconds;
     if(edits.seekMediumSeconds) p.seekMediumSeconds=draft.seekMediumSeconds;
     if(edits.seekLargeSeconds) p.seekLargeSeconds=draft.seekLargeSeconds;
@@ -397,7 +399,7 @@ void SessionController::rebuildRecent()
     recent_->clear(); int index=0;
     for(const auto &entry:history_.entries()) {
         if(index>=10) break; const QFileInfo file(entry.path); const auto path=entry.path; auto *action=recent_->addAction(QStringLiteral("%1. %2").arg(index+1).arg(file.fileName().replace('&', "&&"))); action->setToolTip(path+(file.isFile()?entry.matchesFile()?QString():QStringLiteral("\n文件已变化，旧断点不会恢复"):QStringLiteral("\n文件不存在"))); action->setEnabled(file.isFile());
-        connect(action,&QAction::triggered,this,[this,path] { playlist_->addFiles({path},true); }); ++index;
+        connect(action,&QAction::triggered,this,[this,path] { window_.ingestPaths({path},true); }); ++index;
     }
     if(!index) { auto *action=recent_->addAction(QStringLiteral("暂无最近文件")); action->setEnabled(false); }
 }

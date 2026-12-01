@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTimer>
+#include <algorithm>
 #include <utility>
 
 PlaylistController::PlaylistController(Player &player, QObject *parent, std::optional<quint32> shuffleSeed)
@@ -23,8 +24,52 @@ PlaylistController::PlaylistController(Player &player, QObject *parent, std::opt
     connect(&model_, &QAbstractItemModel::rowsAboutToBeRemoved, this, &PlaylistController::manualOrder);
     connect(&model_, &QAbstractItemModel::rowsAboutToBeMoved, this, &PlaylistController::manualOrder);
     connect(&model_, &QAbstractItemModel::modelAboutToBeReset, this, &PlaylistController::manualOrder);
+    connect(&relatedScanner_, &FolderScanner::completed, this, [this](const QStringList &paths) {
+        insertRelatedVideos(paths);
+        resumePendingAdvance();
+    });
+    connect(&relatedScanner_, &FolderScanner::canceled, this, &PlaylistController::resumePendingAdvance);
     connect(&probe_, &MetadataProbe::finished, this, &PlaylistController::sortItemRead);
     connect(&probe_, &MetadataProbe::versionsChecked, this, &PlaylistController::sortVersionsChecked);
+}
+
+QList<quint64> PlaylistController::openFiles(const QStringList &paths, RelatedVideoMode mode)
+{
+    const auto ids = addFiles(paths, true);
+    if (mode == RelatedVideoMode::Off || ids.size() != 1) return ids;
+    const auto *item = model_.item(ids.first());
+    if (item && MediaFiles::video(item->path)
+        && std::count_if(paths.cbegin(), paths.cend(), [](const QString &path) { return !MediaFiles::subtitle(path); }) == 1) {
+        relatedScanner_.startRelated(item->path, mode == RelatedVideoMode::AllVideos);
+    }
+    return ids;
+}
+
+void PlaylistController::insertRelatedVideos(const QStringList &paths)
+{
+    const auto *current = model_.item(model_.currentId());
+    if (!current || model_.rowCount() != 1 || paths.size() < 2) return;
+    const auto anchor = std::find_if(paths.cbegin(), paths.cend(), [&](const QString &path) {
+        return path.compare(current->path, Qt::CaseInsensitive) == 0;
+    });
+    if (anchor == paths.cend()) return;
+
+    // Keep the playing item and its subtitles in place while the model inserts its neighbors.
+    const auto index = std::distance(paths.cbegin(), anchor);
+    auto added = model_.insert(paths.first(index), 0);
+    added.append(model_.insert(paths.sliced(index + 1)));
+    if (added.isEmpty()) return;
+    if (shuffleEnabled_) bag_.append(added);
+    emit changed();
+    emit message(QStringLiteral("已自动加入 %1 个关联视频。").arg(added.size()));
+}
+
+void PlaylistController::resumePendingAdvance()
+{
+    if (const auto ended = std::exchange(pendingRelatedEnd_, std::nullopt)) {
+        // A manual queue edit can cancel discovery before the model has inserted its new rows.
+        QTimer::singleShot(0, this, [this, playback = *ended] { advanceAfterCompletion(playback); });
+    }
 }
 
 QList<quint64> PlaylistController::addFiles(const QStringList &paths, bool replace, int row)
@@ -170,6 +215,7 @@ void PlaylistController::setLastSort(PlaylistSort sort)
 void PlaylistController::sortItems(PlaylistSort sort)
 {
     if (!model_.rowCount()) return;
+    cancelRelatedScan();
     cancelSort();
     setLastSort(sort);
     if (!sort.needsFileInfo()) {
@@ -294,6 +340,7 @@ void PlaylistController::applySort(PlaylistSort sort)
 
 void PlaylistController::manualOrder()
 {
+    cancelRelatedScan();
     cancelSort();
     if (appliedSort_) {
         appliedSort_.reset();
@@ -482,6 +529,10 @@ void PlaylistController::previous()
 void PlaylistController::advanceAfterCompletion(const Player::PlaybackIdentity &playback)
 {
     if (!player_.ownsCompletion(playback) || !playback.itemId || playback.itemId != model_.currentId() || player_.loopActive()) return;
+    if (relatedScanner_.busy()) {
+        pendingRelatedEnd_ = playback;
+        return;
+    }
     resetAdvance();
     attemptsRemaining_ = model_.rowCount();
     scheduleAdvance(playback, Player::State::Ended);

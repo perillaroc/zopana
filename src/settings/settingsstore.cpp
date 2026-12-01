@@ -17,6 +17,9 @@ constexpr const char *legacyViewKeys[] = {"video/viewScale", "video/focusU", "vi
 constexpr std::pair<RepeatMode, const char *> repeatModes[] = {
     {RepeatMode::None, "none"}, {RepeatMode::One, "one"}, {RepeatMode::All, "all"}
 };
+constexpr std::pair<RelatedVideoMode, const char *> relatedVideoModes[] = {
+    {RelatedVideoMode::SimilarNames, "similarNames"}, {RelatedVideoMode::Off, "off"}, {RelatedVideoMode::AllVideos, "allVideos"}
+};
 constexpr std::pair<SortField, const char *> sortFields[] = {
     {SortField::FileName, "fileName"}, {SortField::Title, "title"}, {SortField::Extension, "extension"},
     {SortField::Folder, "folder"}, {SortField::Path, "path"}, {SortField::FileSize, "fileSize"},
@@ -32,7 +35,7 @@ constexpr std::pair<WindowSizePolicy, const char *> sizePolicies[] = {
 };
 constexpr std::pair<SettingsPage, const char *> settingsPages[] = {
     {SettingsPage::SeekSteps, "seekSteps"}, {SettingsPage::SkipPlayback, "skipPlayback"},
-    {SettingsPage::History, "history"}, {SettingsPage::Framing, "framing"},
+    {SettingsPage::History, "history"}, {SettingsPage::RelatedVideos, "relatedVideos"}, {SettingsPage::Framing, "framing"},
     {SettingsPage::WindowSize, "windowSize"}, {SettingsPage::Capture, "capture"},
     {SettingsPage::Languages, "languages"}, {SettingsPage::Shortcuts, "shortcuts"}
 };
@@ -100,6 +103,7 @@ Preferences SettingsStore::load()
     p.outroSeconds = integer("skip/outroSeconds", p.outroSeconds, 0, Preferences::maxSkipSeconds);
     p.repeatMode = readEnum(s, "playback/repeatMode", p.repeatMode, repeatModes);
     p.shuffleEnabled = flag("playback/shuffleEnabled", p.shuffleEnabled);
+    p.relatedVideoMode = readEnum(s, "playlist/relatedVideoMode", p.relatedVideoMode, relatedVideoModes);
     p.sortField = readEnum(s, "playlist/sortField", p.sortField, sortFields);
     p.sortDirection = readEnum(s, "playlist/sortDirection", p.sortDirection, sortDirections);
     const int rotation = integer("video/userRotationDeg", p.userRotationDeg, 0, 270);
@@ -167,6 +171,7 @@ QString SettingsStore::write(const Preferences &p) const
     s.setValue("skip/outroSeconds", p.outroSeconds);
     writeEnum(s, "playback/repeatMode", p.repeatMode, repeatModes);
     s.setValue("playback/shuffleEnabled", p.shuffleEnabled);
+    writeEnum(s, "playlist/relatedVideoMode", p.relatedVideoMode, relatedVideoModes);
     writeEnum(s, "playlist/sortField", p.sortField, sortFields);
     writeEnum(s, "playlist/sortDirection", p.sortDirection, sortDirections);
     for (const auto *key : legacyViewKeys) s.remove(key);

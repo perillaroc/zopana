@@ -1,6 +1,7 @@
 #pragma once
 
 #include "player.h"
+#include "relatedvideomode.h"
 #include "windowsizing.h"
 #include <QMainWindow>
 #include <QPointer>
@@ -30,6 +31,8 @@ class MainWindow final : public QMainWindow
 public:
     explicit MainWindow(Player &player, QWidget *parent = nullptr);
     void ingestPaths(const QStringList &paths, bool replace, int row = -1);
+    RelatedVideoMode relatedVideoMode() const { return relatedVideoMode_; }
+    void setRelatedVideoMode(RelatedVideoMode mode);
     bool videoContextValid() const;
     bool restoreMaximized() const { return isFullScreen()?wasMaximized_:isMaximized(); }
     QRect windowedGeometry() const;
@@ -103,6 +106,7 @@ private:
     PlaylistPanel *panel_ = nullptr;
     PlaylistHost *playlistHost_ = nullptr;
     FolderScanner *scanner_ = nullptr;
+    RelatedVideoMode relatedVideoMode_ = RelatedVideoMode::SimilarNames;
     Player::State state_ = Player::State::Idle;
     QString path_;
     QSize videoSize_;

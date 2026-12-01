@@ -1101,6 +1101,7 @@ void MainWindow::setupPlaylist()
     connect(panel_, &PlaylistPanel::playItem, playlist_, &PlaylistController::play);
     connect(panel_, &PlaylistPanel::filesDropped, this, [this](const QList<QUrl> &urls, int row) { ingestUrls(urls, false, row); });
     connect(playlistHost_, &PlaylistHost::changed, this, &MainWindow::updatePlaylistActions);
+    connect(&playlist_->model(), &QAbstractItemModel::modelAboutToBeReset, scanner_, &FolderScanner::cancel);
     connect(scanner_, &FolderScanner::busyChanged, panel_, &PlaylistPanel::setScanning);
     connect(scanner_, &FolderScanner::busyChanged, this, [this](bool busy) { actions_->get(PlayerActions::CancelScan)->setEnabled(busy); });
     connect(scanner_, &FolderScanner::canceled, this, [this] { surface_->showOsd("queue", QStringLiteral("已取消文件夹扫描")); });
@@ -1185,16 +1186,24 @@ void MainWindow::ingestUrls(const QList<QUrl> &urls, bool replace, int row)
 void MainWindow::ingestPaths(const QStringList &paths, bool replace, int row)
 {
     if (paths.isEmpty()) return;
-    const auto added = playlist_->addFiles(paths, replace, row);
+    const auto added = replace ? playlist_->openFiles(paths, relatedVideoMode_) : playlist_->addFiles(paths, false, row);
     if (added.isEmpty()) return;
     if (added.size() > 1 || !replace) playlistHost_->setVisible(true, false);
     if (QApplication::activeWindow() == this) video_->setFocus();
+}
+
+void MainWindow::setRelatedVideoMode(RelatedVideoMode mode)
+{
+    if (relatedVideoMode_ == mode) return;
+    relatedVideoMode_ = mode;
+    playlist_->cancelRelatedScan();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     actions_->get(PlayerActions::ControlWindowToggle)->setChecked(false);
     scanner_->cancel();
+    playlist_->cancelRelatedScan();
     playlist_->cancelSort();
     playlistHost_->shutdown();
     QMainWindow::closeEvent(event);

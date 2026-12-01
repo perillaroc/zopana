@@ -3,6 +3,7 @@
 #include "playlisthost.h"
 #include "playlistpanel.h"
 #include "folderscanner.h"
+#include "relatedvideomode.h"
 #include "videowidget.h"
 #include <QAbstractItemModelTester>
 #include <QAbstractProxyModel>
@@ -25,15 +26,19 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QScreen>
+#include <QScopeGuard>
 #include <QScrollBar>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThreadPool>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QWindow>
+#include <QtConcurrent/QtConcurrentRun>
 #include <qt_windows.h>
 #include <cmath>
 #include <functional>
@@ -214,6 +219,169 @@ public:
             && model.currentId() == initial.first() && paused() && model.item(initial.first())->subtitles.isEmpty()
             && model.item(appended.first())->subtitles == QStringList{secondCaption});
     }
+    void relatedNames()
+    {
+        struct ScanCase {
+            QString description, selected;
+            QStringList expectedNeighbors, unrelated;
+        };
+        const QList<ScanCase> cases{
+            {"season and episode markers keep shows and seasons separate", "Alpha S01E03.mp4",
+                {"Alpha S01E02.mkv", "Alpha S01E10.mp4"}, {"Alpha S02E02.mkv", "Beta S01E02.mp4"}},
+            {"EP markers match the same series", "Lesson EP03.mp4",
+                {"Lesson EP02.mp4", "Lesson EP10.mp4"}, {"Bonus EP02.mp4"}},
+            {"Chinese episode markers match the same title", "漫游 第03集.mp4",
+                {"漫游 第02集.mp4", "漫游 第10集.mp4"}, {"远足 第02集.mp4"}},
+            {"trailing episode numbers sort numerically", "Lesson 3.mp4",
+                {"Lesson 2.mp4", "Lesson 10.mp4"}, {"Bonus 2.mp4"}},
+            {"plain episode numbers continue past 199 while retaining the season and year", "Archive 2024 S01 Part 0200 1080p.mp4",
+                {"Archive 2024 S01 Part 199 1080p.mp4", "Archive 2024 S01 Part 201 1080p.mp4"},
+                {"Archive 2024 S02 Part 201 1080p.mp4", "Archive 2025 S01 Part 201 1080p.mp4"}},
+            {"camera timestamps and codec tags alone do not identify episodes", "Camera 20261201_123456 x265.mp4", {},
+                {"Camera 20261201_123457 x265.mp4", "Camera 20261201_123456 x264.mp4"}},
+            {"years alone do not identify episodes", "Concert 2024.mp4", {}, {"Concert 2023.mp4", "Concert 2025.mp4"}},
+            {"resolutions alone do not identify episodes", "Concert 1080p.mp4", {}, {"Concert 720p.mp4", "Concert 2160p.mp4"}}
+        };
+        for (const auto &example : cases) {
+            QTemporaryDir folder;
+            require("prepare filename matching directory", folder.isValid());
+            auto names = example.unrelated + example.expectedNeighbors;
+            names.append(example.selected);
+            for (const auto &name : names) {
+                QFile file(folder.filePath(name));
+                require("create filename fixture", file.open(QIODevice::WriteOnly));
+            }
+            FolderScanner scanner;
+            QSignalSpy completed(&scanner, &FolderScanner::completed);
+            scanner.startRelated(folder.filePath(example.selected), false);
+            require("filename matching returns one result", until([&] { return !completed.isEmpty(); }) && completed.count() == 1);
+            QStringList neighbors;
+            for (const auto &path : completed.first().first().toStringList()) {
+                neighbors.append(QFileInfo(path).fileName());
+            }
+            const auto anchors = neighbors.removeAll(example.selected);
+            check(example.description, anchors == 1 && neighbors == example.expectedNeighbors, {{"neighbors", QJsonArray::fromStringList(neighbors)}});
+        }
+    }
+    void relatedVideos()
+    {
+        relatedNames();
+        QTemporaryDir series;
+        const QString second = series.filePath("Alpha S01E2.mp4");
+        const QString third = series.filePath("Alpha S01E3.mp4");
+        const QString tenth = series.filePath("Alpha S01E10.mp4");
+        const QString other = series.filePath("Beta S01E3.mp4");
+        const QString otherNext = series.filePath("Beta S01E4.mp4");
+        const QString subtitle = series.filePath("extra/Alpha S01E3.srt");
+        require("prepare related video directory", series.isValid() && QDir(series.path()).mkdir("extra"));
+        for (const auto &path : {tenth, third, second, otherNext, other, series.filePath("extra/Alpha S01E4.mp4")})
+            require("prepare related test video", QFile::copy(media + "/grid.mp4", path));
+        require("prepare same-series audio and subtitle", QFile::copy(media + "/audio.m4a", series.filePath("Alpha S01E5.m4a"))
+            && QFile::copy(media + "/external.srt", subtitle));
+
+        const auto &model = queue->model();
+        const auto paths = [&] {
+            QStringList result;
+            for (int row = 0; row < model.rowCount(); ++row)
+                result.append(model.item(model.idAt(row))->path);
+            return result;
+        };
+        const auto settle = [&] {
+            require("background directory work finishes", QThreadPool::globalInstance()->waitForDone(6000));
+            QCoreApplication::processEvents();
+        };
+        const QStringList alpha{second, third, tenth};
+        QSignalSpy starts(&player, &Player::fileOpening);
+        QSignalSpy captions(&player, &Player::subtitleLoaded);
+        require("similar names is the default mode", window.relatedVideoMode() == RelatedVideoMode::SimilarNames);
+        window.ingestPaths({third, subtitle}, true);
+        const auto selected = model.currentId();
+        require("only sibling episodes of the same show enter the naturally sorted queue", until([&] { return paths() == alpha; }));
+        waitLoaded(selected);
+        check("the requested middle episode keeps its ID and starts once", starts.count() == 1 && selected == model.idAt(1)
+            && model.currentId() == selected && player.itemId() == selected && panel->selectedId() == selected);
+        check("the explicitly supplied subtitle stays on the requested episode", model.item(selected)->subtitles == QStringList{subtitle}
+            && until([&] { return !captions.isEmpty(); }) && captions.last().first().toString() == subtitle);
+        require("previous and next are available from episode three", queue->canPrevious() && queue->canNext());
+        eof();
+        waitLoaded(model.idAt(2));
+        check("natural completion of episode three plays episode ten", model.item(player.itemId())->path == tenth && starts.count() == 2);
+        command({"set", "speed", "1"});
+
+        window.setRelatedVideoMode(RelatedVideoMode::AllVideos);
+        starts.clear();
+        window.ingestPaths({third}, true);
+        require("all videos includes other shows in natural order and skips audio and subdirectories",
+            until([&] { return paths() == QStringList{second, third, tenth, other, otherNext}; }));
+        waitLoaded(model.idAt(1));
+        check("all videos opens only the chosen episode", starts.count() == 1 && model.currentId() == model.idAt(1));
+
+        window.setRelatedVideoMode(RelatedVideoMode::Off);
+        window.ingestPaths({third}, true);
+        waitLoaded(model.currentId());
+        settle();
+        check("disabled discovery opens just the selected episode", paths() == QStringList{third});
+
+        window.setRelatedVideoMode(RelatedVideoMode::SimilarNames);
+        window.ingestPaths({third}, true);
+        window.ingestPaths({other}, true);
+        const auto latest = model.currentId();
+        waitLoaded(latest);
+        settle();
+        require("a late scan cannot add the previous show's episodes", paths() == QStringList{other, otherNext}
+            && model.currentId() == latest && player.itemId() == latest);
+
+        window.ingestPaths({tenth, second}, true);
+        const auto explicitFirst = model.currentId();
+        waitLoaded(explicitFirst);
+        settle();
+        check("explicit multi-selection preserves its exact order", paths() == QStringList{tenth, second});
+        starts.clear();
+        window.ingestPaths({other}, false);
+        settle();
+        check("explicit append preserves the paused item and adds only the requested video",
+            paths() == QStringList{tenth, second, other} && starts.isEmpty() && paused()
+            && model.currentId() == explicitFirst && player.itemId() == explicitFirst);
+
+        QFile playlist(series.filePath("one.m3u8"));
+        require("write a single-episode playlist", playlist.open(QIODevice::WriteOnly) && playlist.write("Alpha S01E3.mp4\n") > 0);
+        playlist.close();
+        window.ingestPaths({third}, true);
+        const auto imported = queue->importPlaylist(playlist.fileName(), true);
+        require("read an explicit single-episode playlist", imported.size() == 1);
+        waitLoaded(imported.first());
+        settle();
+        check("an explicit playlist supersedes a pending scan even for the same file",
+            paths() == QStringList{third} && model.currentId() == imported.first());
+
+        starts.clear();
+        {
+            // libmpv runs independently; hold the directory worker until the selected episode ends.
+            auto *pool = QThreadPool::globalInstance();
+            const int workers = pool->maxThreadCount();
+            pool->setMaxThreadCount(1);
+            QSemaphore parked, resume;
+            auto blocker = QtConcurrent::run(pool, [&] { parked.release(); resume.tryAcquire(1, 20000); });
+            const auto restore = qScopeGuard([&] {
+                resume.release();
+                blocker.waitForFinished();
+                pool->setMaxThreadCount(workers);
+            });
+            require("directory worker is held before opening the episode", parked.tryAcquire(1, 6000));
+            window.ingestPaths({third}, true);
+            waitLoaded(model.currentId());
+            eof();
+            require("episode three ends before its neighbors arrive", until([&] { return state == Player::State::Ended; })
+                && paths() == QStringList{third} && starts.count() == 1);
+        }
+        require("finishing the delayed scan resumes playback", until([&] {
+            return paths() == alpha && player.itemId() == model.idAt(2) && state == Player::State::Loaded;
+        }));
+        waitLoaded(model.idAt(2));
+        check("deferred completion advances once to episode ten", starts.count() == 2 && model.currentId() == model.idAt(2));
+        command({"set", "speed", "1"});
+        queue->clear();
+    }
     void scanner()
     {
         FolderScanner scanner; QSignalSpy results(&scanner, &FolderScanner::completed);
@@ -384,7 +552,7 @@ public:
         window.setWindowFlag(Qt::WindowStaysOnTopHint, false); window.show(); QTest::qWait(80);
         window.close(); check("main close hides independent window", !host->window()->isVisible());
     }
-    void run() { modelCases(); ingress(); scanner(); transitions(); windows(); }
+    void run() { modelCases(); ingress(); relatedVideos(); scanner(); transitions(); windows(); }
     bool save()
     {
         bool passed = true; for (const auto &value : checks) passed &= value.toObject()["passed"].toBool();
@@ -404,7 +572,18 @@ int main(int argc, char **argv)
         const int result = app.exec(); suite.check("closing main exits application with independent window present", result == 0 && !suite.host->window()->isVisible());
         return suite.save() ? 0 : 1;
     }
-    if (app.arguments().size()!=3) return 2;
-    try { Suite suite(app.arguments()[1],app.arguments()[2]); try { suite.run(); } catch (const std::exception &error) { suite.check("aborted",false,{{"reason",error.what()}}); } return suite.save()?0:1; }
+    const auto args = app.arguments();
+    const bool relatedOnly = args.size() == 4 && args[1] == "--related-videos";
+    if (!relatedOnly && args.size() != 3) return 2;
+    try {
+        Suite suite(args[relatedOnly ? 2 : 1], args.last());
+        try {
+            if (relatedOnly) suite.relatedVideos();
+            else suite.run();
+        } catch (const std::exception &error) {
+            suite.check("aborted", false, {{"reason", error.what()}});
+        }
+        return suite.save() ? 0 : 1;
+    }
     catch (const std::exception &error) { std::fprintf(stderr,"%s\n",error.what()); return 2; }
 }

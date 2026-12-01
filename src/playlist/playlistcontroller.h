@@ -1,7 +1,9 @@
 #pragma once
+#include "folderscanner.h"
 #include "metadataprobe.h"
 #include "playlistmodel.h"
 #include "player.h"
+#include "relatedvideomode.h"
 #include "repeatmode.h"
 #include <QObject>
 #include <QRandomGenerator>
@@ -29,6 +31,8 @@ public:
     void cancelSort();
     void setCompletionHandler(CompletionHandler handler);
     void advanceAfterCompletion(const Player::PlaybackIdentity &playback);
+    QList<quint64> openFiles(const QStringList &paths, RelatedVideoMode mode);
+    void cancelRelatedScan() { relatedScanner_.cancel(); }
     QList<quint64> addFiles(const QStringList &paths, bool replace, int row = -1);
     QList<quint64> importPlaylist(const QString &fileName, bool replace);
     bool exportPlaylist(const QString &fileName);
@@ -63,12 +67,16 @@ private:
     void resetShuffle();
     void resetAdvance();
     void manualOrder();
+    void insertRelatedVideos(const QStringList &paths);
+    void resumePendingAdvance();
     void readSortItem();
     void sortItemRead(quint64 request, const QString &path, const MetadataProbe::Result &result);
     bool verifySortVersions(bool cached = false);
     void sortVersionsChecked(quint64 request, const QVector<int> &changed, bool verified);
     void applySort(PlaylistSort sort);
     PlaylistModel model_;
+    FolderScanner relatedScanner_;
+    std::optional<Player::PlaybackIdentity> pendingRelatedEnd_;
     Player &player_;
     MetadataProbe probe_;
     struct SortJob {

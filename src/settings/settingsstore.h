@@ -1,5 +1,6 @@
 #pragma once
 #include "playlistsort.h"
+#include "relatedvideomode.h"
 #include "repeatmode.h"
 #include "windowsizing.h"
 #include <QFuture>
@@ -8,7 +9,7 @@
 #include <QVariantMap>
 #include <functional>
 
-enum class SettingsPage { SeekSteps, SkipPlayback, History, Framing, WindowSize, Capture, Languages, Shortcuts };
+enum class SettingsPage { SeekSteps, SkipPlayback, History, RelatedVideos, Framing, WindowSize, Capture, Languages, Shortcuts };
 
 struct Preferences {
     static constexpr int minSeekStepSeconds = 1, maxSeekStepSeconds = 3600;
@@ -27,6 +28,7 @@ struct Preferences {
     int introSeconds = 0, outroSeconds = 0;
     RepeatMode repeatMode = RepeatMode::None;
     bool shuffleEnabled = false;
+    RelatedVideoMode relatedVideoMode = RelatedVideoMode::SimilarNames;
     SortField sortField = SortField::FileName;
     SortDirection sortDirection = SortDirection::Ascending;
     int userRotationDeg = 0;

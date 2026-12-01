@@ -25,6 +25,12 @@ Set-Location 'D:\影片'
 
 The default filters for **Open File** and **Add Media Files** (添加媒体文件) include M2TS, WMV, and Opus. When you import media and subtitles together, matching subtitles attach to the first media file added. You can also drop a subtitle onto the player during playback.
 
+## Automatically add related videos {#related-videos}
+
+Open a single local video to find similarly named videos in the same folder. For example, opening `Coast S01E02.mkv` in a folder with episodes 1, 3, and 10 starts episode 2 and lists episodes 1, 2, 3, and 10 in order. Press **P** to see the list. Press **PageUp / PageDown** in the video area to play the previous or next item.
+
+Under **F5 → Playback → Related Videos** (播放 → 关联视频), choose **Similar filenames** (仅文件名相似的视频, the default), **All videos** (全部视频), or **Off** (关闭). Use **All videos** for a folder of clips with unrelated names. The setting applies the next time you open a single video through Open File, Recent Files, File Explorer, or a drop onto the video area. Selecting multiple media files, appending files, and importing a playlist use the items you selected. The background scan skips subfolders, audio files, and subtitles.
+
 ## Show and move the playlist
 
 Press **P**, click the playlist button, or choose **Window → Show Playlist** (窗口 → 显示播放列表) to show or hide it. In a wide window, drag the divider to resize the docked list. In a narrow window or full screen, the list opens as an overlay on the video.

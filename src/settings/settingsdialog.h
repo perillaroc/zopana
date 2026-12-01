@@ -21,6 +21,7 @@ struct SettingsEdits {
     QSet<QString> shortcuts;
     bool captureDirectory = false, audioLanguages = false, subtitleLanguages = false;
     bool recordHistory = false, resumePolicy = false;
+    bool relatedVideoMode = false;
     bool seekSmallSeconds = false, seekMediumSeconds = false, seekLargeSeconds = false;
     bool skipEnabled = false, introEnabled = false, outroEnabled = false;
     bool introSeconds = false, outroSeconds = false;
@@ -57,6 +58,7 @@ private:
     QLineEdit *capture_,*audio_,*sub_,*filter_;
     QCheckBox *history_;
     QComboBox *resume_;
+    QComboBox *relatedVideoMode_;
     QSpinBox *seekSmall_, *seekMedium_, *seekLarge_;
     std::array<QLabel *, 3> seekBindings_{};
     QCheckBox *skipEnabled_, *introEnabled_, *outroEnabled_;

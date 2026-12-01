@@ -330,6 +330,19 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, PlayerActions &ac
         message_->setText(QStringLiteral("最近文件和进度已清除。"));
     });
 
+    auto *related = addPage(SettingsPage::RelatedVideos, playback, QStringLiteral("关联视频"),
+        QStringLiteral("打开单个视频时，可将同一文件夹中的其他视频自动加入播放列表。"), "relatedVideosSettingsPage");
+    auto *relatedForm = formLayout(related);
+    relatedVideoMode_ = new QComboBox;
+    relatedVideoMode_->setObjectName("relatedVideoModeCombo");
+    relatedVideoMode_->addItems({QStringLiteral("关闭"), QStringLiteral("仅文件名相似的视频"), QStringLiteral("全部视频")});
+    relatedVideoMode_->setCurrentIndex(int(draft_.relatedVideoMode));
+    relatedForm->addRow(QStringLiteral("自动加入列表"), relatedVideoMode_);
+    connect(relatedVideoMode_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        draft_.relatedVideoMode = RelatedVideoMode(index);
+        edits_.relatedVideoMode = true;
+    });
+
     auto *framing = addPage(SettingsPage::Framing, video, QStringLiteral("旋转与取景"), {}, "framingSettingsPage");
     auto *framingForm = formLayout(framing);
     rotation_ = new QComboBox;
@@ -579,6 +592,10 @@ void SettingsDialog::resetFields(SettingsPage page, const Preferences &defaults)
         history_->setChecked(defaults.recordHistory);
         resume_->setCurrentIndex(defaults.resumePolicy);
         edits_.recordHistory = edits_.resumePolicy = true;
+        break;
+    case SettingsPage::RelatedVideos:
+        relatedVideoMode_->setCurrentIndex(int(defaults.relatedVideoMode));
+        edits_.relatedVideoMode = true;
         break;
     case SettingsPage::Framing:
         rotation_->setCurrentIndex(defaults.userRotationDeg / 90);

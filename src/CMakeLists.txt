@@ -16,7 +16,7 @@ add_library(zopana_core STATIC
     playlist/playlistcontroller.cpp playlist/playlistcontroller.h playlist/repeatmode.h
     playlist/playlistpanel.cpp playlist/playlistpanel.h
     playlist/playlisthost.cpp playlist/playlisthost.h
-    playlist/folderscanner.cpp playlist/folderscanner.h
+    playlist/folderscanner.cpp playlist/folderscanner.h playlist/relatedvideomode.h
     playback/mediastate.h
     ui/mediacontrols.cpp ui/mediacontrols.h
     capture/captureservice.cpp capture/captureservice.h
