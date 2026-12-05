@@ -1,8 +1,8 @@
-zopana · Windows x64 便携版
+zopana · Windows x64
 
 启动
-1. 在 Windows 11 x64 上解压整个 ZIP，保留 zopana-windows-x64 中的所有文件和子目录。
-2. 双击 zopana.exe。“打开文件”或 Ctrl+O 选择一段本地视频。播放器使用 Windows 的当前音频输出设备。
+1. 在 Windows 11 x64 上运行安装 EXE，然后从开始菜单打开 zopana。使用便携 ZIP 时，请完整解压并双击 zopana.exe。
+2. 点击“打开文件”或按 Ctrl+O 选择一段本地视频。播放器使用 Windows 的当前音频输出设备。
 3. 点击“暂停”。默认的“缩放拖动”模式下，在视频区把指针指向细节，上滚放大，按住左键拖动画面。
 4. 在顶栏切到“常规播放”，在视频区上滚一格将音量增加 5 个百分点。两种鼠标模式下，左键单击保持当前播放状态，双击暂停或继续播放。Ctrl+滚轮临时缩放。底栏的进度和音量滑块位于同一行，点击扬声器切换静音。
 5. 视频区 S 停止、Space 重播，M 静音，方向键定位或调音量，V 切换模式，+/− 缩放（含数字小键盘），R 恢复适窗。Ctrl+G 输入跳转时间，F1 查看随当前绑定更新的完整快捷键帮助。
@@ -20,12 +20,14 @@ zopana · Windows x64 便携版
 17. 播放历史默认关闭。启用后最多保存 50 项。有效断点须播放超过 30 秒且距结尾超过 30 秒；默认暂停询问继续／从头，8 秒未选则使用片头设置。文件变化会使旧断点失效。暂停、换片和退出时会补存；自然结束或自动跳过片尾会清除该断点。
 18. 倍速、音调、音量、静音、字幕设置、鼠标模式、旋转和窗口布局都会记住。重启后，画面从 1× 居中适窗开始。关闭或清除历史不影响这些偏好。便携版也把设置和历史保存在当前 Windows 用户的配置目录中。
 
-便携包随附 Qt 运行库、Windows 平台插件、OpenGL 软件后备、libmpv 和程序本地的 Microsoft Visual C++ x64 运行库。上述文件可与程序一起移动。若运行库文件被移走，重新完整解压。使用系统级运行库的管理员可安装微软的 Visual C++ v14 x64 Redistributable：
+安装版和便携版均随附 Qt 运行库、Windows 平台插件、OpenGL 软件后备、libmpv 和程序本地的 Microsoft Visual C++ x64 运行库。移动便携版时请保留整个目录。使用系统级运行库的管理员可安装微软的 Visual C++ v14 x64 Redistributable：
 https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
 
 文件校验
-在打包输出目录的 PowerShell 中运行 Get-FileHash -Algorithm SHA256 .\zopana-windows-x64.zip，核对同目录中的 zopana-windows-x64.zip.sha256。
-可以解压到含中文和空格的目录。完整解压后再运行 zopana.exe，并随程序移动整个目录。
+用 PowerShell 的 Get-FileHash -Algorithm SHA256 计算所下载的 EXE 或 ZIP 的校验值，与对应的 .sha256 文件核对。
+
+更新与卸载
+运行新版安装 EXE 可覆盖升级。可以在 Windows 的「设置 → 应用 → 已安装的应用」中卸载 zopana。安装版和便携版使用同一份 Windows 用户设置和播放历史，卸载后仍会保留这些数据。
 
 项目许可
 zopana 自有源码采用 Apache License 2.0（Apache-2.0），完整许可文本见同目录的 LICENSE。

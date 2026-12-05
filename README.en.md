@@ -24,12 +24,12 @@ zopana is a local video player for Windows. Zoom in on the area under your point
 
 ## Installation
 
-The portable build runs on **Windows 11 x64** and includes the required runtime libraries.
+Both packages run on **Windows 11 x64** and include the required runtime libraries. Download the package from **Assets** on GitHub Releases.
 
-1. When a release is available, download `zopana-windows-x64.zip` from its **Assets** on GitHub Releases.
-2. Extract the entire ZIP and double-click `zopana-windows-x64\zopana.exe`. Keep the extracted folder together when moving the player.
+- **Installer.** Run `zopana-windows-x64-setup-<version>.exe` and open zopana from the Start menu. Setup installs for the current user without administrator rights.
+- **Portable ZIP.** Extract all of `zopana-windows-x64.zip` and double-click `zopana-windows-x64\zopana.exe`. Keep the extracted folder together when moving the player.
 
-Download `zopana-windows-x64.zip.sha256` alongside the ZIP to verify the download. [Verification steps](docs/en/quick-start.md)
+Download the matching `.sha256` file to verify the package. [Install, verify, and uninstall](docs/en/quick-start.md)
 
 ## Usage
 

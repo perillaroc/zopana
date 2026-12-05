@@ -1,4 +1,4 @@
-# 便携包与发布验收
+# Windows 打包与发布验收
 
 ## 制作 Windows x64 便携包
 
@@ -11,11 +11,22 @@ $dist = Join-Path $PWD ('build\package-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
 脚本用 `windeployqt` 部署 Qt 和平台插件，从指定 SDK 复制 libmpv，并从 VS 的 x64 可再发行目录复制 VC++ 运行库。输出 `zopana-windows-x64.zip` 和 `zopana-windows-x64.zip.sha256`。随包的 `README.txt` 提供启动和控制说明，`LICENSE` 收录 zopana 自有源码的 Apache 2.0 许可证。`notices/manifest.json` 记录除清单自身外每份文件的字节数与 SHA-256。校验、解压和启动步骤见[快速开始](../quick-start.md)。
 
+## 制作离线安装包
+
+配置 Release 构建时传入 `-DZOPANA_VERSION:STRING=0.1.0`，再按上节生成便携包。用 Inno Setup 7 的命令行编译器打包同一个 `zopana-windows-x64` 目录：
+
+```powershell
+& .\packaging\package-installer.ps1 -PackageDir (Join-Path $dist 'zopana-windows-x64') `
+    -InnoSetupCompiler 'C:\Program Files\Inno Setup 7\ISCC.exe'
+```
+
+安装器从 `zopana.exe` 读取版本，并在同一输出目录生成 `zopana-windows-x64-setup-0.1.0.exe` 及其 `.sha256` 文件。安装包包含全部应用文件和依赖，安装时无需联网。
+
 ## 通过 GitHub 发布
 
-分支推送和 Pull Request 会触发 CI。工作流在 Windows Server 2022 上构建并预检便携包，ZIP 和 SHA-256 可从 Actions 页面中的 `zopana-windows-x64` 产物下载。
+分支推送和 Pull Request 会触发 CI。工作流在 Windows Server 2022 上构建并预检便携包，再编译安装包。ZIP、安装 EXE 和各自的 SHA-256 可从 Actions 页面的 `zopana-windows-x64` 产物下载。
 
-推送 `vX.Y.Z` 格式的标签会触发 Release。它复用同一构建与预检流程，用仓库提供的 `GITHUB_TOKEN` 发布 ZIP 和 SHA-256，并生成发布说明。提交并推送工作流后，在要发布的提交上创建并推送标签。
+推送 `vX.Y.Z` 格式的标签会触发 Release。它使用标签中的版本号构建程序和安装器，并用仓库提供的 `GITHUB_TOKEN` 发布两个包和校验文件。提交并推送工作流后，在要发布的提交上创建并推送标签。
 
 ```powershell
 git tag -a v0.1.0 -m "v0.1.0"
@@ -32,6 +43,8 @@ git push origin v0.1.0
 $expected = ((Get-Content .\zopana-windows-x64.zip.sha256 -Raw).Trim() -split '\s+')[0]
 & .\check-clean-windows.ps1 -Archive .\zopana-windows-x64.zip -ExpectedSha256 $expected
 ```
+
+验收安装版时，在干净的 Windows 11 x64 上用普通账户安装旧版，通过开始菜单启动并播放测试片。保存一项偏好并开启播放历史，再用新版覆盖安装。确认安装路径未变，程序和「已安装的应用」里的版本已更新，偏好和历史仍可读。最后卸载，确认程序文件、开始菜单快捷方式和卸载项已清除，设置和播放历史仍可由便携版读取。
 
 ## 第三方依赖与许可
 

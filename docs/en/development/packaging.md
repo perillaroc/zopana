@@ -1,4 +1,4 @@
-# Portable packages and release validation
+# Windows packages and release validation
 
 ## Create a Windows x64 portable package
 
@@ -11,11 +11,22 @@ $dist = Join-Path $PWD ('build\package-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
 The script uses `windeployqt` for Qt and its platform plugins, copies libmpv from the SDK, and copies the VC++ runtime from the Visual Studio x64 redistributable directory. It produces `zopana-windows-x64.zip` and `zopana-windows-x64.zip.sha256`. The packaged `README.txt` covers launch and controls, and `LICENSE` contains the Apache 2.0 license for zopana's own source code. `notices/manifest.json` records each other file's byte count and SHA-256. [Verify, extract, and run the ZIP](../quick-start.md)
 
+## Create the offline installer
+
+Pass `-DZOPANA_VERSION:STRING=0.1.0` when configuring the Release build and create the portable package as above. Use the Inno Setup 7 command-line compiler to package the same `zopana-windows-x64` directory.
+
+```powershell
+& .\packaging\package-installer.ps1 -PackageDir (Join-Path $dist 'zopana-windows-x64') `
+    -InnoSetupCompiler 'C:\Program Files\Inno Setup 7\ISCC.exe'
+```
+
+The packager reads the version from `zopana.exe` and writes `zopana-windows-x64-setup-0.1.0.exe` and its `.sha256` file beside the ZIP. The installer includes the application files and dependencies for offline installation.
+
 ## Publish on GitHub
 
-Branch pushes and pull requests trigger CI. The workflow builds and checks the portable package on Windows Server 2022. Download the ZIP and its SHA-256 from the `zopana-windows-x64` artifact on the Actions page.
+Branch pushes and pull requests trigger CI. The workflow builds and checks the portable package on Windows Server 2022, then builds the installer. Download the ZIP, setup EXE, and both SHA-256 files from the `zopana-windows-x64` artifact on the Actions page.
 
-Pushing a `vX.Y.Z` tag triggers the Release workflow. It reuses the same build and package checks, publishes the ZIP and SHA-256 with the repository's `GITHUB_TOKEN`, and generates release notes. After committing and pushing the workflows, create and push a tag on the commit you want to release.
+Pushing a `vX.Y.Z` tag triggers the Release workflow. It uses the tag version for the player and installer and publishes both packages and their checksums using the repository's `GITHUB_TOKEN`. After committing and pushing the workflows, create and push a tag on the commit you want to release.
 
 ```powershell
 git tag -a v0.1.0 -m "v0.1.0"
@@ -32,6 +43,8 @@ Run the following commands in regular 64-bit PowerShell. Test the player and con
 $expected = ((Get-Content .\zopana-windows-x64.zip.sha256 -Raw).Trim() -split '\s+')[0]
 & .\check-clean-windows.ps1 -Archive .\zopana-windows-x64.zip -ExpectedSha256 $expected
 ```
+
+To validate the installer, use a standard account on clean Windows 11 x64. Install an older version, launch it from the Start menu, and play the sample. Save a setting and enable playback history before installing the newer version over it. Confirm that the installation directory stays the same, the player and Installed apps report the new version, and the setting and history remain readable. Uninstall and check that the program files, Start menu shortcut, and Installed apps entry disappear, and that the portable build can still read the setting and history.
 
 ## Third-party dependencies and licenses
 

@@ -1,6 +1,12 @@
 # Quick start
 
-The zopana portable build runs on Windows 11 x64. Get `zopana-windows-x64.zip` and its matching `zopana-windows-x64.zip.sha256` file. You can also build the player or create the portable package from source. [Build from source](./development/build.md) · [Create a portable package](./development/packaging.md)
+zopana offers an offline installer and a portable ZIP for Windows 11 x64. Download the matching `.sha256` file to verify either package. [Build from source](./development/build.md) · [Create release packages](./development/packaging.md)
+
+## Use the installer
+
+Run `zopana-windows-x64-setup-<version>.exe`, follow the setup wizard, and open zopana from the Start menu. Setup installs for the current user under `%LOCALAPPDATA%\Programs\zopana` by default. To verify the installer, use `Get-FileHash` as shown below with the EXE and compare the result to its `.exe.sha256` file.
+
+To upgrade, run the newer installer. To uninstall, find zopana under **Settings → Apps → Installed apps**. The installer and portable editions share settings and playback history for the current Windows user. Uninstalling keeps that data.
 
 ## Verify and extract the ZIP
 

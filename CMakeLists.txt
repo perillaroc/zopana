@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.21)
-project(zopana LANGUAGES CXX)
+
+set(ZOPANA_VERSION "0.0.0" CACHE STRING "Zopana version (major.minor.patch)")
+if(NOT ZOPANA_VERSION MATCHES "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+    message(FATAL_ERROR "ZOPANA_VERSION must be major.minor.patch without leading zeros.")
+endif()
+foreach(component IN ITEMS "${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}" "${CMAKE_MATCH_3}")
+    if(component GREATER 65535)
+        message(FATAL_ERROR "Each ZOPANA_VERSION component must fit in a Windows version resource (0-65535).")
+    endif()
+endforeach()
+project(zopana VERSION "${ZOPANA_VERSION}" LANGUAGES CXX)
 
 if(NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
     message(FATAL_ERROR "The libmpv SDK requires an MSVC x64 build. Use the VS 2022 x64 Developer PowerShell.")
@@ -31,8 +41,10 @@ set_target_properties(mpv::mpv PROPERTIES
 )
 
 add_subdirectory(src)
-add_executable(zopana WIN32 src/main.cpp resources/zopana.rc)
-set_source_files_properties(resources/zopana.rc PROPERTIES
+set(zopana_resource "${CMAKE_CURRENT_BINARY_DIR}/zopana.rc")
+configure_file(resources/zopana.rc.in "${zopana_resource}" @ONLY)
+add_executable(zopana WIN32 src/main.cpp "${zopana_resource}")
+set_source_files_properties("${zopana_resource}" PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/resources"
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/brand/zopana.ico"
 )

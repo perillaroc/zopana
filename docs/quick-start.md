@@ -1,6 +1,12 @@
 # 快速开始
 
-在 Windows 11 x64 上运行 zopana 便携版。准备 `zopana-windows-x64.zip` 和同批交付的 `zopana-windows-x64.zip.sha256`。有项目源码时，也可以[构建播放器](./development/build.md)或[制作便携包](./development/packaging.md)。
+zopana 提供适用于 Windows 11 x64 的离线安装包和便携 ZIP，可以一并下载对应的 `.sha256` 文件。有项目源码时，也可以[构建播放器](./development/build.md)或[制作发布包](./development/packaging.md)。
+
+## 使用安装包
+
+双击 `zopana-windows-x64-setup-<版本>.exe`，按向导提示安装，再从开始菜单打开 zopana。安装只对当前用户生效，默认目录为 `%LOCALAPPDATA%\Programs\zopana`。校验安装包时，用下方的 `Get-FileHash` 命令计算 EXE 的 SHA-256，并与对应的 `.exe.sha256` 核对。
+
+运行较新的安装包即可覆盖升级。在 Windows 的「设置 → 应用 → 已安装的应用」中可以卸载 zopana。安装版和便携版共用当前 Windows 用户的偏好和播放历史，卸载会保留这些数据。
 
 ## 校验并解压
 

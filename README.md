@@ -24,12 +24,12 @@ zopana 是一款 Windows 本地视频播放器，可以放大鼠标指向的区�
 
 ## 安装
 
-便携版适用于 **Windows 11 x64**，运行库随包提供。
+安装版和便携版均适用于 **Windows 11 x64**，运行库随包提供。从 GitHub Releases 的 **Assets** 下载所需文件。
 
-1. 便携包发布后，在 GitHub Releases 的 **Assets** 中下载 `zopana-windows-x64.zip`。
-2. 完整解压 ZIP，再双击 `zopana-windows-x64\zopana.exe`。移动播放器时请保留整个解压目录。
+- **安装版**。运行 `zopana-windows-x64-setup-<版本>.exe`，从开始菜单打开 zopana。安装到当前用户，无需管理员权限。
+- **便携版**。完整解压 `zopana-windows-x64.zip`，再双击 `zopana-windows-x64\zopana.exe`。移动播放器时请保留整个解压目录。
 
-可以一并下载 `zopana-windows-x64.zip.sha256`，核对压缩包的完整性。[校验与解压步骤](docs/quick-start.md)
+可以下载对应的 `.sha256` 文件核对完整性。[安装、校验与卸载](docs/quick-start.md)
 
 ## 使用
 

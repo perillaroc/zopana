@@ -88,7 +88,8 @@ jobs:
 
           $build = Join-Path $env:RUNNER_TEMP 'zopana-build'
           $dist = Join-Path $env:RUNNER_TEMP 'zopana-dist'
-          cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release "-DCMAKE_PREFIX_PATH:PATH=$env:QT_ROOT_DIR" "-DMPV_ROOT:PATH=$mpv"
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0' }
+          cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release "-DCMAKE_PREFIX_PATH:PATH=$env:QT_ROOT_DIR" "-DMPV_ROOT:PATH=$mpv" "-DZOPANA_VERSION:STRING=$version"
           if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
           cmake --build $build --target zopana
           if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
@@ -102,13 +103,33 @@ jobs:
           $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
           & ./experiments/m6/check-clean-windows.ps1 -Archive $zip -ExpectedSha256 $expected -InspectOnly
 
-      - name: Upload portable package
+      - name: Build offline installer with Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $bootstrap = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          $compilerDir = Join-Path $env:RUNNER_TEMP 'zopana-inno-setup'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          curl.exe --fail --location --silent --show-error --retry 2 --retry-all-errors --max-time 240 --output $bootstrap $url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download Inno Setup.' }
+          $expected = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+          if ((Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash -ne $expected) {
+              throw 'Inno Setup checksum mismatch.'
+          }
+          $arguments = "/PORTABLE=1 /CURRENTUSER /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$compilerDir`""
+          $install = Start-Process -FilePath $bootstrap -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Could not extract Inno Setup ($($install.ExitCode))." }
+          $package = Join-Path $env:RUNNER_TEMP 'zopana-dist/zopana-windows-x64'
+          & ./packaging/package-installer.ps1 -PackageDir $package -InnoSetupCompiler (Join-Path $compilerDir 'ISCC.exe')
+
+      - name: Upload Windows packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zopana-windows-x64
           path: |
             ${{ runner.temp }}/zopana-dist/zopana-windows-x64.zip
             ${{ runner.temp }}/zopana-dist/zopana-windows-x64.zip.sha256
+            ${{ runner.temp }}/zopana-dist/zopana-windows-x64-setup-*.exe
+            ${{ runner.temp }}/zopana-dist/zopana-windows-x64-setup-*.exe.sha256
           if-no-files-found: error
           compression-level: 0
           overwrite: true
