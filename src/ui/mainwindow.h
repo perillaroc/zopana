@@ -76,7 +76,6 @@ private:
     void updateFullscreenControls();
     void updateMedia(Player::State state, const QString &path, const QString &error);
     void updatePresentation();
-    void showLicenses();
     void showShortcuts();
     void gotoTime();
     bool fullscreenControlsBusy() const;

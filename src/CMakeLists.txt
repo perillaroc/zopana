@@ -14,6 +14,7 @@ add_custom_target(zopana_build_info
 
 add_library(zopana_core STATIC
     "${zopana_build_info_source}" ui/buildinfo.h
+    ui/aboutdialog.cpp ui/aboutdialog.h
     ui/mainwindow.cpp ui/mainwindow.h ui/windowsizing.h
     playback/player.cpp playback/player.h playback/skippolicy.h
     video/viewgeometry.h
@@ -52,3 +53,9 @@ target_include_directories(zopana_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/settings"
 )
 target_link_libraries(zopana_core PUBLIC Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg Qt6::Concurrent mpv::mpv)
+
+set(libmpv_license "${MPV_ROOT}/LICENSE.LGPL")
+if(EXISTS "${libmpv_license}" AND NOT IS_DIRECTORY "${libmpv_license}")
+    set_source_files_properties("${libmpv_license}" PROPERTIES QT_RESOURCE_ALIAS "libmpv.txt")
+    qt6_add_resources(zopana_core "zopana_libmpv_license" PREFIX "/licenses" FILES "${libmpv_license}")
+endif()

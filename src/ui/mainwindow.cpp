@@ -1,5 +1,5 @@
 #include "mainwindow.h"
-#include "buildinfo.h"
+#include "aboutdialog.h"
 #include "controlbar.h"
 #include "controlwindow.h"
 #include "playeractions.h"
@@ -16,8 +16,6 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QEvent>
 #include <QCursor>
 #include <QDragEnterEvent>
@@ -32,15 +30,11 @@
 #include <QCloseEvent>
 #include <QContextMenuEvent>
 #include <QUrl>
-#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPainter>
-#include <QPlainTextEdit>
-#include <QPushButton>
 #include <QScreen>
 #include <QToolButton>
 #include <QHBoxLayout>
@@ -169,33 +163,12 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，双击播放或暂停，拖动窗口"), 2000);
     });
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
-    connect(action(PlayerActions::About), &QAction::triggered, this, [this] {
-        QWidget *owner = QApplication::activeWindow() ? QApplication::activeWindow() : this;
-        QString gitCommit = QString::fromLatin1(buildInfo.gitCommit);
-        if (gitCommit.isEmpty())
-            gitCommit = QStringLiteral("未知");
-        else if (buildInfo.gitDirty)
-            gitCommit += QStringLiteral("（有未提交改动）");
-        const QString mpvVersion = player_.runtimeVersion().isEmpty()
-            ? QStringLiteral("libmpv（版本未知）") : player_.runtimeVersion();
-        const auto text = QStringLiteral("zopana %1\n本地视频播放与画面细节观察\n\n"
-                                         "Git 提交：%2\n构建时间：%3\n"
-                                         "Qt Widgets %4 · %5\n图标：Lucide（ISC / Feather MIT）")
-            .arg(QString::fromLatin1(buildInfo.version), gitCommit, QString::fromLatin1(buildInfo.buildTime),
-                 QString::fromLatin1(qVersion()), mpvVersion);
-        const auto aboutText = text.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>"))
-            + QStringLiteral("<br><br>Copyright © 2026 perillaroc<br>"
-                             "项目主页 <a href=\"https://github.com/perillaroc/zopana\">github.com/perillaroc/zopana</a>");
-        QMessageBox dialog(QMessageBox::NoIcon, QStringLiteral("关于 zopana"), aboutText, QMessageBox::Close, owner);
-        dialog.setTextFormat(Qt::RichText);
-        dialog.setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::TextSelectableByKeyboard);
-        dialog.setIconPixmap(windowIcon().pixmap(QSize(48, 48), owner->devicePixelRatioF()));
-        auto *licenses = dialog.addButton(actions_->get(PlayerActions::Licenses)->text(), QMessageBox::ActionRole);
-        licenses->setObjectName("aboutLicenses");
-        dialog.exec();
-        if (dialog.clickedButton() == licenses) showLicenses();
-    });
-    connect(action(PlayerActions::Licenses), &QAction::triggered, this, &MainWindow::showLicenses);
+    const auto showAbout = [this](AboutDialog::Page page) {
+        auto *owner = QApplication::activeWindow();
+        AboutDialog::show(owner ? owner : this, player_.runtimeVersion(), page);
+    };
+    connect(action(PlayerActions::About), &QAction::triggered, this, [showAbout] { showAbout(AboutDialog::Page::Overview); });
+    connect(action(PlayerActions::Licenses), &QAction::triggered, this, [showAbout] { showAbout(AboutDialog::Page::ThirdPartyLicenses); });
 
     setupMenus(*menu);
     const auto rotate = [this](int step) {
@@ -887,19 +860,6 @@ void MainWindow::updatePresentation()
     if (!loaded && playlist_->model().rowCount() && state_ == Player::State::Idle) actions_->get(PlayerActions::PlayPause)->setEnabled(true);
     actions_->get(PlayerActions::Stop)->setEnabled(loaded || state_ == Player::State::Loading);
     updateFraming();
-}
-
-void MainWindow::showLicenses()
-{
-    QDialog dialog(QApplication::activeWindow() ? QApplication::activeWindow() : this); dialog.setWindowTitle(QStringLiteral("第三方许可 · Lucide"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *text = new QPlainTextEdit; text->setReadOnly(true); text->setAccessibleName(QStringLiteral("Lucide 完整许可"));
-    QFile license(":/licenses/lucide.txt");
-    if (license.open(QIODevice::ReadOnly)) text->setPlainText(QString::fromUtf8(license.readAll()));
-    layout->addWidget(text);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close); layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.resize(720, 500); dialog.exec();
 }
 
 void MainWindow::updateTimeline()

@@ -11,6 +11,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
@@ -21,12 +22,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
-#include <QMessageBox>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QShortcutEvent>
 #include <QSignalSpy>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTest>
 #include <QTextDocument>
 #include <QWheelEvent>
@@ -36,7 +37,6 @@
 #include <mmdeviceapi.h>
 #include <psapi.h>
 #include <wrl/client.h>
-#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <stdexcept>
@@ -321,25 +321,20 @@ public:
 
     void about()
     {
-        bool licenseShown = false;
-        const auto inspectLicense = [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog) return;
-            const auto *text = dialog->findChild<QPlainTextEdit *>();
-            QFile license(":/licenses/lucide.txt");
-            licenseShown = text && license.open(QIODevice::ReadOnly) && text->toPlainText().trimmed() == QString::fromUtf8(license.readAll()).trimmed();
-            dialog->accept();
+        const auto showsLicense = [](const QPlainTextEdit *text, const QString &path) {
+            QFile license(path);
+            return text && text->isReadOnly() && license.open(QIODevice::ReadOnly | QIODevice::Text)
+                && text->toPlainText() == QString::fromUtf8(license.readAll());
         };
-        QTimer::singleShot(100, &window_, inspectLicense);
-        actions_->get(PlayerActions::Licenses)->trigger();
-        check("Help opens the complete bundled license", licenseShown);
-        licenseShown = false;
         QTimer::singleShot(100, &window_, [&] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *about = qobject_cast<QMessageBox *>(modal);
-            check("About opens a message box", about != nullptr);
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *tabs = dialog ? dialog->findChild<QTabWidget *>("aboutTabs") : nullptr;
+            const bool hasPages = tabs && tabs->count() == 3 && tabs->currentIndex() == 0;
+            check("About opens a three-tab dialog on the overview", hasPages);
+            const auto *about = hasPages ? tabs->widget(0)->findChild<QLabel *>("aboutDetails") : nullptr;
+            check("Overview contains build information", about != nullptr);
             if (!about) {
-                if (modal) modal->reject();
+                if (dialog) dialog->reject();
                 return;
             }
             QTextDocument document;
@@ -349,7 +344,8 @@ public:
             QString gitCommit = QString::fromLatin1(buildInfo.gitCommit);
             if (gitCommit.isEmpty()) gitCommit = QStringLiteral("未知");
             if (buildInfo.gitDirty) gitCommit += QStringLiteral("（有未提交改动）");
-            check("About shows the application version", lines.contains(QStringLiteral("zopana %1").arg(QString::fromLatin1(buildInfo.version))));
+            const auto *title = dialog->findChild<QLabel *>("aboutTitle");
+            check("About shows the application version", title && title->text() == QStringLiteral("zopana %1").arg(QString::fromLatin1(buildInfo.version)));
             check("About shows the build revision", lines.contains(QStringLiteral("Git 提交：%1").arg(gitCommit)));
             check("About shows the UTC build time", lines.contains(QStringLiteral("构建时间：%1").arg(QString::fromLatin1(buildInfo.buildTime))));
             check("About shows the runtime versions", !player_.runtimeVersion().isEmpty()
@@ -361,20 +357,47 @@ public:
             check("About shows the project copyright", lines.contains(QStringLiteral("Copyright © 2026 perillaroc")));
             check("About links to the GitHub project", !link.isNull()
                   && link.charFormat().anchorHref() == QStringLiteral("https://github.com/perillaroc/zopana"));
-            const auto labels = about->findChildren<QLabel *>();
-            const auto linkLabel = std::ranges::find(labels, about->text(), &QLabel::text);
-            check("About enables opening the project link in the browser", linkLabel != labels.cend() && (*linkLabel)->openExternalLinks()
-                  && (*linkLabel)->textInteractionFlags().testFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard));
+            check("About enables opening the project link in the browser", about->openExternalLinks()
+                  && about->textInteractionFlags().testFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard));
 
-            if (auto *button = about->findChild<QPushButton *>("aboutLicenses")) {
-                QTimer::singleShot(100, &window_, inspectLicense);
-                QTest::mouseClick(button, Qt::LeftButton);
-            } else {
-                about->reject();
+            QDir().mkpath(output_);
+            dialog->grab().save(output_ + "/about-overview.png");
+            const auto selectTab = [tabs](int index) {
+                QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier, tabs->tabBar()->tabRect(index).center());
+            };
+            selectTab(1);
+            check("Project license tab shows the full Apache license", tabs->currentIndex() == 1
+                  && showsLicense(qobject_cast<QPlainTextEdit *>(tabs->currentWidget()), QStringLiteral(":/licenses/zopana.txt")));
+
+            selectTab(2);
+            auto *documents = tabs->currentWidget()->findChild<QComboBox *>("thirdPartyDocuments");
+            const auto *license = tabs->currentWidget()->findChild<QPlainTextEdit *>("thirdPartyLicenseText");
+            check("Third-party documents are available in the same dialog", tabs->currentIndex() == 2 && documents && license);
+            if (documents && license) {
+                QStringList paths{":/licenses/sources.txt", ":/licenses/lgpl-3.0.txt", ":/licenses/gpl-3.0.txt", ":/licenses/lucide.txt"};
+                if (QFile::exists(":/licenses/libmpv.txt")) paths.append(":/licenses/libmpv.txt");
+                for (const auto &path : paths) {
+                    const int index = documents->findData(path);
+                    if (index >= 0) documents->setCurrentIndex(index);
+                    check("Third-party tab shows the complete " + path, index >= 0 && showsLicense(license, path));
+                }
+                QJsonArray documentNames;
+                for (int i = 0; i < documents->count(); ++i) documentNames.append(documents->itemText(i));
+                details_["thirdPartyDocuments"] = documentNames;
+                documents->setCurrentIndex(0);
+                dialog->grab().save(output_ + "/about-third-party.png");
             }
+            dialog->accept();
         });
         actions_->get(PlayerActions::About)->trigger();
-        check("About opens the complete bundled license", licenseShown);
+
+        QTimer::singleShot(100, &window_, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *tabs = dialog ? dialog->findChild<QTabWidget *>("aboutTabs") : nullptr;
+            check("Help opens About directly on the third-party licenses tab", tabs && tabs->currentIndex() == 2);
+            if (dialog) dialog->accept();
+        });
+        actions_->get(PlayerActions::Licenses)->trigger();
     }
 
     void stress()
