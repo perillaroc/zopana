@@ -183,9 +183,12 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
                                          "Qt Widgets %4 · %5\n图标：Lucide（ISC / Feather MIT）")
             .arg(QString::fromLatin1(buildInfo.version), gitCommit, QString::fromLatin1(buildInfo.buildTime),
                  QString::fromLatin1(qVersion()), mpvVersion);
-        QMessageBox dialog(QMessageBox::NoIcon, QStringLiteral("关于 zopana"), text, QMessageBox::Close, owner);
-        dialog.setTextFormat(Qt::PlainText);
-        dialog.setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+        const auto aboutText = text.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>"))
+            + QStringLiteral("<br><br>Copyright © 2026 perillaroc<br>"
+                             "项目主页 <a href=\"https://github.com/perillaroc/zopana\">github.com/perillaroc/zopana</a>");
+        QMessageBox dialog(QMessageBox::NoIcon, QStringLiteral("关于 zopana"), aboutText, QMessageBox::Close, owner);
+        dialog.setTextFormat(Qt::RichText);
+        dialog.setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::TextSelectableByKeyboard);
         dialog.setIconPixmap(windowIcon().pixmap(QSize(48, 48), owner->devicePixelRatioF()));
         auto *licenses = dialog.addButton(actions_->get(PlayerActions::Licenses)->text(), QMessageBox::ActionRole);
         licenses->setObjectName("aboutLicenses");

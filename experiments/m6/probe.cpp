@@ -18,6 +18,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QInputMethodEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMessageBox>
@@ -27,6 +28,7 @@
 #include <QShortcutEvent>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTextDocument>
 #include <QWheelEvent>
 #include <windows.h>
 #include <audiopolicy.h>
@@ -34,6 +36,7 @@
 #include <mmdeviceapi.h>
 #include <psapi.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <stdexcept>
@@ -339,7 +342,9 @@ public:
                 if (modal) modal->reject();
                 return;
             }
-            const auto text = about->text();
+            QTextDocument document;
+            document.setHtml(about->text());
+            const auto text = document.toPlainText();
             const auto lines = text.split('\n');
             QString gitCommit = QString::fromLatin1(buildInfo.gitCommit);
             if (gitCommit.isEmpty()) gitCommit = QStringLiteral("未知");
@@ -351,6 +356,16 @@ public:
                   && lines.contains(QStringLiteral("Qt Widgets %1 · %2").arg(QString::fromLatin1(qVersion()), player_.runtimeVersion())));
             check("About build information can be selected", about->textInteractionFlags().testFlag(Qt::TextSelectableByMouse));
             details_["about"] = text;
+
+            const auto link = document.find(QStringLiteral("github.com/perillaroc/zopana"));
+            check("About shows the project copyright", lines.contains(QStringLiteral("Copyright © 2026 perillaroc")));
+            check("About links to the GitHub project", !link.isNull()
+                  && link.charFormat().anchorHref() == QStringLiteral("https://github.com/perillaroc/zopana"));
+            const auto labels = about->findChildren<QLabel *>();
+            const auto linkLabel = std::ranges::find(labels, about->text(), &QLabel::text);
+            check("About enables opening the project link in the browser", linkLabel != labels.cend() && (*linkLabel)->openExternalLinks()
+                  && (*linkLabel)->textInteractionFlags().testFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard));
+
             if (auto *button = about->findChild<QPushButton *>("aboutLicenses")) {
                 QTimer::singleShot(100, &window_, inspectLicense);
                 QTest::mouseClick(button, Qt::LeftButton);
