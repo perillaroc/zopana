@@ -30,6 +30,7 @@ public:
     ~Player() override;
     bool initialize();
     mpv_handle *handle() const { return handle_; }
+    const QString &runtimeVersion() const { return runtimeVersion_; }
     void setRendererReady(bool ready);
     void openFile(const QString &path, quint64 itemId = 0, const QStringList &subtitles = {}, bool automatic = false);
     quint64 itemId() const { return itemId_; }
@@ -181,6 +182,7 @@ private:
     void finishCurrentPlayback(PlaybackIdentity playback, CompletionReason reason);
 
     mpv_handle *handle_ = nullptr;
+    QString runtimeVersion_;
     bool closing_ = false;
     bool rendererReady_ = false;
     bool loadPending_ = false;

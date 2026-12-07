@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "buildinfo.h"
 #include "controlbar.h"
 #include "controlwindow.h"
 #include "playeractions.h"
@@ -170,9 +171,21 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
     connect(action(PlayerActions::About), &QAction::triggered, this, [this] {
         QWidget *owner = QApplication::activeWindow() ? QApplication::activeWindow() : this;
-        QMessageBox dialog(QMessageBox::NoIcon, QStringLiteral("关于 zopana"),
-                           QStringLiteral("zopana\n本地视频播放与画面细节观察\nQt Widgets · libmpv\n图标：Lucide（ISC / Feather MIT）"),
-                           QMessageBox::Close, owner);
+        QString gitCommit = QString::fromLatin1(buildInfo.gitCommit);
+        if (gitCommit.isEmpty())
+            gitCommit = QStringLiteral("未知");
+        else if (buildInfo.gitDirty)
+            gitCommit += QStringLiteral("（有未提交改动）");
+        const QString mpvVersion = player_.runtimeVersion().isEmpty()
+            ? QStringLiteral("libmpv（版本未知）") : player_.runtimeVersion();
+        const auto text = QStringLiteral("zopana %1\n本地视频播放与画面细节观察\n\n"
+                                         "Git 提交：%2\n构建时间：%3\n"
+                                         "Qt Widgets %4 · %5\n图标：Lucide（ISC / Feather MIT）")
+            .arg(QString::fromLatin1(buildInfo.version), gitCommit, QString::fromLatin1(buildInfo.buildTime),
+                 QString::fromLatin1(qVersion()), mpvVersion);
+        QMessageBox dialog(QMessageBox::NoIcon, QStringLiteral("关于 zopana"), text, QMessageBox::Close, owner);
+        dialog.setTextFormat(Qt::PlainText);
+        dialog.setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
         dialog.setIconPixmap(windowIcon().pixmap(QSize(48, 48), owner->devicePixelRatioF()));
         auto *licenses = dialog.addButton(actions_->get(PlayerActions::Licenses)->text(), QMessageBox::ActionRole);
         licenses->setObjectName("aboutLicenses");

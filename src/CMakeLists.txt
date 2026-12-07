@@ -1,4 +1,19 @@
+find_package(Git QUIET)
+set(zopana_build_info_source "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/buildinfo.cpp")
+add_custom_target(zopana_build_info
+    COMMAND "${CMAKE_COMMAND}"
+        "-DOUTPUT=${zopana_build_info_source}"
+        "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+        "-DVERSION=${PROJECT_VERSION}"
+        "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+        -P "${PROJECT_SOURCE_DIR}/cmake/generate-build-info.cmake"
+    BYPRODUCTS "${zopana_build_info_source}"
+    COMMENT "Recording Zopana build information"
+    VERBATIM
+)
+
 add_library(zopana_core STATIC
+    "${zopana_build_info_source}" ui/buildinfo.h
     ui/mainwindow.cpp ui/mainwindow.h ui/windowsizing.h
     playback/player.cpp playback/player.h playback/skippolicy.h
     video/viewgeometry.h
@@ -26,6 +41,7 @@ add_library(zopana_core STATIC
     settings/settingsdialog.cpp settings/settingsdialog.h
     ../resources/player.qrc
 )
+add_dependencies(zopana_core zopana_build_info)
 set_target_properties(zopana_core PROPERTIES AUTOMOC ON AUTORCC ON)
 target_compile_features(zopana_core PUBLIC cxx_std_20)
 target_compile_options(zopana_core PRIVATE /utf-8)

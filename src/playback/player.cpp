@@ -123,6 +123,10 @@ bool Player::initialize()
         || !check("observe mute", mpv_observe_property(handle_, 0, "mute", MPV_FORMAT_FLAG)))
         return false;
 
+    if (auto *version = mpv_get_property_string(handle_, "mpv-version")) {
+        runtimeVersion_ = QString::fromUtf8(version);
+        mpv_free(version);
+    }
     for (const auto *name : globalProperties)
         mpv_observe_property(handle_, 0, name, MPV_FORMAT_NODE);
     std::fputs("libmpv view: video-zoom=0,video-pan-x=0,video-pan-y=0 (fixed)\n", stderr);

@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "buildinfo.h"
 #include "playeractions.h"
 #include "playlisthost.h"
 #include "playlistcontroller.h"
@@ -19,6 +20,7 @@
 #include <QInputMethodEvent>
 #include <QLineEdit>
 #include <QListView>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -284,31 +286,7 @@ public:
             {"observedCommit", !composition.commit.isEmpty()}, {"keyboardLanguage", int(LOWORD(reinterpret_cast<quintptr>(GetKeyboardLayout(0))))}};
         edit.hide();
 
-        bool licenseShown = false;
-        const auto inspectLicense = [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog) return;
-            const auto *text = dialog->findChild<QPlainTextEdit *>();
-            QFile license(":/licenses/lucide.txt");
-            licenseShown = text && license.open(QIODevice::ReadOnly) && text->toPlainText().trimmed() == QString::fromUtf8(license.readAll()).trimmed();
-            dialog->accept();
-        };
-        QTimer::singleShot(100, &window_, inspectLicense);
-        actions_->get(PlayerActions::Licenses)->trigger();
-        check("Help opens the complete bundled license", licenseShown);
-        licenseShown = false;
-        QTimer::singleShot(100, &window_, [&] {
-            auto *about = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!about) return;
-            if (auto *button = about->findChild<QPushButton *>("aboutLicenses")) {
-                QTimer::singleShot(100, &window_, inspectLicense);
-                QTest::mouseClick(button, Qt::LeftButton);
-            } else {
-                about->reject();
-            }
-        });
-        actions_->get(PlayerActions::About)->trigger();
-        check("About opens the complete bundled license", licenseShown);
+        about();
 
         auto *queue = window_.findChild<PlaylistPanel *>()->view();
         host_->setVisible(true, false);
@@ -336,6 +314,52 @@ public:
             }
         }
         check("no ambiguous shortcut in either window", events.ambiguous == 0);
+    }
+
+    void about()
+    {
+        bool licenseShown = false;
+        const auto inspectLicense = [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            const auto *text = dialog->findChild<QPlainTextEdit *>();
+            QFile license(":/licenses/lucide.txt");
+            licenseShown = text && license.open(QIODevice::ReadOnly) && text->toPlainText().trimmed() == QString::fromUtf8(license.readAll()).trimmed();
+            dialog->accept();
+        };
+        QTimer::singleShot(100, &window_, inspectLicense);
+        actions_->get(PlayerActions::Licenses)->trigger();
+        check("Help opens the complete bundled license", licenseShown);
+        licenseShown = false;
+        QTimer::singleShot(100, &window_, [&] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *about = qobject_cast<QMessageBox *>(modal);
+            check("About opens a message box", about != nullptr);
+            if (!about) {
+                if (modal) modal->reject();
+                return;
+            }
+            const auto text = about->text();
+            const auto lines = text.split('\n');
+            QString gitCommit = QString::fromLatin1(buildInfo.gitCommit);
+            if (gitCommit.isEmpty()) gitCommit = QStringLiteral("未知");
+            if (buildInfo.gitDirty) gitCommit += QStringLiteral("（有未提交改动）");
+            check("About shows the application version", lines.contains(QStringLiteral("zopana %1").arg(QString::fromLatin1(buildInfo.version))));
+            check("About shows the build revision", lines.contains(QStringLiteral("Git 提交：%1").arg(gitCommit)));
+            check("About shows the UTC build time", lines.contains(QStringLiteral("构建时间：%1").arg(QString::fromLatin1(buildInfo.buildTime))));
+            check("About shows the runtime versions", !player_.runtimeVersion().isEmpty()
+                  && lines.contains(QStringLiteral("Qt Widgets %1 · %2").arg(QString::fromLatin1(qVersion()), player_.runtimeVersion())));
+            check("About build information can be selected", about->textInteractionFlags().testFlag(Qt::TextSelectableByMouse));
+            details_["about"] = text;
+            if (auto *button = about->findChild<QPushButton *>("aboutLicenses")) {
+                QTimer::singleShot(100, &window_, inspectLicense);
+                QTest::mouseClick(button, Qt::LeftButton);
+            } else {
+                about->reject();
+            }
+        });
+        actions_->get(PlayerActions::About)->trigger();
+        check("About opens the complete bundled license", licenseShown);
     }
 
     void stress()
@@ -584,6 +608,7 @@ int main(int argc, char **argv)
         Probe probe(app.arguments()[2], app.arguments()[3]);
         try {
             if (app.arguments()[1] == "shortcuts") probe.shortcuts();
+            else if (app.arguments()[1] == "about") probe.about();
             else if (app.arguments()[1] == "stress") probe.stress();
             else return 2;
         } catch (const std::exception &error) { probe.check(QString::fromUtf8(error.what()), false); }
