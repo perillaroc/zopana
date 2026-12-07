@@ -48,6 +48,6 @@ To validate the installer, use a standard account on clean Windows 11 x64. Insta
 
 ## Third-party dependencies and licenses
 
-The player uses icons from Lucide. Open **Help → Third-party Licenses** (帮助 → 第三方许可) for the full ISC and Feather MIT texts. The package also includes them in `notices/lucide-LICENSE.txt`.
+The player uses icons from Lucide. Open **Help → About zopana → Third-party Licenses** (帮助 → 关于 zopana → 第三方许可) for the full ISC and Feather MIT texts. The package also includes them in `notices/lucide-LICENSE.txt`.
 
 `notices/SOURCES.txt` identifies the dependency versions, source code, and build origins. The same directory contains the libmpv SDK license, the Qt LGPLv3 and GPLv3 texts, and the two Qt component SPDX inventories. Before publishing, verify the distribution materials for the third-party components.

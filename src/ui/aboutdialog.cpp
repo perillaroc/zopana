@@ -90,7 +90,7 @@ QWidget *thirdPartyPage()
 }
 
 namespace AboutDialog {
-void show(QWidget *parent, const QString &mpvVersion, Page initialPage)
+void show(QWidget *parent, const QString &mpvVersion)
 {
     QDialog dialog(parent);
     dialog.setObjectName("aboutDialog");
@@ -123,10 +123,7 @@ void show(QWidget *parent, const QString &mpvVersion, Page initialPage)
     auto *license = licenseView(QStringLiteral("Apache License 2.0 全文"));
     license->setPlainText(licenseContent(QStringLiteral(":/licenses/zopana.txt")));
     tabs->addTab(license, QStringLiteral("项目许可"));
-    auto *thirdParty = thirdPartyPage();
-    tabs->addTab(thirdParty, QStringLiteral("第三方许可"));
-    if (initialPage == Page::ThirdPartyLicenses)
-        tabs->setCurrentWidget(thirdParty);
+    tabs->addTab(thirdPartyPage(), QStringLiteral("第三方许可"));
     layout->addWidget(tabs);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);

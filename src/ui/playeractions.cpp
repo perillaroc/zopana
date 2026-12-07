@@ -23,7 +23,6 @@ constexpr Definition definitions[] = {
     {"window.fullscreen", "全屏", "maximize"}, {"window.escape", "返回", ""},
     {"view.mode.feature", "缩放拖动", "move"}, {"view.mode.standard", "常规播放", "mouse-pointer-2"},
     {"app.quit", "退出", ""}, {"window.about", "关于 zopana", "info"},
-    {"window.licenses", "第三方许可", "file-text"},
     {"play.stop", "停止", "square"},
     {"seek.backSmall", "后退", "skip-back"}, {"seek.forwardSmall", "前进", "skip-forward"},
     {"seek.backMedium", "后退", ""}, {"seek.forwardMedium", "前进", ""},

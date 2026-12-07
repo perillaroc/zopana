@@ -22,6 +22,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
 #include <QShortcutEvent>
@@ -37,6 +38,7 @@
 #include <mmdeviceapi.h>
 #include <psapi.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <stdexcept>
@@ -321,6 +323,13 @@ public:
 
     void about()
     {
+        auto *aboutAction = actions_->get(PlayerActions::About);
+        const auto *helpMenu = window_.findChild<QMenu *>("helpMenu");
+        const auto helpActions = helpMenu ? helpMenu->actions() : QList<QAction *>{};
+        check("Help exposes About as the license entry", helpActions.contains(aboutAction)
+              && std::ranges::none_of(helpActions, [](const QAction *action) {
+                  return action->objectName() == "window.licenses" || action->text() == QStringLiteral("第三方许可");
+              }));
         const auto showsLicense = [](const QPlainTextEdit *text, const QString &path) {
             QFile license(path);
             return text && text->isReadOnly() && license.open(QIODevice::ReadOnly | QIODevice::Text)
@@ -389,15 +398,7 @@ public:
             }
             dialog->accept();
         });
-        actions_->get(PlayerActions::About)->trigger();
-
-        QTimer::singleShot(100, &window_, [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *tabs = dialog ? dialog->findChild<QTabWidget *>("aboutTabs") : nullptr;
-            check("Help opens About directly on the third-party licenses tab", tabs && tabs->currentIndex() == 2);
-            if (dialog) dialog->accept();
-        });
-        actions_->get(PlayerActions::Licenses)->trigger();
+        aboutAction->trigger();
     }
 
     void stress()

@@ -48,6 +48,6 @@ $expected = ((Get-Content .\zopana-windows-x64.zip.sha256 -Raw).Trim() -split '\
 
 ## 第三方依赖与许可
 
-功能图标来自 Lucide。完整的 ISC 与 Feather MIT 许可可在应用内通过「帮助 → 第三方许可」查看，随包副本位于 `notices/lucide-LICENSE.txt`。
+功能图标来自 Lucide。完整的 ISC 与 Feather MIT 许可可在应用内通过「帮助 → 关于 zopana → 第三方许可」查看，随包副本位于 `notices/lucide-LICENSE.txt`。
 
 包内 `notices/SOURCES.txt` 列出依赖版本、源码和构建来源，同目录收录 libmpv SDK 的许可、Qt 的 LGPLv3/GPLv3 文本和两份 Qt 组件 SPDX 清单。对外发布前需核对第三方组件的分发材料。

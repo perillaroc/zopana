@@ -163,12 +163,10 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，双击播放或暂停，拖动窗口"), 2000);
     });
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
-    const auto showAbout = [this](AboutDialog::Page page) {
+    connect(action(PlayerActions::About), &QAction::triggered, this, [this] {
         auto *owner = QApplication::activeWindow();
-        AboutDialog::show(owner ? owner : this, player_.runtimeVersion(), page);
-    };
-    connect(action(PlayerActions::About), &QAction::triggered, this, [showAbout] { showAbout(AboutDialog::Page::Overview); });
-    connect(action(PlayerActions::Licenses), &QAction::triggered, this, [showAbout] { showAbout(AboutDialog::Page::ThirdPartyLicenses); });
+        AboutDialog::show(owner ? owner : this, player_.runtimeVersion());
+    });
 
     setupMenus(*menu);
     const auto rotate = [this](int step) {
@@ -461,7 +459,7 @@ void MainWindow::setupMenus(PlayerMenu &menu)
     menu.addSeparator();
     menu.addAction(actions_->get(Id::Settings));
     auto *help = menu.submenu(QStringLiteral("帮助"), "helpMenu", "info");
-    actions_->addMenuActions(*help, {Id::Shortcuts, Id::About, Id::Licenses});
+    actions_->addMenuActions(*help, {Id::Shortcuts, Id::About});
     menu.addSeparator();
     menu.addAction(actions_->get(Id::Quit));
 }

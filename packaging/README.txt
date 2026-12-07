@@ -33,4 +33,4 @@ https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
 zopana 自有源码采用 Apache License 2.0（Apache-2.0），完整许可文本见同目录的 LICENSE。
 
 第三方许可
-notices/SOURCES.txt 列出依赖版本、来源和许可材料，notices/manifest.json 记录随包文件的大小及 SHA-256。Lucide 图标的完整 ISC 与 Feather MIT 许可可在「帮助 → 第三方许可」查看，也随包保存在 notices/lucide-LICENSE.txt。
+notices/SOURCES.txt 列出依赖版本、来源和许可材料，notices/manifest.json 记录随包文件的大小及 SHA-256。Lucide 图标的完整 ISC 与 Feather MIT 许可可在「帮助 → 关于 zopana → 第三方许可」查看，也随包保存在 notices/lucide-LICENSE.txt。

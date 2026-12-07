@@ -24,7 +24,7 @@ class PlayerActions final : public QObject
     Q_OBJECT
 public:
     enum Id { Open, Retry, PlayPause, ResetView, Fullscreen, Escape,
-              FeatureMode, StandardMode, Quit, About, Licenses,
+              FeatureMode, StandardMode, Quit, About,
               Stop, BackSmall, ForwardSmall, BackMedium, ForwardMedium, BackLarge, ForwardLarge,
               SeekStart, SeekEnd, SeekGoto, VolumeUp, VolumeDown, Mute, InputMode, ZoomIn, ZoomOut, Shortcuts,
               Add, AddFolder, CancelScan, Previous, Next, Playlist, PlaylistMode, ClosePlaylist,
