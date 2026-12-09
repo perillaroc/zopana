@@ -66,16 +66,21 @@ void FolderScanner::cancel()
 }
 void FolderScanner::start(const QString &directory)
 {
-    scan(directory, Scope::Media);
+    scan({directory}, Scope::Media);
+}
+
+void FolderScanner::startDrop(const QStringList &paths)
+{
+    scan(paths, Scope::DroppedVideos);
 }
 
 void FolderScanner::startRelated(const QString &videoPath, bool allVideos)
 {
     const QFileInfo video(videoPath);
-    scan(video.absolutePath(), allVideos ? Scope::AllVideos : Scope::SimilarVideos, video.absoluteFilePath());
+    scan({video.absolutePath()}, allVideos ? Scope::AllVideos : Scope::SimilarVideos, video.absoluteFilePath());
 }
 
-void FolderScanner::scan(const QString &directory, Scope scope, const QString &videoPath)
+void FolderScanner::scan(const QStringList &paths, Scope scope, const QString &videoPath)
 {
     cancel();
     auto token = std::make_shared<std::atomic_bool>(false); active_ = token; emit busyChanged(true);
@@ -84,10 +89,10 @@ void FolderScanner::scan(const QString &directory, Scope scope, const QString &v
         if (active_ == token) { const auto result = watcher->result(); active_.reset(); emit busyChanged(false); emit completed(result.paths, result.ignored); }
         watcher->deleteLater();
     });
-    watcher->setFuture(QtConcurrent::run([directory, scope, videoPath, token] {
+    watcher->setFuture(QtConcurrent::run([paths, scope, videoPath, token] {
         ScanResult result;
         std::optional<SeriesKey> anchor;
-        if (scope != Scope::Media) {
+        if (scope == Scope::AllVideos || scope == Scope::SimilarVideos) {
             const QFileInfo video(videoPath);
             if (!MediaFiles::video(videoPath) || !video.isFile() || !video.isReadable()) return result;
             if (scope == Scope::SimilarVideos) {
@@ -98,23 +103,34 @@ void FolderScanner::scan(const QString &directory, Scope scope, const QString &v
                 }
             }
         }
-        QDirIterator iterator(directory, QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::NoIteratorFlags);
-        while (iterator.hasNext() && !token->load()) {
-            const QString path = iterator.next();
-            const bool supported = scope == Scope::Media ? MediaFiles::media(path) : MediaFiles::video(path);
-            const auto file = iterator.fileInfo();
-            if (supported && file.isReadable() && (!anchor || seriesKey(file) == anchor))
-                result.paths.append(path);
-            else
-                ++result.ignored;
-        }
         const QLocale locale;
         QCollator collator(locale.language() == QLocale::C ? QLocale(QLocale::English) : locale);
         collator.setNumericMode(true); collator.setCaseSensitivity(Qt::CaseInsensitive);
-        if (!token->load()) std::stable_sort(result.paths.begin(), result.paths.end(), [&](const QString &left, const QString &right) {
+        const auto naturalOrder = [&](const QString &left, const QString &right) {
             const int comparison = collator.compare(QFileInfo(left).fileName(), QFileInfo(right).fileName());
             return comparison ? comparison < 0 : left < right;
-        });
+        };
+        for (const auto &input : paths) {
+            if (token->load()) break;
+            if (scope == Scope::DroppedVideos && !QFileInfo(input).isDir()) {
+                result.paths.append(input);
+                continue;
+            }
+            QStringList files;
+            QDirIterator iterator(input, QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::NoIteratorFlags);
+            while (!token->load() && iterator.hasNext()) {
+                const QString path = iterator.next();
+                const bool supported = scope == Scope::Media ? MediaFiles::media(path) : MediaFiles::video(path);
+                const auto file = iterator.fileInfo();
+                if (supported && file.isReadable() && (!anchor || seriesKey(file) == anchor))
+                    files.append(path);
+                else
+                    ++result.ignored;
+            }
+            if (token->load()) break;
+            std::stable_sort(files.begin(), files.end(), naturalOrder);
+            result.paths.append(files);
+        }
         return result;
     }));
 }

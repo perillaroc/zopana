@@ -60,4 +60,4 @@ Click **Full Screen**, press **F11**, or press **Enter** over the video to toggl
 
 Click **Maximize** to fill the screen and cover the taskbar with both bars always visible. Click **Restore** to return to a regular window. If you enter full screen from the maximized view, exiting full screen returns you to that view. Double-click the picture to pause or resume playback.
 
-**Esc** first cancels a drag or closes an open menu or playlist overlay. Press it in full screen with those controls closed to return to the previous window state.
+**Esc** first cancels a drag or closes an open menu or playlist overlay. In immersive full screen, it returns to the previous window state. In windowed or maximized playback, it pauses playback and minimizes the window to the taskbar.

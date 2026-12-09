@@ -45,6 +45,7 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -150,7 +151,9 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (QApplication::activeWindow() == playlistHost_->window()) return;
         if (controls_->cancelSeekPreview() || video_->cancelInput()) { revealControls(); return; }
         if (playlistHost_->dismissOverlay()) return;
-        if (isImmersiveFullscreen()) toggleFullscreen();
+        if (isImmersiveFullscreen()) { toggleFullscreen(); return; }
+        player_.setPaused(true);
+        showMinimized();
     });
     connect(action(PlayerActions::FeatureMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Feature);
@@ -1078,8 +1081,22 @@ void MainWindow::setupPlaylist()
     connect(&playlist_->model(), &QAbstractItemModel::modelAboutToBeReset, scanner_, &FolderScanner::cancel);
     connect(scanner_, &FolderScanner::busyChanged, panel_, &PlaylistPanel::setScanning);
     connect(scanner_, &FolderScanner::busyChanged, this, [this](bool busy) { actions_->get(PlayerActions::CancelScan)->setEnabled(busy); });
-    connect(scanner_, &FolderScanner::canceled, this, [this] { surface_->showOsd("queue", QStringLiteral("已取消文件夹扫描")); });
+    connect(scanner_, &FolderScanner::canceled, this, [this] {
+        folderDrop_.reset();
+        surface_->showOsd("queue", QStringLiteral("已取消文件夹扫描"));
+    });
     connect(scanner_, &FolderScanner::completed, this, [this](const QStringList &paths, int ignored) {
+        if (const auto drop = std::exchange(folderDrop_, std::nullopt)) {
+            if (paths.isEmpty()) {
+                surface_->showOsd("drop", QStringLiteral("文件夹中没有可导入的视频。"), 3000);
+                return;
+            }
+            if (!playlist_->addFiles(paths, drop->replace, playlist_->model().rowOf(drop->beforeId)).isEmpty()) {
+                playlistHost_->setVisible(true, false);
+                if (QApplication::activeWindow() == this) video_->setFocus();
+            }
+            return;
+        }
         if (!paths.isEmpty()) { playlist_->addFiles(paths, false); playlistHost_->setVisible(true, false); }
         surface_->showOsd("queue", QStringLiteral("扫描到 %1 个媒体文件，忽略 %2 个其他或不可读文件。").arg(paths.size()).arg(ignored), 3000);
     });
@@ -1154,6 +1171,11 @@ void MainWindow::ingestUrls(const QList<QUrl> &urls, bool replace, int row)
     }
     const auto ignored = urls.size() - paths.size();
     if (ignored) surface_->showOsd("drop", QStringLiteral("已跳过 %1 个非本地路径。").arg(ignored), 3000);
+    if (std::ranges::any_of(paths, [](const QString &path) { return QFileInfo(path).isDir(); })) {
+        scanner_->startDrop(paths);
+        folderDrop_ = FolderDrop{replace, playlist_->model().idAt(row)};
+        return;
+    }
     ingestPaths(paths, replace, row);
 }
 

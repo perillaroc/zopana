@@ -21,6 +21,7 @@ Set-Location 'D:\影片'
 | Click **Add Files** (添加文件) or press **Ctrl+Shift+O** | Append to the playlist while the current item plays. An empty list shows the button in the center. |
 | Drop files onto the video area | Replace the playlist by default. Hold **Ctrl** to append. |
 | Drop files onto the playlist | Append the files or insert them at the marker. |
+| Drop a folder | Scan one directory level in the background and add supported videos in natural filename order. The same replace, append, and insert rules apply. |
 | Choose **Add Folder** (添加文件夹) | Scan one directory level in the background, sort naturally by filename, and skip duplicates. You can cancel the scan. |
 
 The default filters for **Open File** and **Add Media Files** (添加媒体文件) include M2TS, WMV, and Opus. When you import media and subtitles together, matching subtitles attach to the first media file added. You can also drop a subtitle onto the player during playback.

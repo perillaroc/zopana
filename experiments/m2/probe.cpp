@@ -22,6 +22,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QSlider>
 #include <QTableWidget>
 #include <QTest>
@@ -419,6 +420,31 @@ public:
         check("OSD is a mouse-transparent sibling outside video FBO", osd->parentWidget() == video->parentWidget() && osd->testAttribute(Qt::WA_TransparentForMouseEvents));
         check("production OSD stays outside framebuffer and passes pointer to video", osd->isVisible() && video->grabFramebuffer() == beforeOsd && video->parentWidget()->childAt(osd->geometry().center()) == video);
     }
+    void escapeMinimizes()
+    {
+        open("grid.mp4");
+        const auto handle = reinterpret_cast<HWND>(window.winId());
+        player.setPaused(false);
+        require("playing before fullscreen Escape", until([&] { return !flag("pause"); }));
+        key(Qt::Key_F11);
+        require("entered fullscreen before Escape", window.isFullScreen());
+        key(Qt::Key_Escape);
+        check("fullscreen Escape exits without pausing or minimizing", !window.isFullScreen() && !IsIconic(handle) && !flag("pause"));
+        for (const auto maximized : {false, true}) {
+            if (maximized) widget<QToolButton>("windowMaximizeButton")->click();
+            video->setFocus();
+            const auto mode = maximized ? QStringLiteral("maximized playback") : QStringLiteral("windowed playback");
+            require("playing before Escape in " + mode, until([&] { return !flag("pause"); }));
+            key(Qt::Key_Escape);
+            require("Escape pauses and minimizes " + mode, until([&] { return IsIconic(handle) && flag("pause"); }));
+            ShowWindow(handle, SW_RESTORE);
+            window.activateWindow();
+            require("restored window active", QTest::qWaitForWindowActive(&window));
+            check("restoring keeps playback paused in " + mode, flag("pause") && window.isFullScreen() == maximized);
+            player.setPaused(false);
+        }
+        widget<QToolButton>("windowMaximizeButton")->click();
+    }
     void dropping()
     {
         drop({fixtures + "/grid.mp4", fixtures + "/audio.m4a"});
@@ -429,11 +455,13 @@ public:
         check("multiple media drop retains every item", queue->model().rowCount() == 2);
         drop({"https://example.invalid/file.mp4"}); check("remote URL drop rejected", path == current && widget<QLabel>("playerOsd")->text().contains(QStringLiteral("本地")));
         const auto currentId = queue->model().currentId();
-        drop({fixtures});
+        QTemporaryDir folder;
+        require("prepare empty folder drop", folder.isValid());
+        drop({folder.path()});
         auto *osd = widget<QLabel>("playerOsd");
-        check("folder drop shows import guidance and preserves the playlist and paused video",
-              osd->isVisible() && osd->text().contains(QStringLiteral("已跳过 1 个文件夹"))
-              && osd->text().contains(QStringLiteral("添加文件夹"))
+        require("empty folder drop gives feedback", until([&] { return osd->text().contains(QStringLiteral("没有可导入的视频")); }));
+        check("empty folder drop preserves the playlist and paused video",
+              osd->isVisible()
               && queue->model().rowCount() == 2 && queue->model().currentId() == currentId
               && path == current && flag("pause"), {{"notice", osd->text()}});
         drop({fixtures + "/grid.mp4"}, Qt::ControlModifier); check("Ctrl append deduplicates without replacing current", path == current && queue->model().rowCount() == 2);
@@ -442,6 +470,10 @@ public:
             require(QString("single %1 subtitle drop confirmed").arg(extension), until([&] { return loaded.count() == 1; }));
             check("subtitle drop preserves media and pause", path == current && flag("pause"));
         }
+        require("prepare Ctrl folder drop", QFile::copy(fixtures + "/portrait.mp4", folder.filePath("extra.MP4")));
+        drop({folder.path()}, Qt::ControlModifier);
+        require("Ctrl folder drop appends the video", until([&] { return queue->model().rowCount() == 3; }));
+        check("Ctrl folder drop preserves paused playback", queue->model().currentId() == currentId && path == current && flag("pause"));
         drop({fixtures + "/portrait.mp4"}); require("single media drop opens file", until([this] { return state == Player::State::Loaded && path.endsWith("portrait.mp4"); }));
         auto *slider = widget<QSlider>("seekSlider"); QTest::qWait(100); QSignalSpy requests(&player, &Player::seekRequested);
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center()); player.openFile(fixtures + "/broken.mkv");
@@ -453,7 +485,7 @@ public:
         open();
         for (const auto size : {QSize(1120, 720), QSize(800, 500), QSize(640, 400)}) { window.resize(size); QTest::qWait(60); screenshot(QString("m2-%1x%2").arg(size.width()).arg(size.height())); }
     }
-    void run() { parser(); playback(); audioAndView(); mouse(); timelineAndDialogs(); fullscreen(); dropping(); }
+    void run() { parser(); playback(); audioAndView(); mouse(); timelineAndDialogs(); fullscreen(); escapeMinimizes(); dropping(); }
     bool save()
     {
         bool passed = true; for (const auto &value : checks) passed &= value.toObject()["passed"].toBool();

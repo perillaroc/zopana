@@ -105,6 +105,8 @@ private:
     PlaylistPanel *panel_ = nullptr;
     PlaylistHost *playlistHost_ = nullptr;
     FolderScanner *scanner_ = nullptr;
+    struct FolderDrop { bool replace; quint64 beforeId; };
+    std::optional<FolderDrop> folderDrop_;
     RelatedVideoMode relatedVideoMode_ = RelatedVideoMode::SimilarNames;
     Player::State state_ = Player::State::Idle;
     QString path_;

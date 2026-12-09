@@ -20,7 +20,7 @@ struct Definition { const char *id; const char *text; const char *icon; };
 constexpr Definition definitions[] = {
     {"file.open", "打开文件…", "folder-open"}, {"file.retry", "重试当前文件", "refresh-cw"},
     {"play.toggle", "播放", "play"}, {"view.reset", "恢复适窗", "scan"},
-    {"window.fullscreen", "全屏", "maximize"}, {"window.escape", "返回", ""},
+    {"window.fullscreen", "全屏", "maximize"}, {"window.escape", "返回或暂停并最小化", ""},
     {"view.mode.feature", "缩放拖动", "move"}, {"view.mode.standard", "常规播放", "mouse-pointer-2"},
     {"app.quit", "退出", ""}, {"window.about", "关于 zopana", "info"},
     {"play.stop", "停止", "square"},
@@ -411,7 +411,7 @@ QString PlayerActions::bindingError(const QString &id,const QStringList &keys) c
 {
     QAction *action=nullptr; for(auto *a:actions_) if(a->objectName()==id) action=a;
     if(!action) return QStringLiteral("未知命令");
-    if(action==get(Fullscreen) || action==get(Escape)) return QStringLiteral("F11、Enter 和 Esc 保留为全屏及退出兜底");
+    if(action==get(Fullscreen) || action==get(Escape)) return QStringLiteral("F11、Enter 和 Esc 是保留快捷键");
     if(keys.size()>2 && keys!=defaults_.value(id).toStringList()) return QStringLiteral("每个命令最多两个组合键");
     for(const auto &text:keys) {
         const auto sequence=QKeySequence::fromString(text,QKeySequence::PortableText);
