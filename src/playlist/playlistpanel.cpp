@@ -1,4 +1,5 @@
 #include "playlistpanel.h"
+#include "playbackdialogs.h"
 #include "playlistmodel.h"
 #include "playeractions.h"
 #include "playermenu.h"
@@ -164,9 +165,31 @@ class PlaylistDelegate final : public QStyledItemDelegate
 public: using QStyledItemDelegate::QStyledItemDelegate;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
-        QStyleOptionViewItem item(option); initStyleOption(&item, index);
-        item.text = QStringLiteral("%1  %2").arg(index.row() + 1).arg(item.text);
-        (item.widget ? item.widget->style() : QApplication::style())->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
+        QStyleOptionViewItem item(option);
+        initStyleOption(&item, index);
+        const int digits = qMax(2, int(QString::number(index.model()->rowCount()).size()));
+        item.text = QStringLiteral("%1.  %2").arg(index.row() + 1, digits, 10, QLatin1Char('0')).arg(item.text);
+
+        const auto *style = item.widget ? item.widget->style() : QApplication::style();
+        const auto duration = index.data(PlaylistModel::PlaybackDurationRole);
+        if (!duration.isValid()) {
+            style->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
+            return;
+        }
+
+        const auto time = PlaybackDialogs::timestamp(duration.toDouble()).section(QLatin1Char('.'), 0, 0);
+        const int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &item, item.widget) + 1;
+        const QRect textRect = item.rect.adjusted(margin, 0, -qMax(margin, 8), 0);
+        const int labelWidth = textRect.width() - item.fontMetrics.horizontalAdvance(time) - 12;
+        item.text = item.fontMetrics.elidedText(item.text, item.textElideMode, qMax(0, labelWidth));
+        style->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
+
+        const bool highContrastSelection = item.state.testFlag(QStyle::State_Selected) && qApp->property("playerHighContrast").toBool();
+        painter->save();
+        painter->setFont(item.font);
+        style->drawItemText(painter, textRect, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine, item.palette,
+            item.state.testFlag(QStyle::State_Enabled), time, highContrastSelection ? QPalette::HighlightedText : QPalette::Text);
+        painter->restore();
     }
 };
 

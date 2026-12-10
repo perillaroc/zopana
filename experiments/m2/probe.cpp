@@ -420,6 +420,37 @@ public:
         check("OSD is a mouse-transparent sibling outside video FBO", osd->parentWidget() == video->parentWidget() && osd->testAttribute(Qt::WA_TransparentForMouseEvents));
         check("production OSD stays outside framebuffer and passes pointer to video", osd->isVisible() && video->grabFramebuffer() == beforeOsd && video->parentWidget()->childAt(osd->geometry().center()) == video);
     }
+    void windowDragRegions()
+    {
+        auto *bar = widget<QWidget>("controlBar");
+        auto *duration = widget<QLabel>("durationTimeLabel");
+        auto *rate = widget<QToolButton>("playbackRateButton");
+        const auto handle = reinterpret_cast<HWND>(window.winId());
+        const auto hitTest = [&](QWidget *target, QPoint point) {
+            const auto local = target->mapTo(&window, point) * window.devicePixelRatioF();
+            POINT screen{local.x(), local.y()};
+            ClientToScreen(handle, &screen);
+            return SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(screen.x, screen.y));
+        };
+        const auto blank = [&] {
+            return QPoint((duration->geometry().right() + rate->geometry().left()) / 2, rate->geometry().center().y());
+        };
+        require("playback bar has a gap beside the time label", bar->isVisible() && bar->rect().contains(blank()) && !bar->childAt(blank()));
+        check("blank playback bar is a native window drag region", hitTest(bar, blank()) == HTCAPTION);
+        for (auto *name : {"seekSlider", "volumeSlider", "playPauseButton", "playbackRateButton", "playlistButton"}) {
+            auto *target = widget<QWidget>(name);
+            check(QStringLiteral("playback control stays clickable: %1").arg(QLatin1String(name)),
+                target->isVisible() && hitTest(target, target->rect().center()) == HTCLIENT);
+        }
+        check("bottom edge still resizes the window", hitTest(bar, {blank().x(), bar->rect().bottom()}) == HTBOTTOM);
+        action("window.fullscreen")->trigger();
+        require("fullscreen opens for drag region check", window.isFullScreen());
+        const QPoint bottom(video->rect().center().x(), video->rect().bottom());
+        QMouseEvent hover(QEvent::MouseMove, bottom, video->mapToGlobal(bottom), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(video, &hover);
+        check("fullscreen playback bar stays in the client area", bar->isVisible() && hitTest(bar, blank()) == HTCLIENT);
+        action("window.fullscreen")->trigger();
+    }
     void escapeMinimizes()
     {
         open("grid.mp4");
@@ -485,7 +516,7 @@ public:
         open();
         for (const auto size : {QSize(1120, 720), QSize(800, 500), QSize(640, 400)}) { window.resize(size); QTest::qWait(60); screenshot(QString("m2-%1x%2").arg(size.width()).arg(size.height())); }
     }
-    void run() { parser(); playback(); audioAndView(); mouse(); timelineAndDialogs(); fullscreen(); escapeMinimizes(); dropping(); }
+    void run() { parser(); playback(); audioAndView(); mouse(); timelineAndDialogs(); windowDragRegions(); fullscreen(); escapeMinimizes(); dropping(); }
     bool save()
     {
         bool passed = true; for (const auto &value : checks) passed &= value.toObject()["passed"].toBool();

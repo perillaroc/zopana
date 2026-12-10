@@ -22,8 +22,11 @@
 #include <QListView>
 #include <QMenu>
 #include <QMimeData>
+#include <QPainter>
+#include <QProxyStyle>
 #include <QScreen>
 #include <QSignalSpy>
+#include <QStyleOptionViewItem>
 #include <QTemporaryDir>
 #include <QTest>
 #include <clocale>
@@ -73,6 +76,43 @@ Player &initialize(Player &player)
 {
     require(player.initialize(), "initialize libmpv");
     return player;
+}
+
+struct PaintedRow {
+    QString label, duration;
+    QRect durationRect;
+    int durationFlags = 0;
+};
+
+PaintedRow paintRow(const QListView &view, int row, int width = 300)
+{
+    class RecordingStyle final : public QProxyStyle
+    {
+    public:
+        mutable PaintedRow row;
+        void drawControl(ControlElement element, const QStyleOption *option, QPainter *, const QWidget *) const override
+        {
+            if (element == CE_ItemViewItem) row.label = qstyleoption_cast<const QStyleOptionViewItem *>(option)->text;
+        }
+        void drawItemText(QPainter *, const QRect &rect, int flags, const QPalette &, bool,
+            const QString &text, QPalette::ColorRole) const override
+        {
+            row.duration = text;
+            row.durationRect = rect;
+            row.durationFlags = flags;
+        }
+    } style;
+    QWidget target;
+    target.setStyle(&style);
+    QPixmap image(width, 28);
+    QPainter painter(&image);
+    QStyleOptionViewItem option;
+    option.initFrom(&target);
+    option.rect = image.rect();
+    option.widget = &target;
+    option.textElideMode = view.textElideMode();
+    view.itemDelegate()->paint(&painter, option, view.model()->index(row, 0));
+    return style.row;
 }
 
 struct Probe {
@@ -201,6 +241,48 @@ struct Probe {
             && player.paused() && main.isFullScreen() == fullScreen, "IME preedit Space and Return stay in the focused search input");
     }
 
+    void playlistRows()
+    {
+        const auto longName = copy("media/04. A long title that should be elided before the playback duration at the end of the row.mp4", "E2.mp4");
+        const auto ids = queue.addFiles({media.filePath("E1.mp4"), longName, media.filePath("E10.mp4"), media.filePath("bad1.mkv")}, true);
+        require(ids.size() == 4, "insert playback row fixtures");
+        pause(ids[0]);
+        host.setVisible(true);
+        const auto first = paintRow(*view, 0);
+        check(first.label.startsWith(QStringLiteral("01.  ▶ E1.mp4")) && first.duration == "00:00:16"
+            && !view->model()->index(0, 0).data(Qt::ToolTipRole).toString().contains(QStringLiteral("时长：未读取")),
+            "playback supplies the row duration and tooltip beside a separate numbered prefix");
+
+        model.setMetadata(ids[2], {}, PlaylistMetadata{PlaylistMetadata::State::Read, {}, 3723, {}});
+        const auto unplayed = paintRow(*view, 2);
+        check(unplayed.label == "03.  E10.mp4" && unplayed.duration.isEmpty(), "prefetched duration leaves an unplayed row blank");
+
+        queue.play(ids[1]);
+        pause(ids[1]);
+        const auto current = paintRow(*view, 1);
+        const auto earlier = paintRow(*view, 0);
+        check(current.label.startsWith("02.  ") && current.label.contains(QChar(0x2026))
+            && current.duration == first.duration && earlier.duration == first.duration
+            && (current.durationFlags & Qt::AlignRight) && current.durationRect.right() == earlier.durationRect.right()
+            && current.durationRect.right() > 285, "played rows keep aligned right-side durations when a long name is elided");
+        host.setDetached(true);
+        host.window()->resize(380, 320);
+        panel.grab().save(output.filePath("playlist-rows.png"));
+        host.setDetached(false);
+
+        queue.reverseItems();
+        const auto reordered = paintRow(*view, 3);
+        check(reordered.label == "04.  E1.mp4" && reordered.duration == first.duration,
+            "reordering moves the duration with the item and updates its number");
+        search->setText("E1.mp4");
+        const auto result = paintRow(*view, 0);
+        check(result.label == "01.  E1.mp4" && result.duration == first.duration, "filtering renumbers the visible playlist and retains the played duration");
+        search->clear();
+        queue.play(ids[3]);
+        check(until([&] { return player.state() == Player::State::Error; }) && paintRow(*view, 0).duration.isEmpty(),
+            "a failed load leaves its duration blank");
+    }
+
     void searchLargeQueue()
     {
         const auto firstCopy = copy(QStringLiteral("media/first/同名 样片.mp4"));
@@ -212,6 +294,8 @@ struct Probe {
         const auto ids = queue.addFiles(paths, true);
         check(ids.size() == paths.size(), "full source queue is populated");
         pause(ids.front());
+        check(paintRow(*view, 0).label.startsWith("0001.  ") && paintRow(*view, 1000).label.startsWith("1001.  "),
+            "playlist numbering uses enough digits for the visible row count");
         host.setDetached(false);
         host.setVisible(true);
         const auto marker = output.filePath("metadata-worker.log");
@@ -541,6 +625,7 @@ int main(int argc, char **argv)
     try {
         Probe probe(args[2], args[3]);
         if (args[1] == "write") {
+            probe.playlistRows();
             probe.searchLargeQueue();
             probe.playbackWithFilter();
             probe.playlistMenus();

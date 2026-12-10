@@ -10,6 +10,7 @@
 #include <QRandomGenerator>
 #include <QSet>
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <tuple>
 
@@ -38,12 +39,13 @@ namespace {
 QString details(const PlaylistModel::Item &item, bool reading)
 {
     const auto &media = item.metadata;
+    const auto &duration = item.playbackDuration ? item.playbackDuration : media.duration;
     const auto unknown = QStringLiteral("未知");
     const auto pending = reading ? QStringLiteral("正在读取") : media.state == PlaylistMetadata::State::Unrequested
         ? QStringLiteral("未读取") : unknown;
     QStringList lines{
         QStringLiteral("标题：%1").arg(media.state == PlaylistMetadata::State::Read ? (media.title.isEmpty() ? item.name : media.title) : pending),
-        QStringLiteral("时长：%1").arg(media.duration ? QStringLiteral("%1 秒").arg(QLocale().toString(*media.duration, 'f', 2)) : pending),
+        QStringLiteral("时长：%1").arg(duration ? QStringLiteral("%1 秒").arg(QLocale().toString(*duration, 'f', 2)) : pending),
         QStringLiteral("分辨率：%1").arg(media.resolution.isEmpty() ? pending : QStringLiteral("%1 × %2").arg(media.resolution.width()).arg(media.resolution.height()))
     };
     if (item.file) {
@@ -81,6 +83,7 @@ QVariant PlaylistModel::data(const QModelIndex &index, int role) const
     case PathRole: return item.path;
     case StatusRole: return item.status;
     case TitleRole: return item.metadata.state == PlaylistMetadata::State::Read ? item.metadata.title : QString();
+    case PlaybackDurationRole: return item.playbackDuration ? QVariant(*item.playbackDuration) : QVariant();
     default: return {};
     }
 }
@@ -150,6 +153,14 @@ void PlaylistModel::setStatus(quint64 id, const QString &status, const QString &
 {
     const int row = rowOf(id); if (row < 0) return;
     items_[row].status = status; items_[row].error = error; emit dataChanged(index(row), index(row));
+}
+void PlaylistModel::setPlaybackDuration(quint64 id, double seconds)
+{
+    if (!std::isfinite(seconds) || seconds <= 0) return;
+    const int row = rowOf(id);
+    if (row < 0 || items_[row].playbackDuration == seconds) return;
+    items_[row].playbackDuration = seconds;
+    emit dataChanged(index(row), index(row), {PlaybackDurationRole, Qt::ToolTipRole, Qt::AccessibleDescriptionRole});
 }
 void PlaylistModel::setSubtitles(quint64 id, const QStringList &paths) { const int row = rowOf(id); if (row >= 0) items_[row].subtitles = paths; }
 void PlaylistModel::moveSelected(const QList<quint64> &ids, int direction)

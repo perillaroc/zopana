@@ -591,6 +591,10 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
                 if (target == maximize_) { *result = HTMAXBUTTON; return true; }
                 if (!qobject_cast<QToolButton *>(target)) { *result = HTCAPTION; return true; }
             }
+            if (controls_ && childAt(local) == controls_) {
+                *result = HTCAPTION;
+                return true;
+            }
         }
     }
     return QMainWindow::nativeEvent(eventType, message, result);

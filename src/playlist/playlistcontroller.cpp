@@ -19,6 +19,10 @@ PlaylistController::PlaylistController(Player &player, QObject *parent, std::opt
     connect(&player_, &Player::pausedChanged, this, [this](bool paused) {
         if (player_.itemId() == model_.currentId()) model_.setStatus(model_.currentId(), paused ? QStringLiteral("已暂停") : QStringLiteral("正在播放"));
     });
+    connect(&player_, &Player::durationChanged, this, [this](double seconds) {
+        const auto id = player_.itemId();
+        if (player_.state() == Player::State::Loaded && id && id == model_.currentId()) model_.setPlaybackDuration(id, seconds);
+    });
     connect(&model_, &QAbstractItemModel::rowsMoved, this, [this] { emit changed(); });
     connect(&model_, &QAbstractItemModel::rowsAboutToBeInserted, this, &PlaylistController::manualOrder);
     connect(&model_, &QAbstractItemModel::rowsAboutToBeRemoved, this, &PlaylistController::manualOrder);
