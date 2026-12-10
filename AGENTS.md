@@ -6,7 +6,7 @@ Zopana is a Windows x64 video player built with C++20, Qt Widgets, and libmpv. T
 
 - `src/main.cpp` starts the app. `src/` separates playback, video rendering, UI, playlists, settings, and capture. Register new app sources in `src/CMakeLists.txt`.
 - `resources/player.qrc` registers Lucide icons. `docs/` contains the VitePress site; `packaging/` contains the Windows packager and license notices.
-- `experiments/m*/` and `experiments/playback-controls/stage-*/` contain validation probes and scripts. The workspace's `test-media/` contains local fixtures.
+- `tests/headless/` covers unattended checks. `tests/gui/` covers checks that need a Windows desktop, with physical acceptance in `tests/gui/manual/`. Fixture generators live in `tests/fixtures/` and media in the workspace’s `test-media/`.
 
 ## Build, Test, and Development Commands
 
@@ -28,7 +28,7 @@ Use four spaces, UTF-8, and LF line endings (CRLF for `.cmd` and `.bat`). Use Pa
 
 ## Testing Guidelines
 
-Add regression cases to the relevant Qt Test probe (`*-probe.cpp`). Use fixture media and an unlocked Windows desktop for UI checks. For settings, enable `ZOPANA_BUILD_PLAYBACK_CONTROLS_STAGE1_PROBE`, build `zopana` and `zopana_playback_settings`, then run `./experiments/playback-controls/stage-1/run.ps1 -Checks Settings` with the paths from the [stage 1 guide](experiments/playback-controls/stage-1/README.md). There is no coverage threshold. Follow the [packaging guide](docs/development/packaging.md) for clean Windows release checks.
+Add regression cases by feature under `tests/headless/` or `tests/gui/` and register their CTest entry in `tests/CMakeLists.txt`. Configure with `-DBUILD_TESTING=ON`. CI builds `tests_headless`, packages the application, then runs `ctest --test-dir $build -L headless --output-on-failure`. Run the GUI label on an unlocked desktop with the media fixtures. See the [test guide](tests/README.md) and [packaging guide](docs/development/packaging.md).
 
 ## Commit & Pull Request Guidelines
 

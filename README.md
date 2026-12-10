@@ -34,7 +34,7 @@ zopana 是一款 Windows 本地视频播放器，可以放大鼠标指向的区�
 
 ## 开发
 
-zopana 使用 C++20、Qt Widgets 和 libmpv，在 Windows x64 上用 Visual Studio 2022、CMake 和 Ninja 构建。
+zopana 使用 C++20、Qt Widgets 和 libmpv，在 Windows x64 上用 Visual Studio 2022、CMake 和 Ninja 构建。无窗口回归在 CI 中运行，窗口回归使用已解锁的 Windows 桌面。[构建说明](docs/development/build.md) · [运行测试](tests/README.md)
 
 ## 协议
 

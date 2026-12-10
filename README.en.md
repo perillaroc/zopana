@@ -34,7 +34,7 @@ Download the matching `.sha256` file to verify the package.
 
 ## Development
 
-zopana uses C++20, Qt Widgets, and libmpv. Build it on Windows x64 with Visual Studio 2022, CMake, and Ninja.
+zopana uses C++20, Qt Widgets, and libmpv. Build it on Windows x64 with Visual Studio 2022, CMake, and Ninja. CI runs the headless regressions. The GUI suite runs on an unlocked Windows desktop. [Build instructions](docs/en/development/build.md) · [Running the tests](tests/README.md)
 
 ## License
 

@@ -48,9 +48,11 @@ The application and validation tools link the shared `zopana_core` static librar
 | `src/playlist/` | The queue, playback order, docked and separate playlists, cancellable folder scans, sorting, and metadata probes. |
 | `src/capture/` | Full-frame and current-view screenshots, background encoding, and capture version checks. |
 | `src/settings/` | INI settings, shortcut editing, window state, recent files, and resume positions. |
-| `experiments/` | Optional stage validation tools and reproduction instructions. |
+| `tests/headless/` | Unattended storage, playback rules, playlist, asset and package checks. |
+| `tests/gui/` | Desktop playback, input, rendering and packaged startup checks. `manual/` holds the operator checklist. |
+| `tests/fixtures/` | Generators for the media used by the desktop tests. |
 | `packaging/` | Windows portable packaging scripts, package instructions, and third-party sources. |
 
-Stage 1 checks for preferences, settings, and seeking are described in `experiments/playback-controls/stage-1/README.md`.
+See [Running the tests](./build.md#tests) for setup and CTest commands.
 
 When sorting by file attributes or container metadata, `MetadataProbe` uses `QProcess` to launch the current executable and exchange JSON lines over two pipes. A sort reads one item at a time and reuses one worker process. Each container gets its own libmpv context, with audio and video output disabled, to read data during demuxing. Cancelling, a timeout, or exit terminates the worker. The next sort checks the canonical path, file size, and modification time before reusing an in-memory result.

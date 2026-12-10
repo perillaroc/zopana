@@ -35,13 +35,13 @@ git push origin v0.1.0
 
 ## 在独立 Windows 上验收
 
-在干净的 Windows 11 x64 安装或虚拟机中保留系统原生 PATH。准备 ZIP、校验文件和 `experiments/m6/README.md` 所列的验收工具。脚本会核对 ZIP 和包内清单，将包解压到含中文和空格的目录，检查 Qt 和 libmpv 的实际加载路径，再以同一 EXE 的独立工作入口读取测试片的时长和分辨率。图形界面使用单独的验收配置目录，并由操作人验证播放、输入、独立列表、截图和设置。
+在干净的 Windows 11 x64 安装或虚拟机中保留系统原生 PATH。准备 ZIP、校验文件和 `tests/gui/manual/README.md` 所列的验收工具。脚本会核对 ZIP 和包内清单，将包解压到含中文和空格的目录，检查 Qt 和 libmpv 的实际加载路径，再以同一 EXE 的独立工作入口读取测试片的时长和分辨率。图形界面使用单独的验收配置目录，并由操作人验证播放、输入、独立列表、截图和设置。
 
 在普通 64 位 PowerShell 中运行下面的命令，逐项操作播放器并在终端确认。`result.json` 记录系统、文件哈希和结果，`modules.csv` 记录加载的 DLL，`metadata-worker.jsonl` 保留探测回执。开发机上的 `-StartupOnly -Fixture <有声视频>` 可以复核这些自动项目，结果会标明仅在宿主机启动。
 
 ```powershell
 $expected = ((Get-Content .\zopana-windows-x64.zip.sha256 -Raw).Trim() -split '\s+')[0]
-& .\check-clean-windows.ps1 -Archive .\zopana-windows-x64.zip -ExpectedSha256 $expected
+& .\tests\gui\packaging\check-windows.ps1 -Archive .\zopana-windows-x64.zip -ExpectedSha256 $expected -Fixture .\motion-1080.mp4
 ```
 
 验收安装版时，在干净的 Windows 11 x64 上用普通账户安装旧版，通过开始菜单启动并播放测试片。保存一项偏好并开启播放历史，再用新版覆盖安装。确认安装路径未变，程序和「已安装的应用」里的版本已更新，偏好和历史仍可读。最后卸载，确认程序文件、开始菜单快捷方式和卸载项已清除，设置和播放历史仍可由便携版读取。

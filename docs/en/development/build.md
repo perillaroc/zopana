@@ -87,3 +87,16 @@ mpv_render_context_create: 0 (success)
 `loadfile submitted` records the requested path and `FILE_LOADED entry=…` marks a loaded file. `duration` and `video display size` report its length and picture size. `audio output` reports the backend, sample rate, and channel count. Dragging the progress slider to five minutes logs `seek submitted: 300.000 s`. Check the `pause` and `volume` entries for playback and volume changes.
 
 When a file reaches the end, changes, or fails, match the `END_FILE` event's `entry` to the file and check `reason` and `error`. Closing the window should produce `zopana exit code = 0`.
+
+## Running tests {#tests}
+
+In the x64 developer shell, enable `BUILD_TESTING` in a Release build. The headless suite uses Qt Test, PowerShell 7, Python 3 and FFmpeg. The two packaging checks read a matching staged directory and ZIP. CI runs this sequence after building the player.
+
+```powershell
+cmake -S . -B $build -DBUILD_TESTING=ON
+cmake --build $build --target tests_headless
+& ./packaging/package-windows.ps1 -BuildDir $build -QtRoot $qt -MpvRoot $mpv -OutputDir "$build/dist"
+ctest --test-dir $build -L headless --output-on-failure
+```
+
+To run only the functional checks, use `-L headless -LE packaging`. On an unlocked Windows desktop, build all targets and run `ctest --test-dir $build -L gui -j 1 --output-on-failure`. Configure `ZOPANA_TEST_MEDIA` for the base media directory and `ZOPANA_TEST_ARCHIVE` for a ZIP at a custom location. The repository’s `tests/README.md` describes fixture generation, individual tests and manual acceptance.

@@ -87,3 +87,16 @@ mpv_render_context_create: 0 (success)
 `loadfile submitted` 记录请求路径，`FILE_LOADED entry=…` 表示文件已加载。`duration` 和 `video display size` 分别给出时长和画面尺寸，`audio output` 给出音频后端、采样率和声道数。拖动滑块到 5 分钟时，日志会记录 `seek submitted: 300.000 s`。可从 `pause` 和 `volume` 行核对暂停与音量变化。
 
 自然播完、换片或文件损坏时，可用 `END_FILE` 的 `entry` 对应文件，查看 `reason` 和 `error`。关闭窗口后，终端应显示 `zopana exit code = 0`。
+
+## 运行测试 {#tests}
+
+在 x64 开发者 PowerShell 中为 Release 构建开启 `BUILD_TESTING`。无窗口测试需要 Qt Test、PowerShell 7、Python 3 和 FFmpeg。两项打包检查读取本次构建的便携 ZIP 和同目录的打包文件。CI 在构建播放器后执行这组测试。
+
+```powershell
+cmake -S . -B $build -DBUILD_TESTING=ON
+cmake --build $build --target tests_headless
+& ./packaging/package-windows.ps1 -BuildDir $build -QtRoot $qt -MpvRoot $mpv -OutputDir "$build/dist"
+ctest --test-dir $build -L headless --output-on-failure
+```
+
+只运行功能检查时使用 `-L headless -LE packaging`。在已解锁的 Windows 桌面上构建全部目标，运行 `ctest --test-dir $build -L gui -j 1 --output-on-failure`。`ZOPANA_TEST_MEDIA` 可指定基础素材目录，`ZOPANA_TEST_ARCHIVE` 可指定其他位置的 ZIP。仓库的 `tests/README.md` 包含素材生成、单组复跑和人工验收说明。

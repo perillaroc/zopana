@@ -1,0 +1,44 @@
+# Zopana 测试
+
+`headless/` 中的用例可以在没有桌面的 Windows x64 上无人值守运行。Qt 模型和设置检查使用隔离的临时目录及 offscreen 平台。`gui/` 使用真实 Qt 窗口、libmpv 和 OpenGL，按播放、播放列表、设置、界面和打包组织。`gui/manual/` 保存需要操作人确认的项目。
+
+## 构建和运行
+
+在 VS 2022 x64 Developer PowerShell 7 中从源码仓库根目录运行。设置 [Qt 和 libmpv 路径](../docs/development/build.md)。准备 Python 3、FFmpeg，运行窗口测试还需要 FFprobe、Pillow、NumPy 和已解锁的 Windows 桌面。
+
+```powershell
+$build = 'build/test'
+$fixtures = [IO.Path]::GetFullPath((Join-Path $PWD '../../test-media/zopana-ui-v1'))
+cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release `
+    "-DCMAKE_PREFIX_PATH=$qt" "-DMPV_ROOT:PATH=$mpv" -DBUILD_TESTING=ON "-DZOPANA_TEST_MEDIA:PATH=$fixtures"
+cmake --build $build
+& ./packaging/package-windows.ps1 -BuildDir $build -QtRoot $qt -MpvRoot $mpv -OutputDir "$build/dist"
+ctest --test-dir $build -L headless --output-on-failure
+ctest --test-dir $build -L gui -j 1 --output-on-failure
+```
+
+仅跑无窗口功能测试时，构建 `tests_headless` 目标，使用 `-L headless -LE packaging`。CI 使用全部 headless 用例。打包脚本要求新的输出目录。要验证其他输出目录，配置 `-DZOPANA_TEST_ARCHIVE:FILEPATH=<完整 ZIP 路径>`，同目录需要配套的 SHA-256 和 staging 文件夹。
+
+用 `ctest --test-dir $build -N` 列出用例。用 `-R 'headless\.settings'` 或 `-R '^gui\.playback\.seek$'` 复跑单组。窗口测试串行占用桌面，按需自动校准原生 DPR，保留 100%、150%、200% 的原有覆盖。窗口验证期间让测试进程获得焦点，剪贴板用例会写入系统剪贴板。CTest 的日志在构建目录 `Testing/Temporary/`，窗口用例将日志、截图和独立配置保存在构建目录的 `reports/<用例名>-<运行编号>/` 下。
+
+## 覆盖范围
+
+| 功能 | 无窗口用例 | 窗口用例 |
+| --- | --- | --- |
+| 播放 | 时间输入、片头片尾边界、画面缩放与平移几何 | 全屏与输入、逐帧及参考画面、跳转与章节、旋转、重复播放、音轨字幕、截图、渲染器恢复 |
+| 播放列表 | 模型与稳定 ID、11 个排序字段、随机队列、关联文件名、M3U8、元数据工作进程 | 筛选与列表行、片单导入导出、千项排序、取消与超时、独立列表与进程退出 |
+| 设置 | 旧配置迁移、未知字段、原子保存、目录写保护、历史与断点 | 设置对话框、快捷键、偏好重启、跨 DPI 和强制退出后的恢复 |
+| 界面 | 图标来源与许可证 | 主窗口和主题对比度、控制小窗、剪贴板、关于对话框、渲染像素及压力检查 |
+| 发布 | ZIP、SHA-256、逐文件清单、与 staging 及链接产物比对 | 便携程序启动、实际 DLL 加载、部署环境播放和退出 |
+
+合成素材共用工作区 `test-media/`。新工作区可在空目录依次生成下列四个素材库，已有库可直接复用。
+
+```powershell
+$media = '../../test-media'
+python tests/fixtures/base.py "$media/zopana-ui-v1"
+python tests/fixtures/seek.py "$media/zopana-ui-m2-v1" --base "$media/zopana-ui-v1"
+python tests/fixtures/playlist.py "$media/zopana-ui-m3-v1" --base "$media/zopana-ui-v1"
+python tests/fixtures/tracks.py "$media/zopana-ui-m4-v1" --base "$media/zopana-ui-v1"
+```
+
+[独立 Windows、物理输入和双屏人工验收](gui/manual/README.md) · [指定历史基线的性能对照](gui/benchmarks/README.md)

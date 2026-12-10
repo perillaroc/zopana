@@ -35,13 +35,13 @@ git push origin v0.1.0
 
 ## Validate on a clean Windows system
 
-Use a clean Windows 11 x64 installation or virtual machine with its default system PATH. Prepare the ZIP, its checksum file, and the validation tools listed in `experiments/m6/README.md`. The script checks the ZIP and file manifest, extracts the package into a folder with Chinese characters and spaces, verifies the paths from which Qt and libmpv load, and reads the test clip's duration and resolution using the same EXE's standalone worker mode. It uses a separate configuration directory for the GUI. The operator checks playback, input, the separate playlist window, screenshots, and settings.
+Use a clean Windows 11 x64 installation or virtual machine with its default system PATH. Prepare the ZIP, its checksum file, and the validation tools listed in `tests/gui/manual/README.md`. The script checks the ZIP and file manifest, extracts the package into a folder with Chinese characters and spaces, verifies the paths from which Qt and libmpv load, and reads the test clip's duration and resolution using the same EXE's standalone worker mode. It uses a separate configuration directory for the GUI. The operator checks playback, input, the separate playlist window, screenshots, and settings.
 
 Run the following commands in regular 64-bit PowerShell. Test the player and confirm each result in the terminal. `result.json` records the system, hashes, and results. `modules.csv` lists loaded DLLs and `metadata-worker.jsonl` records the metadata probe responses. On a development machine, `-StartupOnly -Fixture <clip-with-audio>` runs the automated startup checks and marks the result as a host-only check.
 
 ```powershell
 $expected = ((Get-Content .\zopana-windows-x64.zip.sha256 -Raw).Trim() -split '\s+')[0]
-& .\check-clean-windows.ps1 -Archive .\zopana-windows-x64.zip -ExpectedSha256 $expected
+& .\tests\gui\packaging\check-windows.ps1 -Archive .\zopana-windows-x64.zip -ExpectedSha256 $expected -Fixture .\motion-1080.mp4
 ```
 
 To validate the installer, use a standard account on clean Windows 11 x64. Install an older version, launch it from the Start menu, and play the sample. Save a setting and enable playback history before installing the newer version over it. Confirm that the installation directory stays the same, the player and Installed apps report the new version, and the setting and history remain readable. Uninstall and check that the program files, Start menu shortcut, and Installed apps entry disappear, and that the portable build can still read the setting and history.

@@ -89,19 +89,23 @@ jobs:
           $build = Join-Path $env:RUNNER_TEMP 'zopana-build'
           $dist = Join-Path $env:RUNNER_TEMP 'zopana-dist'
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0' }
-          cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release "-DCMAKE_PREFIX_PATH:PATH=$env:QT_ROOT_DIR" "-DMPV_ROOT:PATH=$mpv" "-DZOPANA_VERSION:STRING=$version"
+          cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release "-DCMAKE_PREFIX_PATH:PATH=$env:QT_ROOT_DIR" "-DMPV_ROOT:PATH=$mpv" "-DZOPANA_VERSION:STRING=$version" -DBUILD_TESTING=ON "-DZOPANA_TEST_ARCHIVE:FILEPATH=$dist/zopana-windows-x64.zip"
           if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
-          cmake --build $build --target zopana
+          cmake --build $build --target tests_headless
           if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 
           & ./packaging/package-windows.ps1 -BuildDir $build -QtRoot $env:QT_ROOT_DIR -MpvRoot $mpv -OutputDir $dist
 
-      - name: Verify portable package
+      - name: Run headless regressions and verify the portable package
         shell: pwsh
         run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'zopana-dist/zopana-windows-x64.zip'
-          $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
-          & ./experiments/m6/check-clean-windows.ps1 -Archive $zip -ExpectedSha256 $expected -InspectOnly
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+              choco install ffmpeg -y --no-progress
+              if ($LASTEXITCODE) { throw 'Could not install FFmpeg for the metadata worker test.' }
+          }
+          $build = Join-Path $env:RUNNER_TEMP 'zopana-build'
+          ctest --test-dir $build -L headless --no-tests=error --output-on-failure
+          if ($LASTEXITCODE) { throw 'Headless tests failed.' }
 
       - name: Build offline installer with Inno Setup 7.1.1
         shell: pwsh
