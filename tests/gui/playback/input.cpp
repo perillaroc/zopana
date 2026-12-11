@@ -132,10 +132,25 @@ public:
     }
     void playback()
     {
-        check("idle media actions disabled", !action("play.stop")->isEnabled() && !action("seek.goto")->isEnabled() && !action("audio.mute")->isEnabled());
+        check("stop and seek require media", !action("play.stop")->isEnabled() && !action("seek.goto")->isEnabled());
+        auto *volume = widget<QSlider>("volumeSlider");
+        auto *mute = widget<QToolButton>("volumeButton");
+        require("empty player offers volume and mute", volume->isEnabled() && mute->isEnabled()
+            && action("audio.volumeUp")->isEnabled() && action("audio.volumeDown")->isEnabled());
+        volume->setValue(40);
+        QTest::mouseClick(mute, Qt::LeftButton);
+        require("volume slider and mute work before opening a file", until([&] { return number("volume") == 40 && flag("mute") && mute->isChecked(); }));
+        video->setFocus();
+        key(Qt::Key_Up);
+        require("idle volume shortcut unmutes and raises volume", until([&] { return volume->value() == 45 && !flag("mute"); }));
+        action("view.mode.standard")->trigger();
+        wheel(-.5);
+        require("regular-mode wheel adjusts idle volume", until([&] { return std::abs(number("volume") - 42.5) < .01; }));
+        action("view.mode.feature")->trigger();
         open();
-        check("audio controls enabled", action("audio.mute")->isEnabled());
+        check("first file uses the preset volume", mute->isEnabled() && std::abs(number("volume") - 42.5) < .01);
         key(Qt::Key_S); require("S stops", until([this] { return state == Player::State::Idle && flag("idle-active"); }));
+        check("volume remains adjustable after stopping", volume->isEnabled() && mute->isEnabled());
         const int before = loads; QTest::qWait(300);
         check("stop retains path without automatic replay", path.endsWith(QString::fromUtf8("网格 multi.mkv")) && loads == before && action("play.toggle")->isEnabled());
         key(Qt::Key_Space); require("Space replays stopped file", until([&] { return loads > before && !flag("pause"); }));
@@ -185,6 +200,7 @@ public:
             {{"position", number("time-pos")}, {"endTarget", player.lastPosition()}});
         open(); command({"set", "speed", "8"}); command({"seek", "15.7", "absolute+exact"}); player.setPaused(false);
         require("EOF distinct from user stop", until([this] { return state == Player::State::Ended; }));
+        check("volume remains adjustable after EOF", volume->isEnabled() && mute->isEnabled());
         const auto completion = widget<QLabel>("playerOsd")->text();
         check("EOF reports completion and allows replay", action("play.toggle")->isEnabled()
             && (completion == QStringLiteral("播放完毕") || completion == QStringLiteral("播放列表已结束")));
@@ -530,6 +546,7 @@ public:
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center()); player.openFile(fixtures + "/broken.mkv");
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center());
         require("broken media gives persistent error", until([this] { return state == Player::State::Error; }));
+        check("volume is available after a failed load", widget<QSlider>("volumeSlider")->isEnabled() && action("audio.mute")->isEnabled());
         check("replacement cancels timeline preview", !slider->isSliderDown() && requests.isEmpty());
         key(Qt::Key_F11); QTest::qWait(2700); check("error state keeps fullscreen controls visible", widget<QWidget>("controlBar")->isVisible()); key(Qt::Key_Escape);
         drop({fixtures + "/external.srt"}); check("subtitle without loaded media gives useful feedback", widget<QLabel>("playerOsd")->text().contains(QStringLiteral("请先")));

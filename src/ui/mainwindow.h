@@ -84,6 +84,7 @@ private:
     void revealControls();
     void hideControls();
     void updateTimeline();
+    void updateVolumeActions();
     void updateRotation();
     void watchWindowScreen();
     void scheduleVideoResize(std::optional<double> requestedScale = std::nullopt);

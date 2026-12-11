@@ -65,7 +65,7 @@ public:
     void triggerSeekKey(QAction &action, const QKeyEvent &event);
     void seekTimelineStep(int seconds, const QKeyEvent &event);
     QString timelineDescription() const;
-    void setAudioAvailable(bool available);
+    void setVolumeEnabled(bool enabled);
     void setMuted(bool muted);
     void attachPlaylist(QWidget &window, QWidget &view);
     QVariantMap defaultBindings() const { return defaults_; }

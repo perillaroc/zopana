@@ -307,12 +307,13 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     volumeButton_ = button(actions.get(PlayerActions::Mute), "volumeButton");
     volumeButton_->setFixedSize(32, 24);
     timeline->addWidget(volumeButton_);
-    connect(actions.get(PlayerActions::Mute), &QAction::changed, this, [this] { setVolume(volumeValue_); });
     volume_ = new QSlider(Qt::Horizontal); volume_->setRange(0, 100); volume_->setValue(100);
     volume_->setFixedWidth(96); volume_->setMinimumHeight(24);
     volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(QStringLiteral("音量"));
     timeline->addWidget(volume_);
     connect(volume_, &QSlider::valueChanged, this, &ControlBar::volumeRequested);
+    connect(volumeButton_->defaultAction(), &QAction::changed, this, [this] { setVolume(volumeValue_); });
+    setVolume(volumeValue_);
 
     seek_->hover = new QLabel(parent ? parent : this); seek_->hover->setObjectName("seekHoverTime");
     seek_->hover->setAttribute(Qt::WA_TransparentForMouseEvents); seek_->hover->setAutoFillBackground(true); seek_->hover->setTextFormat(Qt::PlainText);
@@ -394,28 +395,22 @@ void ControlBar::showTime(double seconds) { current_->setText(timestamp(seconds)
 void ControlBar::setVolume(double volume)
 {
     volumeValue_ = volume;
+    const bool enabled = volumeButton_->defaultAction()->isEnabled();
+    volume_->setEnabled(enabled);
     const int percent = qBound(0, qRound(volume), 100);
     if (!volume_->isSliderDown()) { const QSignalBlocker block(volume_); volume_->setValue(percent); }
     volume_->setToolTip(QStringLiteral("音量 %1%").arg(percent));
-    volumeButton_->setToolTip(audioAvailable_ ? QStringLiteral("%1 · 音量 %2%").arg(muted_ ? QStringLiteral("取消静音") : QStringLiteral("静音")).arg(percent)
+    volumeButton_->setToolTip(enabled ? QStringLiteral("%1 · 音量 %2%").arg(muted_ ? QStringLiteral("取消静音") : QStringLiteral("静音")).arg(percent)
         : QStringLiteral("当前媒体没有可用音轨"));
     volumeButton_->setAccessibleDescription(volumeButton_->toolTip());
 }
 
 void ControlBar::setMuted(bool muted) { muted_ = muted; setVolume(volumeValue_); refreshIcons(); }
-void ControlBar::setAudioAvailable(bool available)
-{
-    audioAvailable_ = available;
-    volume_->setEnabled(available);
-    volumeButton_->setEnabled(available);
-    setVolume(volumeValue_);
-}
 void ControlBar::setRateMenu(QMenu *menu) { rateButton_->setMenu(menu); }
-void ControlBar::setPlaybackRate(double rate, bool available)
+void ControlBar::setPlaybackRate(double rate)
 {
     rateButton_->setText(QStringLiteral("%1×").arg(rate > 0 ? rate : 1, 0, 'f', 2));
     rateButton_->setToolTip(QStringLiteral("倍速 %1").arg(rateButton_->text()));
-    rateButton_->setEnabled(available);
 }
 void ControlBar::setLoop(const QVariant &a, const QVariant &b) { seek_->loopA = a; seek_->loopB = b; seek_->update(); }
 void ControlBar::setChapters(const QVector<MediaChapter> &chapters)

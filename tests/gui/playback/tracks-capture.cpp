@@ -120,6 +120,10 @@ public:
         key(Qt::Key_L,Qt::ControlModifier); check("subtitle chooser cancellation keeps selection",chooser && number("sid")==previous);
         const auto oldGeneration=player.generation(); open("grid.mp4"); player.selectTrack("audio",secondId,oldGeneration); QTest::qWait(50);
         check("previous file track ID is never reused",player.tracks().size()==1 && !action("audio.nextTrack")->isEnabled());
+        check("video without audio or subtitles disables the corresponding controls",
+            !window.findChild<QWidget *>("volumeSlider")->isEnabled() && !action("audio.mute")->isEnabled()
+            && !action("audio.delayMore")->isEnabled() && !action("sub.toggle")->isEnabled()
+            && !window.findChild<QDoubleSpinBox *>("subScaleSpin")->isEnabled());
         open("audio.m4a"); check("audio-only disables frame and captures",!action("frame.forward")->isEnabled() && !action("capture.viewport")->isEnabled());
         QSignalSpy submitted(&player,&Player::requestSubmitted); player.nextTrack("audio"); check("single audio track is not resubmitted",submitted.isEmpty());
         open();

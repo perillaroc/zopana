@@ -610,8 +610,8 @@ void PlayerActions::setMediaState(bool loaded, bool paused, bool replayable, boo
     get(PlayPause)->setProperty("iconName", loaded && !paused ? "pause" : "play");
     get(ResetView)->setEnabled(hasVideo);
     get(Stop)->setEnabled(loaded);
-    for (auto id : {ZoomIn, ZoomOut}) get(id)->setEnabled(hasVideo);
-    for (auto id : {RotateNext, RotatePrevious, RotateReset, Scale50, Scale100, Scale150, Scale200, ScaleFit}) get(id)->setEnabled(hasVideo);
+    for (auto id : {ZoomIn, ZoomOut, Scale50, Scale100, Scale150, Scale200, ScaleFit}) get(id)->setEnabled(hasVideo);
+    for (auto id : {RotateNext, RotatePrevious, RotateReset}) get(id)->setEnabled(!loaded || hasVideo);
     get(ResetView)->setStatusTip(hasVideo ? QStringLiteral("恢复完整画面并居中") : QStringLiteral("当前没有可复位的视频画面"));
     get(Retry)->setEnabled(retryable);
     refreshIcons();
@@ -648,10 +648,12 @@ void PlayerActions::setSeekSteps(int small, int medium, int large)
     emit seekStepsChanged();
 }
 
-void PlayerActions::setAudioAvailable(bool available)
+void PlayerActions::setVolumeEnabled(bool enabled)
 {
+    if (get(Mute)->isEnabled() == enabled) return;
     for (auto id : {VolumeUp, VolumeDown, Mute}) {
-        get(id)->setEnabled(available); get(id)->setStatusTip(available ? QString() : QStringLiteral("当前媒体没有可用音轨"));
+        get(id)->setEnabled(enabled);
+        get(id)->setStatusTip(enabled ? QString() : QStringLiteral("当前媒体没有可用音轨"));
     }
     refreshIcons();
 }

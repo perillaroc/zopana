@@ -17,11 +17,14 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
+#include <QSlider>
 #include <QTest>
 #include <QTimer>
+#include <QToolButton>
 
 #include <clocale>
 #include <cmath>
@@ -139,9 +142,14 @@ struct Probe {
             return !raw.contains("video/viewScale") && !raw.contains("video/focusU") && !raw.contains("video/focusV");
         }), "automatic settings save removes legacy zoom and pan keys");
         require(initial.shortcuts.value("play.toggle").toStringList() == QStringList{"Ctrl+P"}, "legacy shortcut override is loaded");
-        player.setAudioPreferences(37, true);
-        open(QStringLiteral("网格 multi.mkv"));
-        require(until([&] { return actions->get(PlayerActions::SubToggle)->isEnabled(); }), "media actions enabled");
+        window.findChild<QSlider *>("volumeSlider")->setValue(37);
+        actions->get(PlayerActions::Mute)->trigger();
+        for (const auto *name : {"rateMenu", "audioDelayMenu", "subtitleDelayMenu", "subtitleScaleMenu", "videoRotationMenu"})
+            require(window.findChild<QMenu *>(name)->menuAction()->isEnabled(), name);
+        for (const auto *name : {"audioDelaySpin", "subDelaySpin", "subScaleSpin"})
+            require(window.findChild<QDoubleSpinBox *>(name)->isEnabled(), name);
+        require(window.findChild<QToolButton *>("playbackRateButton")->isEnabled()
+            && window.findChild<QToolButton *>("controlRateMore")->isEnabled(), "both windows offer speed controls before opening media");
         actions->get(PlayerActions::Rate150)->trigger();
         actions->get(PlayerActions::Pitch)->trigger();
         actions->get(PlayerActions::SubToggle)->trigger();
@@ -150,7 +158,21 @@ struct Probe {
         require(until([&] { return near(engineProperty("audio-delay").toDouble(), 3600); }), "set upper delay limit");
         window.findChild<QDoubleSpinBox *>("audioDelaySpin")->setValue(3599.999);
         window.findChild<QDoubleSpinBox *>("subDelaySpin")->setValue(-.375);
-        require(until([&] { return playbackMatches() && near(settings.load().audioDelay, 3599.999); }), "menu changes confirmed by libmpv and saved while open");
+        window.findChild<QDoubleSpinBox *>("subScaleSpin")->setValue(1.1);
+        actions->get(PlayerActions::RotateNext)->trigger();
+        require(until([&] {
+            const auto saved = settings.load();
+            return playbackMatches() && near(engineProperty("sub-scale").toDouble(), 1.1)
+                && window.findChild<QMenu *>("videoRotationMenu")->title().contains(QStringLiteral("90°"))
+                && near(saved.audioDelay, 3599.999) && saved.userRotationDeg == 90;
+        }), "idle menu changes reach libmpv and are saved");
+        open(QStringLiteral("网格 multi.mkv"));
+        require(playbackMatches() && player.muted() && near(engineProperty("volume").toDouble(), 37)
+            && near(engineProperty("sub-scale").toDouble(), 1.1) && player.videoRotation() == 90,
+            "the first file uses the preset audio, subtitles, speed and rotation");
+        actions->get(PlayerActions::RotateReset)->trigger();
+        require(until([&] { return player.videoRotation() == 0 && video->canCaptureTransform(player.videoTransformVersion())
+            && settings.load().userRotationDeg == 0; }), "rotation reset is visible and saved before the framing comparison");
         require(video->grabFramebuffer().save(profile.filePath("view-before.png")), "save the fit-to-window grid reference frame");
         const auto savedBeforeZoom = QFileInfo(settings.fileName()).lastModified();
         video->zoomSteps(100);

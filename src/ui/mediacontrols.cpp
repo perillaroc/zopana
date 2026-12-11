@@ -204,26 +204,26 @@ void MediaControls::refresh()
 {
     const bool loaded = player_.state() == Player::State::Loaded;
     int audio = 0, subs = 0; for (const auto &track : player_.tracks()) { audio += track.type == "audio"; subs += track.type == "sub"; }
+    const bool audioPreferencesEnabled = !loaded || audio > 0;
+    const bool subtitlePreferencesEnabled = !loaded || subs > 0;
     audioTracks_->menuAction()->setEnabled(loaded && audio > 0);
     subtitleTracks_->menuAction()->setEnabled(loaded && subs > 0);
-    for (auto id : {PlayerActions::AudioDelayLess,PlayerActions::AudioDelayMore,PlayerActions::AudioDelayReset}) actions_.get(id)->setEnabled(loaded && audio > 0);
+    for (auto id : {PlayerActions::AudioDelayLess,PlayerActions::AudioDelayMore,PlayerActions::AudioDelayReset}) actions_.get(id)->setEnabled(audioPreferencesEnabled);
     actions_.get(PlayerActions::AudioNext)->setEnabled(loaded && audio > 1);
     actions_.get(PlayerActions::SubLoad)->setEnabled(loaded);
     actions_.get(PlayerActions::SubNext)->setEnabled(loaded && subs > 1);
-    for (auto id : {PlayerActions::SubToggle,PlayerActions::SubDelayLess,PlayerActions::SubDelayMore,PlayerActions::SubDelayReset,PlayerActions::SubScaleUp,PlayerActions::SubScaleDown,PlayerActions::SubScaleReset}) actions_.get(id)->setEnabled(loaded && subs > 0);
+    for (auto id : {PlayerActions::SubToggle,PlayerActions::SubDelayLess,PlayerActions::SubDelayMore,PlayerActions::SubDelayReset,PlayerActions::SubScaleUp,PlayerActions::SubScaleDown,PlayerActions::SubScaleReset}) actions_.get(id)->setEnabled(subtitlePreferencesEnabled);
     actions_.get(PlayerActions::SubToggle)->setChecked(player_.mediaProperty("sub-visibility").toBool());
     const double speed = player_.mediaProperty("speed").toDouble();
-    for (auto [id,rate] : rates) { actions_.get(id)->setEnabled(loaded || player_.recovering()); actions_.get(id)->setChecked(std::abs(rate-speed) < .0001); }
-    for (auto id : {PlayerActions::RateLess,PlayerActions::RateMore,PlayerActions::Pitch}) actions_.get(id)->setEnabled(loaded || player_.recovering());
+    for (auto [id,rate] : rates) actions_.get(id)->setChecked(std::abs(rate-speed) < .0001);
     actions_.get(PlayerActions::Pitch)->setChecked(player_.mediaProperty("audio-pitch-correction").toBool());
     rateMenu_->setTitle(QStringLiteral("倍速 · %1×").arg(speed,0,'f',2));
-    rateMenu_->menuAction()->setEnabled(loaded || player_.recovering());
-    bar_.setPlaybackRate(speed, loaded || player_.recovering());
+    bar_.setPlaybackRate(speed);
     updateVideoActions();
     updateLoopActions();
     actions_.get(PlayerActions::MediaInfo)->setEnabled(!player_.path().isEmpty()); actions_.get(PlayerActions::FileLocation)->setEnabled(QFileInfo::exists(player_.path()));
     actions_.get(PlayerActions::AlwaysOnTop)->setChecked(window_.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
-    for (auto [spin,name,enabled] : {std::tuple{audioDelay_,QString("audio-delay"),loaded && audio > 0}, {subDelay_,QString("sub-delay"),loaded && subs > 0}, {subScale_,QString("sub-scale"),loaded && subs > 0}}) {
+    for (auto [spin,name,enabled] : {std::tuple{audioDelay_,QString("audio-delay"),audioPreferencesEnabled}, {subDelay_,QString("sub-delay"),subtitlePreferencesEnabled}, {subScale_,QString("sub-scale"),subtitlePreferencesEnabled}}) {
         const QSignalBlocker blocker(spin); spin->setValue(player_.mediaProperty(name).toDouble()); spin->setEnabled(enabled);
     }
     bar_.setLoop(player_.mediaProperty("ab-loop-a"),player_.mediaProperty("ab-loop-b"));

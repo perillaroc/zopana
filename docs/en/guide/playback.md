@@ -13,7 +13,7 @@ Click **Open File** (打开文件) in the center or drop a video into the player
 | Jump to the beginning, end, or a specific time | Press **Home** for the beginning or **End** for the last seekable position. Press **Ctrl+G** to open the time dialog. |
 | **PageUp / PageDown** | With the progress slider focused, seek 10 seconds forward or backward, respectively. Over the video, go to the previous or next playlist item. |
 | Back and forward buttons | Left-click to seek by a small step. Right-click to play an adjacent item when available. |
-| Volume and mute | Drag the volume slider or press **↑/↓** over the video to adjust volume from 0% to 100%. Press **M** or click the speaker to mute or unmute. Changing volume unmutes playback. Volume controls are disabled for files without an audio track. |
+| Volume and mute | Drag the volume slider or press **↑/↓** over the video area to adjust volume from 0% to 100%, even before opening a file. Press **M** or click the speaker to mute or unmute. Changing volume unmutes playback. Volume controls are disabled for files without an audio track. |
 | Open the next file or retry | Press **Ctrl+O** to choose another file during playback or after it finishes. If a file is damaged, read the error and choose another file in the same window. |
 
 Hold a seek key to repeat the action within the seekable range. Seeking while paused leaves the player paused. The progress slider and seek commands become available when the file has loaded and a seekable range is available.

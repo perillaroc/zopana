@@ -22,9 +22,8 @@ public:
     void setCurrentChapter(qsizetype chapter);
     void setVolume(double volume);
     void setMuted(bool muted);
-    void setAudioAvailable(bool available);
     void setRateMenu(QMenu *menu);
-    void setPlaybackRate(double rate, bool available);
+    void setPlaybackRate(double rate);
     void setLoop(const QVariant &a, const QVariant &b);
     bool cancelSeekPreview();
     bool seekPreviewActive() const;
@@ -48,6 +47,5 @@ private:
     QLabel *current_, *durationSeparator_, *duration_;
     QToolButton *play_, *back_, *forward_, *volumeButton_, *rateButton_;
     bool muted_ = false;
-    bool audioAvailable_ = false;
     double volumeValue_ = 100;
 };

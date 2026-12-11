@@ -204,7 +204,9 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(video_, &VideoWidget::playbackToggleRequested, this, [this] {
         if (actions_->get(PlayerActions::PlayPause)->isEnabled()) actions_->get(PlayerActions::PlayPause)->trigger();
     });
-    connect(video_, &VideoWidget::volumeStepsRequested, this, [this](double steps) { if (audioAvailable_) player_.setVolume(player_.volumeTarget() + 5 * steps); });
+    connect(video_, &VideoWidget::volumeStepsRequested, this, [this](double steps) {
+        if (actions_->get(PlayerActions::VolumeUp)->isEnabled()) player_.setVolume(player_.volumeTarget() + 5 * steps);
+    });
     connect(controls_, &ControlBar::seekRequested, &player_, &Player::seekFrom);
     connect(controls_, &ControlBar::volumeRequested, &player_, &Player::setVolume);
     connect(&player_, &Player::mediaChanged, this, &MainWindow::updateMedia);
@@ -232,7 +234,8 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (audioAvailable_) surface_->showOsd("audio", muted ? QStringLiteral("已静音") : QStringLiteral("已取消静音"));
     });
     connect(&player_, &Player::audioAvailableChanged, this, [this](bool available) {
-        audioAvailable_ = available; actions_->setAudioAvailable(available); controls_->setAudioAvailable(available);
+        audioAvailable_ = available;
+        updateVolumeActions();
         if (actions_->get(PlayerActions::SeekGoto)->isEnabled() != player_.canSeek()) updateTimeline();
     });
     connect(&player_, &Player::seekRequested, this, [this](double target) { surface_->showOsd("seek", QStringLiteral("定位 %1").arg(PlaybackDialogs::timestamp(target))); });
@@ -246,6 +249,9 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         if (resized) scheduleVideoResize();
     });
     connect(&player_, &Player::videoTransformChanged, this, &MainWindow::updateRotation);
+    connect(&player_, &Player::preferenceTargetChanged, this, [this] {
+        if (state_ != Player::State::Loaded) updateRotation();
+    });
     connect(&player_, &Player::commandError, this, [this](const QString &message) {
         surface_->showOsd("error", QStringLiteral("操作失败：%1").arg(message), 3000);
     });
@@ -254,9 +260,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     new ControlWindow(*this, player_, *actions_, *video_, mediaControls->chapterMenu());
     const QSize available = QGuiApplication::primaryScreen()->availableGeometry().size();
     resize(QSize(1120, 720).boundedTo(available * .9).expandedTo(minimumSize()));
-    actions_->setAudioAvailable(false); controls_->setAudioAvailable(false);
     updateMedia(Player::State::Idle, {}, {});
-    updateRotation();
     video_->setFocus();
 }
 
@@ -497,7 +501,7 @@ void MainWindow::updateFraming()
 
 void MainWindow::updateRateLabel()
 {
-    showMultiplier(rateLabel_, QStringLiteral("倍速"), state_ == Player::State::Loaded ? player_.mediaProperty("speed").toDouble() : 1,
+    showMultiplier(rateLabel_, QStringLiteral("倍速"), player_.mediaProperty("speed").toDouble(),
                    topBar_->width() >= topBarDetailsWidth);
 }
 
@@ -626,11 +630,11 @@ void MainWindow::updateRotation()
 {
     const bool ready = player_.videoTransformReady();
     video_->setVideoTransform(ready ? std::optional{player_.videoTransformVersion()} : std::nullopt);
-    if (!ready) return;
-    const int degrees = player_.mediaProperty("video-rotate").toInt();
+    if (!ready && state_ == Player::State::Loaded) return;
+    const int degrees = ready ? player_.mediaProperty("video-rotate").toInt() : player_.userVideoRotation();
     const auto title = QStringLiteral("额外旋转（%1°）").arg(degrees);
     if (rotationMenu_->title() == title) return;
-    surface_->showOsd("rotation", title);
+    if (ready) surface_->showOsd("rotation", title);
     rotationMenu_->setTitle(title);
 }
 
@@ -825,15 +829,16 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
     updateRateLabel();
     if (state != Player::State::Loaded) {
         cancelVideoResize();
-        audioAvailable_ = false; actions_->setAudioAvailable(false); controls_->setAudioAvailable(false);
+        audioAvailable_ = false;
         controls_->cancelSeekPreview(); video_->cancelInput(); zoomLabel_->hide();
         videoSize_ = {};
-        video_->setVideoTransform(std::nullopt);
+        updateRotation();
         video_->setVideoSize({});
     }
     if (state == Player::State::Loading || state == Player::State::Idle || state == Player::State::Error) {
         position_ = 0; durationSeconds_ = 0; paused_ = false;
     } else if (state == Player::State::Ended) position_ = durationSeconds_;
+    updateVolumeActions();
     updateTimeline();
     surface_->setEmptyState(state == Player::State::Idle && file.isEmpty());
     updatePresentation();
@@ -872,6 +877,11 @@ void MainWindow::updateTimeline()
     const bool enabled = player_.canSeek();
     actions_->setSeekable(enabled);
     controls_->setTimeline(position_, durationSeconds_, enabled);
+}
+
+void MainWindow::updateVolumeActions()
+{
+    actions_->setVolumeEnabled(state_ != Player::State::Loaded || audioAvailable_);
 }
 
 void MainWindow::gotoTime()

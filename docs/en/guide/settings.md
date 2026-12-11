@@ -56,7 +56,7 @@ The player batches progress saves every five seconds and saves on pause, file ch
 
 ## Preferences the player remembers {#remembered-preferences}
 
-Speed, pitch correction, subtitle visibility, subtitle scale, and audio and subtitle delays apply across file changes and restarts. The player also saves volume, mute state, and mouse mode. [Audio tracks, subtitles, and speed](./media.md)
+Before opening a file, you can use the Playback, Audio, and Subtitles menus to set speed, pitch correction, audio delay, subtitle visibility, subtitle scale, and subtitle delay. These settings apply across file changes and restarts. The player also saves volume, mute state, and mouse mode. [Audio tracks, subtitles, and speed](./media.md)
 
 The player restores repeat mode and shuffle on launch. Shuffle playback history belongs to the current session. The player saves the last playlist sort field and direction and starts with an empty queue. [Repeat and shuffle](./playlist.md#playback-order) · [Playlist sorting](./playlist.md#sort-playlist)
 
