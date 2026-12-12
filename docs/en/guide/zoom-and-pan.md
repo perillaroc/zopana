@@ -4,23 +4,26 @@ The player starts in **Zoom and Pan** (缩放拖动) on first launch. The button
 
 | Action over the video | Zoom and Pan | Normal Playback |
 | --- | --- | --- |
-| Scroll the mouse wheel | Scroll up or down to zoom around the pointer. Each notch changes the scale by about 15%, from 1× to 8×. Pointing at a black bar uses the nearest edge of the picture. | Scroll up or down to adjust volume. Each notch changes it by 5 percentage points, from 0% to 100%. Smaller wheel steps adjust it proportionally. |
+| Scroll the mouse wheel | Scroll up or down to zoom around the pointer. Each notch changes the scale by about 15%, from 0.1× to 8×. Pointing at a black bar uses the nearest edge of the picture. | Scroll up or down to adjust volume. Each notch changes it by 5 percentage points, from 0% to 100%. Smaller wheel steps adjust it proportionally. |
 | Left-click | Keep the current playback state. | Keep the current playback state. |
-| Hold the left button and drag | Pan the picture until it reaches an edge. Release the button or change focus to end the drag. | Move the window once the pointer passes the system drag threshold. The window stays in place in full screen. |
+| Hold the left button and drag | Pan at any zoom level, including 1× and below. | Move the window once the pointer passes the system drag threshold. The window stays in place in full screen. |
+| Ctrl+left drag | Pan the picture. | Pan the picture while staying in Normal Playback mode. |
 | Double-click with the left button | Pause or resume playback. | Pause or resume playback. |
 | Ctrl+scroll | Zoom around the pointer. | Zoom around the pointer in Normal Playback mode. |
 
 ## Zoom and fit to the window
 
-Press **+** or **−** over the video to zoom around the center. The number pad keys work too. After adjusting the framing, click **Fit to Window** (恢复适窗) in the top bar or press **R** to recenter the picture at 1×.
+At 1× the whole picture fits the video area. Scroll down to shrink it to as little as 0.1×. Press **+** or **−** over the video to zoom around the center of the video area. The number pad keys work too. If the center falls on a black bar, zooming uses the nearest edge of the picture.
 
-Switching modes ends the current gesture. Your framing, volume, and playback state carry over. Resizing the window or toggling full screen keeps the zoom and framing center within the picture bounds. During a session, later files inherit the current framing by default. Enable **Fit the view when opening a new file** (打开新文件时恢复适窗取景) under Picture and Window (画面与窗口) to start each file with a fitted view. The player starts at 1× and centered after a restart. [Picture and window settings](./settings.md#video-and-window)
+Even when the whole picture fits, you can start a drag anywhere in the video area, including the black bars. A small part of the picture always stays visible. Release the button or change focus to end the drag. Click **Fit to Window** (恢复适窗) in the top bar or press **R** to recenter the picture at 1×.
+
+Switching modes ends the current gesture. Your framing, volume, and playback state carry over. Resizing the window or toggling full screen keeps the zoom and framing center while ensuring part of the picture stays visible. During a session, later files inherit the current framing by default. Enable **Fit the view when opening a new file** (打开新文件时恢复适窗取景) under Picture and Window (画面与窗口) to start each file with a fitted view. The player starts at 1× and centered after a restart. [Picture and window settings](./settings.md#video-and-window)
 
 ## Frame the picture with the control window {#control-window-framing}
 
 Open the control window with **F7** and select **Zoom and Pan** (缩放与平移). The tab works in both mouse modes. [Control window](./playback.md#control-window)
 
-1. Pause on the frame you want to inspect. In the Framing (取景) section, drag the slider from 1× to 4×. You can also use the zoom buttons for steps of about 15% or scroll over the drag area. The range is 1× to 8× and the zoom is centered on the main video area.
+1. Pause on the frame you want to inspect. In the Framing (取景) section, drag the slider to set the zoom between 0.1× and 8×. You can also use the zoom buttons for steps of about 15% or scroll over the drag area. The zoom is centered on the main video area.
 2. Hold the left button and drag in the same area to pan the picture. Click an arrow for a small move or hold it for continuous movement. The arrows move the picture in screen directions. At a boundary, move in the opposite direction to pan back.
 3. Click **Center Picture** (画面居中) between the arrows to center the picture at the current zoom. Click **Fit to Window** to the right of the zoom control to return to a centered 1× view. Both commands retain the current paused frame and rotation.
 
@@ -50,4 +53,4 @@ In the control window, the **Zoom and Pan** (缩放与平移) tab lets you autom
 
 Open **Picture → Extra Rotation** (画面 → 额外旋转) or the video context menu to rotate clockwise, rotate counterclockwise, or reset the angle. Over the video, press **Alt+K** to rotate 90° clockwise, **Alt+Shift+K** for 90° counterclockwise, or **Alt+Ctrl+K** to reset extra rotation to 0°. The extra angle is relative to the file's own orientation. The menu and on-screen display show that angle.
 
-Rotation keeps the zoom and the point of interest within the picture boundaries. **R** resets framing to a centered 1× view. The rotation reset sets the extra angle to 0°. Subtitles scale with the picture and may be cropped when you zoom in. The angle persists across files and restarts and can be set before playback. [Picture and window settings](./settings.md#video-and-window)
+Rotation keeps the zoom and point of interest, adjusting the position if needed to keep part of the picture visible. **R** resets framing to a centered 1× view. The rotation reset sets the extra angle to 0°. Subtitles scale with the picture and may be cropped when you zoom in. The angle persists across files and restarts and can be set before playback. [Picture and window settings](./settings.md#video-and-window)

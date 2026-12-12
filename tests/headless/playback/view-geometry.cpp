@@ -6,16 +6,45 @@ void runChecks(const QDir &)
 {
     ViewGeometry geometry;
     geometry.setSizes({800, 500}, {1920, 1080});
+    check(geometry.canPanBy({1, 0}) && geometry.canPanBy({0, -1}), "both axes can pan at fit");
+    geometry.moveTo({60, -15});
+    check(geometry.topLeft() == QPointF(60, -15), "a fitted picture can move into and past the letterbox");
+    geometry.reset();
+
     const QPointF anchor(300, 260);
     const QPointF original = (anchor - geometry.topLeft()) / geometry.frameSize().width();
+    geometry.zoomAt(anchor, .5);
+    check(geometry.frameSize() == QSizeF(400, 225) && geometry.topLeft() == QPointF(150, 142.5),
+          "zooming out of fit keeps the point under the pointer");
     geometry.zoomAt(anchor, 2);
     const QPointF enlarged = (anchor - geometry.topLeft()) / geometry.frameSize().width();
-    check((original - enlarged).manhattanLength() < .000001, "off-center anchor remains fixed through zoom");
+    check((original - enlarged).manhattanLength() < .000001, "off-center anchor remains fixed through 1x");
 
+    geometry.moveTo({40, 70});
+    check(geometry.topLeft() == QPointF(40, 70), "an enlarged picture can expose margins on both axes");
     geometry.moveTo({-100000, -100000});
-    check(geometry.topLeft() == QPointF(-800, -400), "pan clamps to both frame edges");
+    const auto corner = geometry.topLeft();
+    check(corner.x() + geometry.frameSize().width() > 0 && corner.y() + geometry.frameSize().height() > 0
+          && !geometry.canPanBy({-1, 0}) && !geometry.canPanBy({0, -1}) && geometry.canPanBy({1, 1}),
+          "extreme pans keep part of the picture visible and allow reversing");
     geometry.zoomAt(anchor, 100);
     check(geometry.scale() == 8, "zoom is capped at 8x");
+
+    geometry.setFocus(.5, {.5, .5});
+    geometry.moveTo({30, 15});
+    check(geometry.topLeft() == QPointF(30, 15) && geometry.focus().y() > 1,
+          "a reduced picture can move entirely away from the viewport center");
+    const auto focus = geometry.focus();
+    geometry.setSizes({1600, 1000}, {1920, 1080});
+    check(geometry.topLeft() == QPointF(60, 30) && geometry.focus() == focus,
+          "resize preserves the off-center framing below fit");
+    geometry.zoomAt({0, 0}, 0);
+    check(geometry.scale() == .1 && geometry.topLeft() == QPointF(60, 30),
+          "zooming over empty space uses the nearest picture edge down to 0.1x");
+    geometry.moveTo({100000, 100000});
+    check(geometry.topLeft().x() < 1600 && geometry.topLeft().y() < 1000
+          && !geometry.canPanBy({1, 0}) && !geometry.canPanBy({0, 1}) && geometry.canPanBy({-1, -1}),
+          "the smallest picture cannot disappear past the bottom right");
 
     geometry.setSizes({800, 500}, {720, 1280});
     geometry.reset();

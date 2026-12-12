@@ -16,7 +16,7 @@ Project documentation: <https://zopana.netlify.app/en/>
 
 ## Features
 
-- **Framing and comparison.** Zoom from 1× to 8×, rotate the picture, briefly view the full frame, or pin a reference frame to compare it with the current picture.
+- **Framing and comparison.** Zoom from 0.1× to 8× and pan at any zoom level. Rotate the picture, briefly view the full frame, or pin a reference frame to compare it with the current picture.
 - **Playback controls.** Seek in three step sizes, step forward or backward one frame at a time, adjust playback speed, loop an A–B segment, and set intro and outro skip durations.
 - **Screenshots and clipboard.** Save the full video frame, save the current view with visible subtitles, or copy the current view to the clipboard.
 - **Local playlists.** Add files in batches or import a folder, search and sort the queue, and use repeat or shuffle. Import and export local `.m3u8` playlists.

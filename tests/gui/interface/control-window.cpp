@@ -534,11 +534,21 @@ private:
         auto *left = button("panLeft");
         auto *pad = small_->findChild<QWidget *>("controlPanPad");
         button("controlFit")->click();
-        require(video_->zoomScale() == 1 && !right->isEnabled() && pad->isEnabled(), "the pad remains available for zooming at 1×");
+        require(fitted() && right->isEnabled() && left->isEnabled() && button("panUp")->isEnabled()
+            && button("panDown")->isEnabled() && pad->isEnabled(), "all pan directions are available at 1×");
         const auto padCenter = pad->rect().center();
-        QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, padCenter);
-        require(pad->cursor().shape() != Qt::ClosedHandCursor, "the fully fitted video cannot start a pad drag");
-        QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, padCenter);
+        const auto dragPad = [&] {
+            const auto start = video_->framing().picture.topLeft();
+            const auto finish = padCenter + QPoint(24, -16);
+            QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, padCenter);
+            require(pad->cursor().shape() == Qt::ClosedHandCursor, "the pan pad starts a drag");
+            dragMove(pad, finish);
+            QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, finish);
+            const auto moved = video_->framing().picture.topLeft() - start;
+            return (moved - (finish - padCenter) * video_->devicePixelRatioF()).manhattanLength() <= 2;
+        };
+        require(dragPad() && video_->zoomScale() == 1, "the pad moves the fitted picture along both screen axes");
+        button("controlFit")->click();
         const auto wheelPad = [&](QPoint angle, QPoint pixels = {}) {
             QWheelEvent wheel(padCenter, pad->mapToGlobal(padCenter), pixels, angle, Qt::NoButton,
                 Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -555,8 +565,20 @@ private:
         require(until([&] { return near(video_->zoomScale(), 1.15, .0001) && zoom()->value() == 115; }),
                 "zoom plus uses the same 15 percent step as the main view");
         button("controlZoomOut")->click();
-        require(until([&] { return near(video_->zoomScale(), 1, .0001); }), "zoom minus returns to the 1× lower bound");
-        require(zoom()->minimum() == 100 && zoom()->maximum() == 800, "zoom slider covers 1× to 8×");
+        require(until([&] { return near(video_->zoomScale(), 1, .0001); }), "zoom minus returns to 1×");
+        button("controlZoomOut")->click();
+        require(until([&] { return near(video_->zoomScale(), 1 / 1.15, .0001) && zoom()->value() == 87; }),
+            "zoom minus continues below fit");
+        require(zoom()->minimum() == 10 && zoom()->maximum() == 800, "zoom slider covers 0.1× to 8×");
+        zoom()->setValue(10);
+        require(video_->zoomScale() == .1 && label("controlZoomValue")->text() == QStringLiteral("0.10×")
+            && dragPad(), "the pad moves a reduced picture at minimum zoom");
+        const int reducedLeft = video_->framing().picture.left();
+        QTest::mouseClick(right, Qt::LeftButton);
+        require(video_->framing().picture.left() > reducedLeft, "the arrow nudges a reduced picture");
+        button("controlCenter")->click();
+        require(video_->zoomScale() == .1 && video_->viewFocus() == QPointF(.5, .5), "Center retains 0.1×");
+        button("controlFit")->click();
         zoom()->setFocus(Qt::TabFocusReason);
         for (int i = 0; i < 12; ++i) QTest::keyClick(zoom(), Qt::Key_PageUp);
         require(video_->zoomScale() == 4 && video_->viewFocus() == QPointF(.5, .5) && right->isEnabled()
@@ -570,8 +592,8 @@ private:
         require(until([&] { return repeats.size() >= 2 && video_->viewFocus().y() > nudge; }), "holding an arrow pans continuously");
         QTest::mouseRelease(right, Qt::LeftButton);
 
-        const double pictureLeft = video_->framing().picture.left() / video_->devicePixelRatioF();
-        video_->panBy({-pictureLeft - 6, 0});
+        video_->panBy({2.0 * video_->width(), 0});
+        video_->panBy({-6, 0});
         require(right->isEnabled(), "right arrow remains available one nudge from the edge");
         QTest::mouseClick(right, Qt::LeftButton);
         require(!right->isEnabled() && left->isEnabled(), "the reached edge disables only its direction");
@@ -623,21 +645,27 @@ private:
         QApplication::sendEvent(video_, &wheel);
         require(until([&] { return near(video_->zoomScale(), 1.15, .0001) && zoom()->value() == 115; }), "small window follows a wheel zoom in the main view");
         QTest::keyClick(video_, Qt::Key_R);
-        require(zoom()->value() == 100 && !right->isEnabled(), "small window follows the main reset shortcut");
+        require(zoom()->value() == 100 && right->isEnabled(), "main reset keeps panning available at fit");
         zoom()->setValue(275);
         window_.resize(660, 690);
         require(until([&] { return right->isEnabled(); }), "narrow viewport allows horizontal panning");
         window_.resize(1100, 690);
-        require(until([&] { return !right->isEnabled() && button("panDown")->isEnabled(); }) && zoom()->value() == 275,
-            "resizing updates limits without requiring a zoom change");
+        require(until([&] { return video_->framing().picture.width() < video_->framing().viewportPixels.width(); })
+            && right->isEnabled() && button("panDown")->isEnabled() && zoom()->value() == 275,
+            "a picture narrower than the viewport can still pan in both axes");
         window_.resize(720, 690);
-        require(until([&] { return right->isEnabled(); }), "narrow viewport restores horizontal direction");
-        const auto start = video_->viewFocus();
+        require(until([&] { return right->isEnabled(); }), "narrow viewport keeps horizontal panning");
         const QPoint mainPoint = video_->rect().center();
         QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, mainPoint);
         dragMove(video_, mainPoint + QPoint(300, 0));
-        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, mainPoint + QPoint(300, 0));
-        require(start != video_->viewFocus() && !right->isEnabled() && button("panLeft")->isEnabled(), "main-view drag updates the small window edge states");
+        require(video_->framing().picture.left() > 0 && right->isEnabled(), "a main-view drag can expose a margin");
+        const QPoint edge = mainPoint + QPoint(2 * video_->width(), 0);
+        dragMove(video_, edge);
+        require(!right->isEnabled() && button("panLeft")->isEnabled(), "main-view drag updates the small window edge states");
+        const auto reverse = edge - QPoint(6, 0);
+        dragMove(video_, reverse);
+        require(right->isEnabled(), "reversing a drag moves the picture immediately after overshooting the edge");
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, reverse);
 
         activate(small_);
         button("controlCenter")->click();

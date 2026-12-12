@@ -52,7 +52,7 @@ public:
     bool canPanBy(QPointF delta) const;
     void panBy(QPointF delta);
     bool cancelInput();
-    bool gestureActive() const { return leftPressActive_; }
+    bool gestureActive() const { return dragTarget_ != DragTarget::None; }
     bool canCapture() const { return renderer_ && hasFrame_ && view_.valid(); }
     bool canCaptureTransform(quint64 version) const { return canCapture() && paintedTransform_ == version; }
 
@@ -85,6 +85,7 @@ private:
     void skipFrame();
     void advanceZoom();
     void zoomAt(QPointF pointer, double steps);
+    bool usesPictureControls(Qt::KeyboardModifiers modifiers) const;
     bool withinClickDistance(QPointF position) const;
     void dragTo(QPointF position);
     void moveViewTo(QPointF position);
@@ -115,8 +116,8 @@ private:
     QPointF zoomPointer_;
     double zoomTarget_ = 1;
     InputMode inputMode_ = InputMode::Feature;
-    bool leftPressActive_ = false;
+    enum class DragTarget { None, Picture, Window };
+    DragTarget dragTarget_ = DragTarget::None;
     bool suppressRelease_ = false;
-    QPointF pressPosition_;
-    QPointF dragOrigin_;
+    QPointF dragPosition_;
 };

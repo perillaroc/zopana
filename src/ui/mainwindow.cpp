@@ -209,12 +209,12 @@ void MainWindow::bindActions()
     connect(action(PlayerActions::FeatureMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Feature);
         video_->setFocus();
-        surface_->showOsd("mode", QStringLiteral("缩放拖动：滚轮放大，左键拖动"), 2000);
+        surface_->showOsd("mode", QStringLiteral("缩放拖动：滚轮缩放，左键拖动画面"), 2000);
     });
     connect(action(PlayerActions::StandardMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Standard);
         video_->setFocus();
-        surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，双击播放或暂停，拖动窗口"), 2000);
+        surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，左键拖动窗口，Ctrl+左键拖动画面"), 2000);
     });
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
     connect(action(PlayerActions::About), &QAction::triggered, this, [this] {

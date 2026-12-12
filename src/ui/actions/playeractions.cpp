@@ -252,7 +252,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     for (auto id : {FeatureMode, StandardMode}) { get(id)->setCheckable(true); mode->addAction(get(id)); }
     get(FeatureMode)->setChecked(true);
     get(FeatureMode)->setStatusTip(QStringLiteral("视频区滚轮缩放，按住左键拖动画面"));
-    get(StandardMode)->setStatusTip(QStringLiteral("视频区滚轮调音量，双击播放或暂停，拖动窗口"));
+    get(StandardMode)->setStatusTip(QStringLiteral("视频区滚轮调音量，双击播放或暂停，左键拖动窗口，Ctrl+左键拖动画面"));
     for (auto *action : actions_) if (action->isCheckable()) action->setIconVisibleInMenu(false);
     for(auto *action:actions_) { QStringList keys; for(const auto &key:action->shortcuts()) keys.append(key.toString(QKeySequence::PortableText)); defaults_[action->objectName()]=keys; }
     qApp->installEventFilter(this);

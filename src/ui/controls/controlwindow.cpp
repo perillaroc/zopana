@@ -318,7 +318,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     zoom_ = new QSlider(Qt::Horizontal);
     zoom_->setObjectName("controlZoomSlider");
     zoom_->setAccessibleName(QStringLiteral("缩放倍率（百分比）"));
-    zoom_->setRange(100, 800);
+    zoom_->setRange(qRound(ViewGeometry::minScale * 100), qRound(ViewGeometry::maxScale * 100));
     zoom_->setSingleStep(5);
     zoom_->setPageStep(25);
     zoomValue_ = new QLabel;

@@ -246,6 +246,54 @@ public:
         check("fit zoom stays hidden", zoom->isHidden());
         key(Qt::Key_V); QTest::qWait(80);
     }
+    void panAndZoomOut()
+    {
+        const auto fit = video->grabFramebuffer();
+        const auto drag = [&](QPoint start, Qt::KeyboardModifiers modifiers) {
+            const auto before = video->framing().picture;
+            const QPoint delta(48, 32);
+            const auto end = start + delta;
+            QTest::mousePress(video, Qt::LeftButton, modifiers, start);
+            // Keep the target chosen on press even when Ctrl is released first.
+            QMouseEvent move(QEvent::MouseMove, end, video->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(video, &move);
+            QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+            const auto after = video->framing().picture;
+            const auto moved = after.topLeft() - before.topLeft();
+            return (moved - delta * video->devicePixelRatioF()).manhattanLength() <= 2;
+        };
+        QSignalSpy windowMoves(video, &VideoWidget::windowMoveRequested);
+        const auto center = video->rect().center();
+        require("Ctrl drag pans at fit without leaving regular mode", drag(center, Qt::ControlModifier)
+            && action("view.mode.standard")->isChecked() && windowMoves.isEmpty() && video->zoomScale() == 1);
+        key(Qt::Key_R);
+        key(Qt::Key_Minus);
+        require("minus shrinks below fit", until([&] { return std::abs(video->zoomScale() - 1 / 1.15) < .00001; }));
+        wheel(-40, Qt::ControlModifier);
+        require("Ctrl wheel stops at 0.1x and preserves volume", until([&] { return video->zoomScale() == .1; })
+            && widget<QLabel>("zoomLabel")->text() == QStringLiteral("缩放 0.10×") && number("volume") == 0);
+        key(Qt::Key_R);
+        action("view.mode.feature")->trigger();
+        require("plain drag at 1x moves the picture and offers Restore Fit", drag(center, Qt::NoModifier)
+            && widget<QToolButton>("resetViewButton")->isVisible() && video->grabFramebuffer() != fit);
+        key(Qt::Key_R);
+        wheel(-5);
+        require("wheel shrinks the picture in zoom mode", until([&] {
+            return std::abs(video->zoomScale() - std::pow(1.15, -5)) < .00001;
+        }));
+        require("drag from the black margin pans the reduced picture", drag({24, 24}, Qt::NoModifier));
+        const auto picture = video->framing().picture;
+        const auto image = video->grabFramebuffer();
+        check("the rendered picture has black margins at the new position",
+            image.rect().contains(picture) && picture.left() > 0 && picture.top() > 0
+            && image.pixelColor(picture.left() - 1, picture.center().y()) == Qt::black
+            && image.pixelColor(picture.center().x(), picture.top() - 1) == Qt::black
+            && image.pixelColor(picture.topLeft() + QPoint(3, 3)) != Qt::black);
+        screenshot("zoom-out-pan");
+        key(Qt::Key_R);
+        check("R recenters the original paused frame after zooming out and dragging",
+              video->grabFramebuffer() == fit && !widget<QToolButton>("resetViewButton")->isVisible() && flag("pause"));
+    }
     void mouse()
     {
         QSignalSpy toggles(action("play.toggle"), &QAction::triggered);
@@ -553,7 +601,7 @@ public:
         open();
         for (const auto size : {QSize(1120, 720), QSize(800, 500), QSize(640, 400)}) { window.resize(size); QTest::qWait(60); screenshot(QString("m2-%1x%2").arg(size.width()).arg(size.height())); }
     }
-    void run() { playback(); audioAndView(); mouse(); timelineAndDialogs(); windowDragRegions(); fullscreen(); escapeMinimizes(); dropping(); }
+    void run() { playback(); audioAndView(); panAndZoomOut(); mouse(); timelineAndDialogs(); windowDragRegions(); fullscreen(); escapeMinimizes(); dropping(); }
     bool save()
     {
         bool passed = true; for (const auto &value : checks) passed &= value.toObject()["passed"].toBool();

@@ -9,6 +9,13 @@
 class ViewGeometry
 {
 public:
+    static constexpr double minScale = 0.1, maxScale = 8.0;
+    static double clampScale(double scale)
+    {
+        // Inverse wheel steps can land a rounding error away from fit.
+        return qFuzzyCompare(scale, 1.0) ? 1.0 : std::clamp(scale, minScale, maxScale);
+    }
+
     bool valid() const { return !viewport_.isEmpty() && !display_.isEmpty(); }
     double scale() const { return scale_; }
     QPointF focus() const { return focus_; }
@@ -32,7 +39,7 @@ public:
 
     void setFocus(double scale, QPointF focus)
     {
-        scale_ = std::clamp(scale, 1.0, 8.0);
+        scale_ = clampScale(scale);
         focus_ = focus;
         placeAtFocus();
     }
@@ -44,7 +51,8 @@ public:
 
     void zoomAt(QPointF pointer, double newScale)
     {
-        if (!valid())
+        newScale = clampScale(newScale);
+        if (!valid() || newScale == scale_)
             return;
         const auto frame = frameSize();
         const QPointF anchor(std::clamp(pointer.x(), std::max(0.0, topLeft_.x()),
@@ -52,7 +60,7 @@ public:
                              std::clamp(pointer.y(), std::max(0.0, topLeft_.y()),
                                         std::min(viewport_.height(), topLeft_.y() + frame.height())));
         const double previous = scale_;
-        scale_ = std::clamp(newScale, 1.0, 8.0);
+        scale_ = newScale;
         moveTo(anchor + (scale_ / previous) * (topLeft_ - anchor));
     }
 
@@ -76,8 +84,9 @@ private:
     {
         const auto frame = frameSize();
         auto limit = [](double origin, double viewport, double length) {
-            return length > viewport ? std::clamp(origin, viewport - length, 0.0)
-                                     : (viewport - length) / 2;
+            // Leave a visible strip to grab, even when the picture fits on this axis.
+            const double visible = std::min({16.0, viewport / 2, length / 2});
+            return std::clamp(origin, visible - length, viewport - visible);
         };
         return {limit(position.x(), viewport_.width(), frame.width()),
                 limit(position.y(), viewport_.height(), frame.height())};
@@ -85,8 +94,8 @@ private:
 
     void placeAtFocus()
     {
-        // Layout can temporarily center or constrain an axis. Keep the
-        // chosen content point for a later viewport or video that can show it.
+        // The viewport center can lie outside the picture. Preserve that
+        // focus across layout changes even when a visibility limit applies.
         if (!valid()) {
             topLeft_ = {};
             return;

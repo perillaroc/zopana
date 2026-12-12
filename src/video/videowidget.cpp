@@ -161,13 +161,13 @@ void VideoWidget::resetView()
 void VideoWidget::cancelGestures()
 {
     zoomTimer_.stop();
-    leftPressActive_ = false;
+    dragTarget_ = DragTarget::None;
     suppressRelease_ = false;
 }
 
 bool VideoWidget::cancelInput()
 {
-    const bool active = leftPressActive_ || fullViewPreview_.has_value();
+    const bool active = gestureActive() || fullViewPreview_.has_value();
     cancelFullViewPreview();
     cancelGestures();
     return active;
@@ -206,15 +206,20 @@ void VideoWidget::resizeEvent(QResizeEvent *event)
     QOpenGLWidget::resizeEvent(event);
 }
 
+bool VideoWidget::usesPictureControls(Qt::KeyboardModifiers modifiers) const
+{
+    return inputMode_ == InputMode::Feature || modifiers.testFlag(Qt::ControlModifier);
+}
+
 void VideoWidget::wheelEvent(QWheelEvent *event)
 {
-    if (leftPressActive_) {
+    if (gestureActive()) {
         event->accept();
         return;
     }
     const double steps = event->pixelDelta().isNull() ? event->angleDelta().y() / 120.0
                                                       : event->pixelDelta().y() / 60.0;
-    const bool zooming = inputMode_ == InputMode::Feature || event->modifiers().testFlag(Qt::ControlModifier);
+    const bool zooming = usesPictureControls(event->modifiers());
     if (steps == 0 || (zooming && (!hasFrame_ || !view_.valid()))) {
         event->ignore();
         return;
@@ -229,7 +234,7 @@ void VideoWidget::wheelEvent(QWheelEvent *event)
 
 void VideoWidget::setZoomScale(double scale)
 {
-    if (!canCapture() || leftPressActive_ || !std::isfinite(scale)) return;
+    if (!canCapture() || gestureActive() || !std::isfinite(scale)) return;
     cancelFullViewPreview();
     zoomTimer_.stop();
     const double previous = view_.scale();
@@ -244,11 +249,11 @@ void VideoWidget::zoomSteps(double steps) { zoomAt({width() / 2.0, height() / 2.
 
 void VideoWidget::zoomAt(QPointF pointer, double steps)
 {
-    if (!hasFrame_ || !view_.valid() || leftPressActive_) return;
+    if (!hasFrame_ || !view_.valid() || gestureActive()) return;
     cancelFullViewPreview();
     const bool continuing = zoomTimer_.isActive() && (zoomTarget_ - view_.scale()) * steps > 0;
     const double base = continuing ? zoomTarget_ : view_.scale();
-    const double target = std::clamp(base * std::pow(1.15, steps), 1.0, 8.0);
+    const double target = ViewGeometry::clampScale(base * std::pow(1.15, steps));
     if (target == view_.scale()) {
         zoomTimer_.stop();
         return;
@@ -286,33 +291,33 @@ void VideoWidget::advanceZoom()
 void VideoWidget::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::RightButton) cancelGestures();
-    if (event->button() != Qt::LeftButton
-        || (inputMode_ == InputMode::Feature && (!hasFrame_ || !view_.valid()))) {
+    const bool pan = usesPictureControls(event->modifiers());
+    if (event->button() != Qt::LeftButton || (pan && (!hasFrame_ || !view_.valid()))) {
         QOpenGLWidget::mousePressEvent(event);
         return;
     }
-    if (inputMode_ == InputMode::Feature) cancelFullViewPreview();
-    leftPressActive_ = true;
-    suppressRelease_ = false;
-    pressPosition_ = event->position();
-    if (inputMode_ == InputMode::Feature) {
+    if (pan) {
+        cancelFullViewPreview();
         zoomTimer_.stop();
-        dragOrigin_ = view_.topLeft();
     }
+    // Releasing Ctrl mid-drag must not start moving the window.
+    dragTarget_ = pan ? DragTarget::Picture : DragTarget::Window;
+    suppressRelease_ = false;
+    dragPosition_ = event->position();
     event->accept();
 }
 
 void VideoWidget::mouseMoveEvent(QMouseEvent *event)
 {
-    if (!leftPressActive_ || !(event->buttons() & Qt::LeftButton)) {
-        leftPressActive_ = false;
+    if (!gestureActive() || !(event->buttons() & Qt::LeftButton)) {
+        dragTarget_ = DragTarget::None;
         QOpenGLWidget::mouseMoveEvent(event);
         return;
     }
-    if (inputMode_ == InputMode::Feature)
+    if (dragTarget_ == DragTarget::Picture)
         dragTo(event->position());
     else if (!withinClickDistance(event->position())) {
-        leftPressActive_ = false;
+        dragTarget_ = DragTarget::None;
         emit windowMoveRequested();
     }
     event->accept();
@@ -320,12 +325,15 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
 
 bool VideoWidget::withinClickDistance(QPointF position) const
 {
-    return (position - pressPosition_).manhattanLength() <= QApplication::startDragDistance();
+    return (position - dragPosition_).manhattanLength() <= QApplication::startDragDistance();
 }
 
 void VideoWidget::dragTo(QPointF position)
 {
-    moveViewTo(dragOrigin_ + position - pressPosition_);
+    // Consume each delta at the limit so reversing direction takes effect immediately.
+    const auto delta = position - dragPosition_;
+    dragPosition_ = position;
+    moveViewTo(view_.topLeft() + delta);
 }
 
 bool VideoWidget::canPanBy(QPointF delta) const
@@ -338,7 +346,7 @@ bool VideoWidget::canPanBy(QPointF delta) const
 
 void VideoWidget::panBy(QPointF delta)
 {
-    if (!canCapture() || leftPressActive_) return;
+    if (!canCapture() || gestureActive()) return;
     cancelFullViewPreview();
     zoomTimer_.stop();
     moveViewTo(view_.topLeft() + delta);
@@ -359,11 +367,11 @@ void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
     if (event->button() == Qt::LeftButton && suppressRelease_) {
         suppressRelease_ = false; event->accept(); return;
     }
-    if (event->button() == Qt::LeftButton && leftPressActive_) {
-        leftPressActive_ = false;
+    if (event->button() == Qt::LeftButton && gestureActive()) {
+        const bool pan = dragTarget_ == DragTarget::Picture;
+        dragTarget_ = DragTarget::None;
         event->accept();
-        if (inputMode_ == InputMode::Feature)
-            dragTo(event->position());
+        if (pan) dragTo(event->position());
         return;
     }
     QOpenGLWidget::mouseReleaseEvent(event);
