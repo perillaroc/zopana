@@ -29,7 +29,7 @@ def edges(gray, scale):
 
 def anchors(rect, scale):
     l, t, r, b = rect
-    # Logo, maximize, open, control window. Each is at a constant distance
+    # Logo, maximize, open file, settings. Each is at a constant distance
     # from its own corner while the controls remain in the wide layout.
     return [(l + round(54 * scale), t + round(19 * scale)),
             (r - round(66 * scale), t + round(19 * scale)),
@@ -108,8 +108,17 @@ def summarize(path, fps, start, end):
         raise ValueError("No usable frames in interval")
     runs = itertools.groupby(e is not None and e > 2 for e in errors)
     longest = max((len(list(group)) for bad, group in runs if bad), default=0)
+    # A stationary window also has zero drift. Check that the visible size
+    # changed, and never count a missing rectangle as an extra held frame.
+    sizes = [(int(r["right"]) - int(r["left"]), int(r["bottom"]) - int(r["top"]))
+             if r["left"] else None for r in rows]
+    changes = sum(a != b for a, b in zip(sizes, sizes[1:]) if a and b)
+    held = max((len(list(group)) for size, group in itertools.groupby(sizes) if size), default=0)
     print(f"valid={len(valid)}/{len(rows)} p95={np.percentile(valid, 95):.1f}px "
-          f"peak={max(valid)}px over2={100 * np.mean(valid > 2):.1f}% longest={1000 * longest / fps:.1f}ms")
+          f"peak={max(valid)}px over2={100 * np.mean(valid > 2):.1f}% over4={np.sum(valid > 4)} "
+          f"longest={1000 * longest / fps:.1f}ms changes={changes} longestHold={1000 * held / fps:.1f}ms")
+    if not changes:
+        print("No visible size changes. This interval cannot establish resize stability.")
     if len(valid) != len(rows):
         print("Review unmatched frames for clipping, occlusion or flashing.")
 

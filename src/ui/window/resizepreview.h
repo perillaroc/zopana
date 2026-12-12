@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 #include <memory>
 
 class QOpenGLWidget;
@@ -21,10 +22,12 @@ private:
     struct Layer;
     bool isCurrent() const;
     void present();
+    void restore();
 
     QWidget &window_;
     QOpenGLWidget &video_;
     std::shared_ptr<Layer> layer_;
+    QTimer restoreTimer_;
     bool dirty_ = false;
     bool painting_ = false;
 };

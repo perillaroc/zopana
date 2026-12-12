@@ -20,7 +20,8 @@ namespace {
 class ResizeTrace final : public QObject
 {
 public:
-    explicit ResizeTrace(MainWindow &window) : hwnd_(reinterpret_cast<HWND>(window.winId()))
+    ResizeTrace(MainWindow &window, Player &player)
+        : hwnd_(reinterpret_cast<HWND>(window.winId())), player_(player)
     {
         samples_.reserve(32768);
         timer_.start();
@@ -72,8 +73,14 @@ private:
     {
         auto &trace = *reinterpret_cast<ResizeTrace *>(data);
         switch (message) {
-        case WM_ENTERSIZEMOVE: trace.record("enter"); break;
-        case WM_EXITSIZEMOVE: trace.record("exit"); break;
+        case WM_ENTERSIZEMOVE:
+            trace.record("enter");
+            trace.recordDrops();
+            break;
+        case WM_EXITSIZEMOVE:
+            trace.recordDrops();
+            trace.record("exit");
+            break;
         case WM_SIZING: {
             const auto &r = *reinterpret_cast<RECT *>(lParam);
             trace.record("sizing", {r.left, r.top, r.right - r.left, r.bottom - r.top});
@@ -98,6 +105,17 @@ private:
         return DefSubclassProc(hwnd, message, wParam, lParam);
     }
 
+    void recordDrops()
+    {
+        // Sample at the boundaries only. Totals at shutdown include startup,
+        // playback before the gesture and time after release.
+        for (const auto *name : {"frame-drop-count", "decoder-frame-drop-count"}) {
+            int64_t value;
+            if (mpv_get_property(player_.handle(), name, MPV_FORMAT_INT64, &value) >= 0)
+                record(name, {}, value);
+        }
+    }
+
     void record(const char *name, QRect rect = {}, LRESULT result = 0)
     {
         samples_.append({timer_.nsecsElapsed() / 1000, name, rect, result});
@@ -105,6 +123,7 @@ private:
 
     struct Sample { qint64 time; const char *name; QRect rect; LRESULT result; };
     HWND hwnd_;
+    Player &player_;
     QElapsedTimer timer_;
     QHash<QObject *, const char *> labels_;
     QList<Sample> samples_;
@@ -142,7 +161,7 @@ int main(int argc, char **argv)
     player.setMuted(true);
     window.show();
     if (!window.videoContextValid()) return 2;
-    ResizeTrace trace(window);
+    ResizeTrace trace(window, player);
     std::printf("Qt %s DPR %.3f Hz %.3f\n", qVersion(), window.devicePixelRatioF(), window.screen()->refreshRate());
     if (args.size() >= 3) {
         if (args.size() == 4)

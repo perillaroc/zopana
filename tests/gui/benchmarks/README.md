@@ -18,7 +18,15 @@ $probe = "$build/zopana_resize_trace.exe"
 
 关闭窗口后检查 `resize.csv`。时间为单调时钟的微秒值。`sizing` 是 Windows 提议的矩形，`position` 是生效后的矩形，单位为屏幕物理像素。Qt 控件使用相对父级的 DIP。`fboBegin` 至 `fboEnd` 是 Qt 视频控件重建缓冲所用的时间，`compose` 至 `swap` 是窗口合成和交换的时间。交换完成不能保证桌面已显示该帧。
 
-对照原生窗口策略时，在 `enter` 和 `exit` 之间检查每次 `sizing` 后面的 `calculate` 和 `position`。单独移动窗口也会触发 `enter` 和 `exit`。`calculate` 记录 `WM_NCCALCSIZE` 返回后的新客户区矩形，`result` 列记录实际返回值，例如 0、768（`WVR_REDRAW`）或 1024（`WVR_VALIDRECTS`）。其他事件的这一列留作 0。正常窗口和最大化窗口分开统计，避免把工作区裁剪误判为尺寸漂移。
+对照原生窗口策略时，在 `enter` 和 `exit` 之间检查每次 `sizing` 后面的 `calculate` 和 `position`。单独移动窗口也会触发 `enter` 和 `exit`。`calculate` 记录 `WM_NCCALCSIZE` 返回后的新客户区矩形，`result` 列记录实际返回值，例如 0、768（`WVR_REDRAW`）或 1024（`WVR_VALIDRECTS`）。正常窗口和最大化窗口分开统计，避免把工作区裁剪误判为尺寸漂移。
+
+播放器可提供计数时，`frame-drop-count` 和 `decoder-frame-drop-count` 的 `result` 分别记录每次操作起止时的呈现与解码丢帧累计值。用下面的脚本逐次相减。缺值和计数回退留空，同一次拖动中不要换片。相同测试片、时长与拖动轨迹各测三轮。
+
+```powershell
+python tests/gui/benchmarks/resize-timing.py "$build/reports/playing/resize.csv"
+```
+
+`changes` 统计实际尺寸变化，`pairedSwaps` 统计能配对的首次交换次数。一次交换前有多次变化时，只与最后一次配对。`firstSwapP95Ms` 是从矩形生效到探针收到首次交换通知的耗时 P95，包含同步执行的预览更新。`maxChangeIntervalMs` 是连续两次尺寸变化间的最大间隔，主动停顿会影响它。单独移动窗口的操作不计入结果。
 
 用原分辨率、固定帧率录制桌面，窗口四周留浅色背景，首帧静止，收起播放列表。仅分析保持宽布局的区间。可选的离线脚本使用 Python、NumPy 和 OpenCV。下面分析 200% 缩放下的左上角拖动，起止秒数按实际录像调整。
 
@@ -27,6 +35,8 @@ python tests/gui/benchmarks/resize-evidence.py desktop.mp4 offsets.csv --scale 2
 ```
 
 输出包含每帧的可见边界、四个图标相对各自边角的偏移和匹配分数。`--edge` 指定拖动方向，额外计算固定边和对应图标相对首帧的位移。不同方向分开统计。单帧误差取各轴绝对偏移的最大值。检查超过 2 像素的帧、峰值、最长连续异常时间和所有匹配失败的帧。用原始录屏核对闪烁、裁切、停顿和回跳，尤其留意跟随边界一起移动的旧内容。
+
+只选择指针持续拖动的时段。这里的 `changes` 和 `longestHold` 分别表示桌面上可见尺寸的变化次数与最长连续不变时间，包含该时段内的重复帧。零变化时不能据此判定缩放稳定。宽布局的核心路径按左上角和右下角各三轮检查，每轮 P95 不超过 2 个物理像素，逐帧复核 `over4`，不能出现超过 4 像素的旧图回跳。
 
 ## 播放器渲染
 

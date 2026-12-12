@@ -31,7 +31,7 @@ ctest --test-dir $build -L gui -j 1 --output-on-failure
 | 界面 | 图标来源与许可证 | 主窗口和主题对比度、拖边缩放、顶栏不透明度、控制小窗、剪贴板、关于对话框、渲染像素及压力检查 |
 | 发布 | ZIP、SHA-256、逐文件清单、与 staging 及链接产物比对 | 便携程序启动、实际 DLL 加载、部署环境播放和退出 |
 
-`gui.interface.resize` 在 100%、125%、150%、200% 有效缩放下，向真实窗口发送原生消息，检查四边四角命中、拖动中预览与窗口矩形一致、取消和丢失捕获后的恢复、播放时序、列表布局与设置保存。用 [桌面录屏](gui/benchmarks/README.md#主窗口拖边缩放) 和 [人工步骤](gui/manual/README.md#拖边缩放) 检查显示器上的回跳、冻结和闪烁。
+`gui.interface.resize` 在 100%、125%、150%、200% 有效缩放下，向真实窗口发送原生消息，检查四边四角命中、拖动期间预览与窗口的矩形、播放时序、列表布局与设置保存。取消路径按 Windows 先释放捕获、再恢复矩形的顺序检查，另测隐藏窗口、缺少结束消息和停止出帧时能否恢复。用[桌面录屏](gui/benchmarks/README.md#主窗口拖边缩放)和[人工步骤](gui/manual/README.md#拖边缩放)检查回跳、冻结和闪烁。
 
 `gui.interface.opacity` 在 100%、125%、150% 缩放下检查顶栏布局、窗口命中区域、滑块操作、悬停提示、拖动时的画面提示、全屏拖动和截图像素。运行 `gui.settings.restart`、`gui.settings.preferences` 和 `gui.settings.dialog` 检查不透明度的重启恢复与重置。`gui.interface.clipboard_fit` 和 `gui.interface.clipboard_crop` 对比 100% 与 60% 下的复制结果。
 

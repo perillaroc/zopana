@@ -138,13 +138,37 @@ void exercise(Report &r, MainWindow &window, Player &player, const QDir &fixture
     enter();
     r.require("translucent pinned owner keeps its preference", resize(760, 460) && window.opacity().percent == 60);
     SendMessageW(hwnd, WM_CANCELMODE, 0, 0);
-    r.check("cancel restores timing, opacity and pin", restored() && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST));
+    r.check("cancel restores timing, opacity and pin", until(restored) && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST));
     exit();
     enter();
     r.require("a new drag works after cancellation", resize(728, 448));
     SendMessageW(hwnd, WM_CAPTURECHANGED, 0, 0);
-    r.check("lost capture restores the owner", restored());
+    r.check("lost capture restores the owner without an exit message", until(restored));
     exit();
+
+    // Windows releases capture before restoring the original bounds on Escape.
+    const auto original = bounds(hwnd);
+    enter();
+    r.require("drag before Escape", resize(648, 380));
+    QSignalSpy rollbackFrames(&ui.video, &QOpenGLWidget::frameSwapped);
+    SendMessageW(hwnd, WM_CAPTURECHANGED, 0, 0);
+    r.check("capture loss leaves the last complete frame visible", previewFor(hwnd) && window.windowOpacity() == 0);
+    SetWindowPos(hwnd, nullptr, original.left, original.top, original.right - original.left, original.bottom - original.top,
+                 SWP_NOACTIVATE | SWP_NOZORDER);
+    exit();
+    r.require("Escape returns to the owner after a new frame", until(restored) && !rollbackFrames.isEmpty());
+    const auto rolledBack = bounds(hwnd);
+    r.check("Escape restores the original rectangle", EqualRect(&rolledBack, &original));
+
+    enter();
+    r.require("drag before suspending updates", resize(744, 472));
+    window.setUpdatesEnabled(false);
+    SendMessageW(hwnd, WM_CAPTURECHANGED, 0, 0);
+    const bool recovered = until(restored, 1000);
+    window.setUpdatesEnabled(true);
+    r.require("a missing swap cannot leave the owner transparent", recovered);
+    exit();
+
     CancelOnPaint cancel;
     enter();
     window.installEventFilter(&cancel);
