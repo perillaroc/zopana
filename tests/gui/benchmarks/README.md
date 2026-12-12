@@ -18,6 +18,8 @@ $probe = "$build/zopana_resize_trace.exe"
 
 关闭窗口后检查 `resize.csv`。时间为单调时钟的微秒值。`sizing` 是 Windows 提议的矩形，`position` 是生效后的矩形，单位为屏幕物理像素。Qt 控件使用相对父级的 DIP。`fboBegin` 至 `fboEnd` 是 Qt 视频控件重建缓冲所用的时间，`compose` 至 `swap` 是窗口合成和交换的时间。交换完成不能保证桌面已显示该帧。
 
+对照原生窗口策略时，在 `enter` 和 `exit` 之间检查每次 `sizing` 后面的 `calculate` 和 `position`。单独移动窗口也会触发 `enter` 和 `exit`。`calculate` 记录 `WM_NCCALCSIZE` 返回后的新客户区矩形，`result` 列记录实际返回值，例如 0、768（`WVR_REDRAW`）或 1024（`WVR_VALIDRECTS`）。其他事件的这一列留作 0。正常窗口和最大化窗口分开统计，避免把工作区裁剪误判为尺寸漂移。
+
 用原分辨率、固定帧率录制桌面，窗口四周留浅色背景，首帧静止，收起播放列表。仅分析保持宽布局的区间。可选的离线脚本使用 Python、NumPy 和 OpenCV。下面分析 200% 缩放下的左上角拖动，起止秒数按实际录像调整。
 
 ```powershell

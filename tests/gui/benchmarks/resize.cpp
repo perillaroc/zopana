@@ -45,10 +45,10 @@ public:
         QFile file(path);
         if (!file.open(QFile::WriteOnly | QFile::NewOnly)) return false;
         QTextStream out(&file);
-        out << "us,event,x,y,width,height\n";
+        out << "us,event,x,y,width,height,result\n";
         for (const auto &s : samples_)
             out << s.time << ',' << s.name << ',' << s.rect.x() << ',' << s.rect.y()
-                << ',' << s.rect.width() << ',' << s.rect.height() << '\n';
+                << ',' << s.rect.width() << ',' << s.rect.height() << ',' << s.result << '\n';
         out.flush();
         return out.status() == QTextStream::Ok;
     }
@@ -85,18 +85,25 @@ private:
                 trace.record("position", {r.left, r.top, r.right - r.left, r.bottom - r.top});
             break;
         }
-        case WM_NCCALCSIZE: if (wParam) trace.record("calculate"); break;
+        case WM_NCCALCSIZE:
+            if (wParam) {
+                const auto result = DefSubclassProc(hwnd, message, wParam, lParam);
+                const auto &r = reinterpret_cast<NCCALCSIZE_PARAMS *>(lParam)->rgrc[0];
+                trace.record("calculate", {r.left, r.top, r.right - r.left, r.bottom - r.top}, result);
+                return result;
+            }
+            break;
         case WM_PAINT: trace.record("paint"); break;
         }
         return DefSubclassProc(hwnd, message, wParam, lParam);
     }
 
-    void record(const char *name, QRect rect = {})
+    void record(const char *name, QRect rect = {}, LRESULT result = 0)
     {
-        samples_.append({timer_.nsecsElapsed() / 1000, name, rect});
+        samples_.append({timer_.nsecsElapsed() / 1000, name, rect, result});
     }
 
-    struct Sample { qint64 time; const char *name; QRect rect; };
+    struct Sample { qint64 time; const char *name; QRect rect; LRESULT result; };
     HWND hwnd_;
     QElapsedTimer timer_;
     QHash<QObject *, const char *> labels_;
