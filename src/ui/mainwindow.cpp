@@ -14,6 +14,7 @@
 #include "ui/playlist/playlistpanel.h"
 #include "ui/window/fullscreencontroller.h"
 #include "ui/window/opacityslider.h"
+#include "ui/window/resizepreview.h"
 #include "ui/window/topmostcontroller.h"
 #include "ui/window/videosurface.h"
 #include "ui/window/windowsizecontroller.h"
@@ -131,6 +132,8 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     windowSize_ = new WindowSizeController(widgets);
     connect(windowSize_, &WindowSizeController::policyChanged, this, &MainWindow::windowSizingChanged);
     connect(windowSize_, &WindowSizeController::interactiveResizeChanged, &player_, &Player::setInteractiveResize);
+    auto *resizePreview = new ResizePreview(*this, *video_);
+    connect(windowSize_, &WindowSizeController::interactiveResizeChanged, resizePreview, &ResizePreview::setActive);
     fullscreen_ = new FullscreenController(widgets, player_);
     topmost_ = new TopmostController(widgets, *topmostButton_, player_, *fullscreen_);
     connect(fullscreen_, &FullscreenController::modeChanged, this, &MainWindow::updateWindowButtons);

@@ -63,6 +63,7 @@ add_library(zopana_core STATIC
 
     ui/window/fullscreencontroller.cpp ui/window/fullscreencontroller.h
     ui/window/opacityslider.cpp ui/window/opacityslider.h
+    ui/window/resizepreview.cpp ui/window/resizepreview.h
     ui/window/topmostcontroller.cpp ui/window/topmostcontroller.h
     ui/window/videosurface.cpp ui/window/videosurface.h
     ui/window/windowsizecontroller.cpp ui/window/windowsizecontroller.h
@@ -78,6 +79,7 @@ target_compile_options(zopana_core PRIVATE /utf-8)
 target_compile_definitions(zopana_core PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(zopana_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zopana_core PUBLIC Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg Qt6::Concurrent mpv::mpv)
+target_link_libraries(zopana_core PRIVATE Dwmapi)
 
 set(libmpv_license "${MPV_ROOT}/LICENSE.LGPL")
 if(EXISTS "${libmpv_license}" AND NOT IS_DIRECTORY "${libmpv_license}")

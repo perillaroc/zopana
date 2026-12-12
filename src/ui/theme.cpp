@@ -55,14 +55,15 @@ public:
     QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override
     {
         // The palette belongs to this engine. Keep just its most recent raster.
-        if (raster_.size() != size || raster_.devicePixelRatio() != scale || mode_ != mode || state_ != state) {
-            raster_ = QPixmap(size);
+        const QSize pixels = size * scale;
+        if (raster_.size() != pixels || raster_.devicePixelRatio() != scale || mode_ != mode || state_ != state) {
+            raster_ = QPixmap(pixels);
             raster_.setDevicePixelRatio(scale);
             raster_.fill(Qt::transparent);
             mode_ = mode;
             state_ = state;
             QPainter painter(&raster_);
-            paint(&painter, QRect(QPoint(), size / scale), mode, state);
+            paint(&painter, QRect(QPoint(), size), mode, state);
         }
         return raster_;
     }
