@@ -131,17 +131,22 @@ public:
     void openFixture(const QString &name, QToolButton *button = nullptr)
     {
         bool dialogSeen = false;
-        QTimer::singleShot(150, &window, [&] {
+        QTimer choose;
+        QObject::connect(&choose, &QTimer::timeout, &window, [&] {
             auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-            if (!dialog) return;
+            if (!dialog || !dialog->isVisible()) return;
+            choose.stop();
             dialogSeen = true;
-            auto *edit = dialog->findChild<QLineEdit *>("fileNameEdit");
-            edit->setFocus(); QTest::keyClick(edit, Qt::Key_A, Qt::ControlModifier);
-            QTest::keyClicks(edit, fixtures + '/' + name);
-            QTest::keyClick(edit, Qt::Key_Return);
+            if (auto *edit = dialog->findChild<QLineEdit *>("fileNameEdit")) {
+                edit->setText(fixtures + '/' + name);
+                QTest::keyClick(edit, Qt::Key_Return);
+            }
+            if (dialog->isVisible()) dialog->reject();
         });
+        choose.start(10);
         if (button) QTest::mouseClick(button, Qt::LeftButton);
         else { video->setFocus(); QTest::keyClick(video, Qt::Key_O, Qt::ControlModifier); }
+        choose.stop();
         require(button ? "empty view opens a file" : "Ctrl+O keyboard file selection",
             until([&] { return dialogSeen && state == Player::State::Loaded; }, 15000));
         require("seek capability available", until([this] { return widget<QSlider>("seekSlider")->isEnabled(); }));

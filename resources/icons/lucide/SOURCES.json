@@ -297,6 +297,13 @@
       "gitBlob": "b8dccd713923a2d2f254b303458df2bb2cd60af9",
       "sha256": "6b67b8707e6a3107a1ccad48716bd93fc5e95e8d91f2bff5eec64f62cc7dfc4b",
       "modifications": null
+    },
+    {
+      "upstream": "icons/settings.svg",
+      "local": "resources/icons/lucide/settings.svg",
+      "gitBlob": "4c6263af909841a3911f41a385021778eacba736",
+      "sha256": "0ae27fd0f81999229e3127ac96c5b32edfea448e291d509e76212b917551d66b",
+      "modifications": null
     }
   ]
 }

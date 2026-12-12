@@ -48,6 +48,9 @@ PlaylistHost::PlaylistHost(QWidget &main, QWidget &central, QSplitter &splitter,
     connect(panel, &QWidget::windowTitleChanged, window_, &QWidget::setWindowTitle);
     main_.installEventFilter(this);
     central.installEventFilter(this);
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive && detached_ && visible_ && !window_->isVisible()) arrange();
+    });
     connect(&splitter, &QSplitter::splitterMoved, this, [this] {
         if (!dock_->isVisible()) return;
         dockWidth_ = qBound(260, dock_->width(), qMax(260, central_.width() - 520));
@@ -120,18 +123,23 @@ void PlaylistHost::arrange(bool activate)
     overlay_->setGeometry(area.right() + 1 - overlayWidth, area.y(), overlayWidth, qMax(0, area.height()));
     overlay_->setVisible(!detached_ && overlay && visible());
     if (scrim_->isVisible()) { scrim_->raise(); overlay_->raise(); }
-    if (detached_ && visible_ && main_.isVisible() && !main_.isMinimized()) {
+    // Showing a Qt::Tool raises it even with WA_ShowWithoutActivating. A background
+    // scan can request the list, but only show it when the player is active again.
+    const bool active = QGuiApplication::applicationState() == Qt::ApplicationActive;
+    if (!detached_ || !visible_ || !main_.isVisible() || main_.isMinimized()) {
+        window_->hide();
+    } else if (active) {
         if (window_->geometry().intersected(QGuiApplication::primaryScreen()->availableGeometry()).isEmpty()) {
             bool onScreen = false; for (auto *screen : QGuiApplication::screens()) onScreen |= screen->availableGeometry().intersects(window_->geometry());
             if (!onScreen) window_->move(QGuiApplication::primaryScreen()->availableGeometry().center() - QPoint(window_->width() / 2, window_->height() / 2));
         }
         if (activate) { window_->showNormal(); window_->raise(); window_->activateWindow(); }
         else if (!window_->isVisible()) window_->show();
-    } else window_->hide();
+    }
     panel_->setVisible(visible());
     if (moving) QTimer::singleShot(0, this, [this, scroll] { if (panel_) panel_->view()->verticalScrollBar()->setValue(scroll); });
     if (dock_->isVisible() && moving) splitter_.setSizes({qMax(640, central_.width() - dockWidth_), dockWidth_});
-    if (activate && panel_->isVisible()) panel_->view()->setFocus();
+    if (activate && active && panel_->isVisible()) panel_->view()->setFocus();
 }
 bool PlaylistHost::eventFilter(QObject *object, QEvent *event)
 {

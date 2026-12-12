@@ -68,7 +68,7 @@ constexpr Definition definitions[] = {
     {"queue.sort.resolution.desc","分辨率",""}, {"queue.sort.addedOrder.desc","添加顺序",""},
     {"queue.sort.again","按上次条件重新排序","list-ordered"}, {"queue.sort.reverse","反转当前顺序",""},
     {"queue.sort.shuffle","随机打乱列表",""}, {"queue.sort.cancel","取消排序",""},
-    {"window.controls", "控制窗口", "sliders-horizontal"},
+    {"window.controls", "控制窗口", "settings"},
     {"chapter.previous", "上一章", ""}, {"chapter.next", "下一章", ""},
     {"seek.undo", "撤销上次定位", ""},
     {"file.openPlaylist", "打开片单…", ""}, {"file.appendPlaylist", "追加片单…", ""},

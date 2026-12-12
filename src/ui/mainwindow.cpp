@@ -985,6 +985,16 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
     if (object == watchedWindow_ && event->type() == QEvent::DevicePixelRatioChange) scheduleVideoResize();
     if (object == topBar_ && event->type() == QEvent::Resize) updateTopBarLayout();
     auto *widget = qobject_cast<QWidget *>(object);
+    if (event->type() == QEvent::Show && widget && widget->windowType() == Qt::Popup
+        && QGuiApplication::applicationState() != Qt::ApplicationActive && !widget->testAttribute(Qt::WA_DontShowOnScreen)) {
+        // File completions can arrive after switching apps. Qt registers a popup
+        // after its show event, so keep it off screen until it can be dismissed.
+        widget->setAttribute(Qt::WA_DontShowOnScreen);
+        QTimer::singleShot(0, widget, [widget] {
+            widget->hide();
+            widget->setAttribute(Qt::WA_DontShowOnScreen, false);
+        });
+    }
     if (isFullScreen() && (object == topBar_ || object == title_) && event->type() == QEvent::MouseButtonDblClick
         && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
         toggleMaximize();

@@ -9,6 +9,7 @@
 #include <QAbstractProxyModel>
 #include <QAction>
 #include <QApplication>
+#include <QCompleter>
 #include <QDialog>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -402,6 +403,67 @@ public:
         const auto bad = player.itemId(); QTest::qWait(100);
         check("manual failure does not automatically skip", player.itemId() == bad && queue->model().currentId() == bad);
     }
+    void switchApplications()
+    {
+        // A native window outside the Qt widget hierarchy triggers application
+        // deactivation without sending input to another desktop application.
+        HWND other = CreateWindowExW(0, L"STATIC", L"Switch away", WS_OVERLAPPEDWINDOW,
+                                     100, 100, 320, 240, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        require("create another native window", other != nullptr);
+        const auto cleanup = qScopeGuard([&] { DestroyWindow(other); });
+        const auto switchAway = [&] {
+            ShowWindow(other, SW_SHOW);
+            SetActiveWindow(other);
+            require("player loses application focus", until([&] {
+                return GetActiveWindow() == other && qApp->applicationState() == Qt::ApplicationInactive;
+            }));
+        };
+
+        auto *list = host->window();
+        const auto geometry = list->geometry();
+        const auto selected = panel->selectedId();
+        switchAway();
+        host->setVisible(true);
+        auto above = reinterpret_cast<HWND>(list->winId());
+        while (above && above != other) above = GetWindow(above, GW_HWNDPREV);
+        check("an open list remains below the active window", list->isVisible() && above == other && GetActiveWindow() == other);
+        host->setVisible(false);
+        host->setVisible(true, false);
+        check("background import defers showing the floating list", host->preferredVisible()
+            && !list->isVisible() && GetActiveWindow() == other);
+        host->setVisible(true);
+        check("background request cannot reactivate the floating list", !list->isVisible() && GetActiveWindow() == other);
+        activate(window);
+        check("return restores the list without taking focus or changing selection", list->isVisible()
+            && list->geometry() == geometry && panel->selectedId() == selected && QApplication::activeWindow() == &window);
+
+        QFileDialog dialog(list, QStringLiteral("Add files"), fixtures);
+        dialog.setFileMode(QFileDialog::ExistingFiles);
+        activate(dialog);
+        auto *edit = dialog.findChild<QLineEdit *>("fileNameEdit");
+        require("file dialog has path completion", edit && edit->completer());
+        edit->setFocus();
+        auto *completion = edit->completer();
+        completion->setCompletionPrefix(fixtures + "/E");
+        require("fixture paths available for completion", until([&] { return completion->completionCount() >= 2; }));
+        completion->complete();
+        require("foreground file suggestions appear", until([&] { return completion->popup()->isVisible(); }));
+        switchAway();
+        require("switching away dismisses file suggestions", until([&] { return !completion->popup()->isVisible(); }));
+        completion->complete();
+        const auto popup = reinterpret_cast<HWND>(completion->popup()->winId());
+        check("late suggestions never appear above the active window", GetActiveWindow() == other && !IsWindowVisible(popup));
+        check("background completion leaves the file dialog open without a popup", until([&] {
+            return !QApplication::activePopupWidget() && !completion->popup()->isVisible();
+        }) && dialog.isVisible() && GetActiveWindow() == other);
+        activate(dialog);
+        edit->setFocus();
+        completion->complete();
+        check("file suggestions work after returning", until([&] { return IsWindowVisible(popup); }));
+        completion->popup()->hide();
+        dialog.reject();
+        activate(window);
+    }
     void windows()
     {
         auto ids = replace(); host->setVisible(true, false); QTest::qWait(60);
@@ -437,6 +499,7 @@ public:
         check("one main-window click hides an inactive floating list", !host->visible() && !host->window()->isVisible() && !toggle->isChecked());
         QTest::mouseClick(toggle, Qt::LeftButton);
         check("one click restores floating list and selection", host->window()->isVisible() && toggle->isChecked() && panel->selectedId() == ids[1]);
+        switchApplications();
         window.showMinimized(); QTest::qWait(100);
         check("main minimization hides floating list while preserving preference", host->preferredVisible() && !IsWindowVisible(listHandle));
         window.showNormal(); activate(window);
