@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
@@ -328,6 +329,8 @@ void preferencesCase(const QString &mode, const QDir &fixtures, const QDir &outp
     }
 
     probe.require(state(RepeatMode::One, true) && probe.player.path().isEmpty(), "restart restores both settings before a file is opened");
+    auto *osd = probe.window.findChild<QLabel *>("playerOsd");
+    probe.require(osd && !osd->isVisible(), "restoring playback preferences does not announce a user action");
     const auto path = fixtures.filePath("E1.mp4");
     history.remember(path, 4, 16);
     history.waitForSaved();

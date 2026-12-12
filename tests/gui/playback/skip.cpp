@@ -241,8 +241,10 @@ void ui(Suite &s)
     s.video.setFocus();
     QTest::keyClick(&s.video, Qt::Key_Apostrophe, Qt::ShiftModifier);
     s.check(!master->isChecked() && intro->isChecked() && outro->isChecked(), "shift apostrophe changes only the master switch");
+    s.check(s.osd.isVisible() && s.osd.text() == QStringLiteral("跳略播放：关"), "skip shortcut shows the new master state");
     outro->trigger();
     s.check(!outro->isChecked() && intro->isChecked(), "submenu toggles the two subfeatures independently");
+    s.check(s.osd.isVisible() && s.osd.text() == QStringLiteral("跳过片尾（15 秒）：关"), "skip menu shows the selected setting and duration");
     outro->trigger();
     s.ready([&] { return !s.settings.load().skipEnabled; }, "menu changes save through the existing merge timer");
     master->trigger();

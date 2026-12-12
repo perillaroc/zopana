@@ -3,6 +3,7 @@
 #include "playlist/playlistcontroller.h"
 #include "ui/playlist/playlisthost.h"
 #include "ui/playlist/playlistpanel.h"
+#include "ui/window/videosurface.h"
 #include "settings/settingsstore.h"
 #include "video/videowidget.h"
 
@@ -22,6 +23,7 @@
 #include <QMenu>
 #include <QSaveFile>
 #include <QSettings>
+#include <QSplitter>
 #include <QTableWidget>
 #include <QTest>
 #include <QTimer>
@@ -150,18 +152,24 @@ public:
 
         host->setVisible(true, false);
         require(until([&] { return panel->isVisible(); }), "docked empty playlist visible");
+        auto *splitter = window_.findChild<QSplitter *>("playerSplitter");
+        splitter->setSizes({splitter->width() - host->dockExtent(), host->dockWidth()});
         const auto emptyGeneration = player_.generation();
         state(RepeatMode::None, false);
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::One, false);
+        expectOsd(QStringLiteral("循环模式：单个循环"));
         require(count->isVisible() && count->text() == QStringLiteral("播放列表 · 0 项")
                     && emptyAdd->isVisible() && emptyAdd->defaultAction() == action(PlayerActions::Add)
                     && !search->isVisible() && panel->view()->model()->rowCount() == 0,
                 "empty playlist’s single title and Add button are visible");
         contextShuffle();
         state(RepeatMode::One, true);
+        expectOsd(QStringLiteral("随机播放：开"));
         contextShuffle();
         state(RepeatMode::One, false);
+        expectOsd(QStringLiteral("随机播放：关"));
+        require(until([&] { return !osd_->isVisible(); }), "playback order feedback hides automatically");
         require(queue_->model().rowCount() == 0 && player_.generation() == emptyGeneration, "empty controls submit no load");
 
         const auto ids = queue_->addFiles({fixtures_.filePath("E1.mp4"), fixtures_.filePath("E2.mp4")}, true);
@@ -177,13 +185,17 @@ public:
         screenshot(mainRepeat, "main-repeat-menu");
         clickMenu(mainRepeat, repeatAction(RepeatMode::All));
         state(RepeatMode::All, false);
+        expectOsd(QStringLiteral("循环模式：全部循环"));
+        screenshot(&window_, "repeat-feedback");
         mainMenu->popup(menuButton->mapToGlobal(QPoint(0, menuButton->height())));
         openSubmenu(mainMenu, play);
         clickMenu(play, shuffle);
         state(RepeatMode::All, true);
+        expectOsd(QStringLiteral("随机播放：开"));
         video_->setFocus();
         QTest::keyClick(video_, Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier);
         state(RepeatMode::All, false);
+        expectOsd(QStringLiteral("随机播放：关"));
         screenshot(panel, "docked");
 
         const auto dockedIcon = modeButton->icon().cacheKey();
@@ -192,7 +204,10 @@ public:
         QTest::mouseClick(modeButton, Qt::LeftButton);
         auto *floating = host->window();
         floating->resize(floating->minimumSize());
-        require(until([&] { return floating->isVisible() && panel->window() == floating; }), "independent playlist visible");
+        require(until([&] {
+            return floating->isVisible() && panel->window() == floating
+                && window_.sessionUi().surface.width() == splitter->width();
+        }), "independent playlist visible and main video expanded");
         require(!count->isVisible() && !emptyAdd->isVisible() && floating->windowTitle() == QStringLiteral("播放列表 · 2 项"),
                 "detached playlist shows the count once in its window title");
         require(modeButton->icon().cacheKey() != dockedIcon && modeButton->toolTip().contains(QStringLiteral("停靠回主窗口")),
@@ -205,6 +220,8 @@ public:
         search->clear();
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::None, false);
+        expectOsd(QStringLiteral("循环模式：不循环"));
+        screenshot(&window_, "detached-repeat-feedback");
         contextShuffle();
         state(RepeatMode::None, true);
         screenshot(floating, "independent-minimum");
@@ -213,6 +230,7 @@ public:
         screenshot(contextRepeat, "context-repeat-menu");
         clickMenu(contextRepeat, repeatAction(RepeatMode::One));
         state(RepeatMode::One, true);
+        expectOsd(QStringLiteral("循环模式：单个循环"));
 
         QTest::mouseClick(modeButton, Qt::LeftButton);
         window_.resize(640, 400);
@@ -220,6 +238,7 @@ public:
         requireControlsFit(panel, search);
         contextShuffle();
         state(RepeatMode::One, false);
+        expectOsd(QStringLiteral("随机播放：关"));
         screenshot(panel, "narrow-overlay");
 
         window_.activateWindow();
@@ -231,6 +250,7 @@ public:
         requireControlsFit(panel, search);
         QTest::mouseClick(repeat, Qt::LeftButton);
         state(RepeatMode::All, false);
+        expectOsd(QStringLiteral("循环模式：全部循环"));
         screenshot(panel, "fullscreen-overlay");
         require(player_.generation() == generation && player_.itemId() == ids.first() && player_.paused()
                     && player_.position() == position && panel->selectedId() == ids.last(),
@@ -238,6 +258,15 @@ public:
     }
 
 private:
+    void expectOsd(const QString &message)
+    {
+        const auto &surface = window_.sessionUi().surface;
+        require(osd_ && osd_->isVisible() && osd_->parentWidget() == &surface
+                    && osd_->pos() == QPoint(24, surface.overlayTop()) && osd_->text() == message
+                    && osd_->accessibleDescription() == message && osd_->testAttribute(Qt::WA_TransparentForMouseEvents),
+                "main window shows upper-left feedback for " + message);
+    }
+
     void clickMenu(QMenu *menu, QAction *entry)
     {
         const auto rect = menu->actionGeometry(entry);
@@ -491,6 +520,7 @@ private:
         for (const auto mode : {RepeatMode::One, RepeatMode::All, RepeatMode::None}) {
             key(Qt::ControlModifier);
             checkMode(mode, false);
+            expectOsd(QStringLiteral("循环模式：%1").arg(repeatAction(mode)->text()));
         }
         key(Qt::ControlModifier | Qt::ShiftModifier);
         checkMode(RepeatMode::None, true);
@@ -526,6 +556,7 @@ private:
                 "legacy bindings take precedence over both new defaults");
         key(Qt::ControlModifier);
         checkMode(RepeatMode::All, true);
+        expectOsd(QStringLiteral("循环模式：全部循环 · 随机播放：开"));
         QTest::keyClick(video_, Qt::Key_F6);
         checkMode(RepeatMode::None, true);
         QTest::keyClick(video_, Qt::Key_F7);
@@ -558,6 +589,7 @@ private:
     QJsonObject &report_;
     PlaylistController *queue_ = window_.findChild<PlaylistController *>();
     PlayerActions *actions_ = window_.findChild<PlayerActions *>();
+    QLabel *osd_ = window_.findChild<QLabel *>("playerOsd");
     VideoWidget *video_ = window_.findChild<VideoWidget *>();
 };
 }

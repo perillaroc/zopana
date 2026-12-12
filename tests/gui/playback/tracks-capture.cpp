@@ -101,6 +101,12 @@ public:
     }
     void key(Qt::Key key,Qt::KeyboardModifiers modifiers=Qt::NoModifier) { QTest::keyClick(video,key,modifiers); }
     void shot(const QString &name) { check("screenshot "+name,window.grab().save(output+'/'+name+".png")); }
+    void expectOsd(const QString &text)
+    {
+        const auto *osd = window.findChild<QLabel *>("playerOsd");
+        check("main window shows " + text, osd && osd->isVisible() && osd->text() == text,
+              {{"actual", osd ? osd->text() : QString()}});
+    }
     void tracks()
     {
         check("advanced actions disabled without media",!action("capture.source")->isEnabled() && !action("sub.load")->isEnabled() && !action("frame.forward")->isEnabled());
@@ -108,14 +114,25 @@ public:
         open(); require("tracks reported",until([this] { return player.tracks().size()==5; }));
         auto *audio=window.findChild<QMenu *>("audioTracksMenu"); auto *subs=window.findChild<QMenu *>("subtitleTracksMenu");
         check("menus use actual audio and subtitle tracks",audio->actions().size()==2 && subs->actions().size()==2);
-        auto *second=audio->actions()[1]; const auto secondId=second->property("trackId").toLongLong(); second->trigger();
+        auto *second = audio->actions()[1];
+        const auto secondId = second->property("trackId").toLongLong();
+        const auto secondLabel = second->text();
+        second->trigger();
+        expectOsd(QStringLiteral("音轨：%1").arg(secondLabel));
         require("audio selection confirmed by engine",until([&] { return number("aid")==secondId; }));
         check("menu check follows audio feedback",until([&] { return audio->actions()[1]->isChecked() && !audio->actions()[0]->isChecked(); }));
         key(Qt::Key_J); require("J cycles audio",until([&] { return number("aid")!=secondId; }));
         const auto sid=number("sid"); key(Qt::Key_H); require("H hides subtitles",until([this] { return !flag("sub-visibility"); }));
+        expectOsd(QStringLiteral("显示字幕：关"));
         check("subtitle visibility keeps selected track",number("sid")==sid);
         key(Qt::Key_K); require("K cycles actual tracks while hidden",until([&] { return number("sid")!=sid; })); check("cycling does not change visibility",!flag("sub-visibility"));
+        const auto selectedSub = number("sid");
+        QString subLabel;
+        for (const auto &track : player.tracks())
+            if (track.type == "sub" && track.id == selectedSub) subLabel = track.label();
+        expectOsd(QStringLiteral("字幕轨道：%1").arg(subLabel));
         key(Qt::Key_H); until([this] { return flag("sub-visibility"); });
+        expectOsd(QStringLiteral("显示字幕：开"));
         for(auto extension:{"srt","ass","vtt"}) {
             QSignalSpy loaded(&player,&Player::subtitleLoaded); player.addSubtitle(fixtures+"/external."+extension);
             require(QString("load external %1").arg(extension),until([&] { return loaded.count()==1; }));
@@ -141,24 +158,32 @@ public:
         key(Qt::Key_BracketRight); require("speed key increases quarter step",until([this] { return std::abs(number("speed")-1.25)<.001; }));
         key(Qt::Key_BracketLeft); require("speed key decreases quarter step",until([this] { return std::abs(number("speed")-1)<.001; }));
         action("rate.preset.150")->trigger(); require("speed preset uses real property",until([this] { return number("speed")==1.5; }));
+        expectOsd(QStringLiteral("倍速：1.50×"));
         check("preset check follows feedback",until([this] { return action("rate.preset.150")->isChecked(); }));
         for(int i=0;i<20;++i) player.adjustMediaProperty("speed",.25);
         require("speed upper limit is three",until([this] { return number("speed")==3; }));
         for(int i=0;i<20;++i) player.adjustMediaProperty("speed",-.25);
         require("speed lower limit is quarter",until([this] { return number("speed")==.25; })); key(Qt::Key_Backspace); until([this] { return number("speed")==1; });
         action("audio.pitchCorrection")->trigger(); require("pitch correction toggles",until([this] { return !flag("audio-pitch-correction"); })); action("audio.pitchCorrection")->trigger(); until([this] { return flag("audio-pitch-correction"); });
+        expectOsd(QStringLiteral("保持音调：开"));
         key(Qt::Key_Period); require("subtitle delay step",until([this] { return std::abs(number("sub-delay")-.1)<.001; }));
+        expectOsd(QStringLiteral("字幕延迟：0.1 秒"));
         key(Qt::Key_Greater,Qt::ShiftModifier); require("shift punctuation affects only audio delay",until([this] { return std::abs(number("audio-delay")-.1)<.001; }));
+        expectOsd(QStringLiteral("音频延迟：0.1 秒"));
         check("audio punctuation does not also alter subtitle delay",std::abs(number("sub-delay")-.1)<.001);
         key(Qt::Key_Less,Qt::ShiftModifier); require("shift comma lowers audio delay",until([this] { return std::abs(number("audio-delay"))<.001; }));
         key(Qt::Key_Equal,Qt::ControlModifier); require("Ctrl equals changes subtitle scale",until([this] { return std::abs(number("sub-scale")-1.1)<.001; }));
+        expectOsd(QStringLiteral("字幕缩放：1.1×"));
         check("Ctrl equals does not zoom video",video->zoomScale()==1);
         for(int i=0;i<20;++i) player.adjustMediaProperty("sub-scale",.1);
         require("subtitle scale clamps at two",until([this] { return number("sub-scale")==2; }));
         for(int i=0;i<30;++i) player.adjustMediaProperty("sub-scale",-.1);
         require("subtitle scale clamps at half",until([this] { return number("sub-scale")==.5; })); key(Qt::Key_0,Qt::ControlModifier); until([this] { return number("sub-scale")==1; });
         check("numeric controls show engine feedback",until([this] { return std::abs(window.findChild<QDoubleSpinBox *>("subDelaySpin")->value()-.1)<.001; }));
+        window.findChild<QDoubleSpinBox *>("subDelaySpin")->setValue(-1.234);
+        expectOsd(QStringLiteral("字幕延迟：-1.234 秒"));
         action("audio.delayReset")->trigger(); action("sub.delayReset")->trigger(); until([this] { return number("sub-delay")==0 && number("audio-delay")==0; });
+        expectOsd(QStringLiteral("字幕延迟：0 秒"));
         player.setMediaProperty("speed",2.0); until([this] { return number("speed")==2; }); player.setMediaProperty("audio-delay",.3); player.setMediaProperty("sub-delay",.4);
         until([this] { return std::abs(number("sub-delay")-.4)<.001; }); open("grid.mp4");
         check("file change keeps speed and global delays",number("speed")==2 && std::abs(number("sub-delay")-.4)<.001 && std::abs(number("audio-delay")-.3)<.001);
@@ -204,6 +229,7 @@ public:
         check("seek outside AB clears markers",until([this] { return property("ab-loop-a").toString()=="no" && property("ab-loop-b").toString()=="no"; }));
         command({"set","speed","1"}); seek(2); key(Qt::Key_A); seek(3); key(Qt::Key_B); QTest::qWait(80); shot("ab-markers");
         key(Qt::Key_B,Qt::ControlModifier); check("Ctrl B clears loop",until([this] { return !player.loopActive(); }));
+        expectOsd(QStringLiteral("已清除 A–B 循环"));
     }
     void screenshots()
     {
@@ -298,12 +324,14 @@ public:
         auto *host=window.findChild<PlaylistHost *>(); host->setDetached(true); host->setVisible(true,false);
         window.raise(); window.activateWindow(); require("main active for topmost",QTest::qWaitForWindowActive(&window)); video->setFocus(); key(Qt::Key_T); QTest::qWait(120);
         check("T sets main topmost flag and check",window.windowFlags().testFlag(Qt::WindowStaysOnTopHint) && action("window.alwaysOnTop")->isChecked());
+        expectOsd(QStringLiteral("窗口置顶：开"));
         check("main topmost does not propagate to independent list",!host->window()->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
         require("pause and renderer remain usable after topmost",until([this] { return state==Player::State::Loaded && video->canCapture() && flag("pause"); }));
         check("topmost preserves media generation and view",player.generation()==generation && video->grabFramebuffer()==frame);
         window.raise(); window.activateWindow(); require("main reactivated after pin",QTest::qWaitForWindowActive(&window)); video->setFocus(); key(Qt::Key_F11); QTest::qWait(100);
         require("F11 enters fullscreen before pin toggle",window.isFullScreen()); window.raise(); window.activateWindow(); require("fullscreen main active",QTest::qWaitForWindowActive(&window)); video->setFocus(); key(Qt::Key_T); QTest::qWait(100);
         check("topmost toggle preserves fullscreen state",window.isFullScreen() && !window.windowFlags().testFlag(Qt::WindowStaysOnTopHint),{{"fullscreen",window.isFullScreen()},{"pinned",window.windowFlags().testFlag(Qt::WindowStaysOnTopHint)}});
+        expectOsd(QStringLiteral("窗口置顶：关"));
         if(window.isFullScreen()) action("window.fullscreen")->trigger(); QTest::qWait(100);
         host->setVisible(false,false); host->setDetached(false); video->resetView();
         auto *edit=new QLineEdit(&window); edit->setGeometry(20,60,260,32); edit->show(); edit->raise(); edit->setFocus();

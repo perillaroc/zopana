@@ -57,14 +57,28 @@ void PlaylistControls::bindActions()
     connect(action(PlayerActions::QueueDown), &QAction::triggered, this,
             [this] { playlist_.model().moveSelected(panel_.selectedIds(), 1); });
     connect(action(PlayerActions::QueueClear), &QAction::triggered, &playlist_, &PlaylistController::clear);
-    for (auto repeatMode : {RepeatMode::None, RepeatMode::One, RepeatMode::All})
-        connect(actions_.repeatModeAction(repeatMode), &QAction::triggered, this,
-                [this, repeatMode] { playlist_.setPlaybackOrder(repeatMode, playlist_.shuffleEnabled()); });
-    connect(action(PlayerActions::OrderRandom), &QAction::triggered, this,
-            [this] { playlist_.setPlaybackOrder(RepeatMode::All, true); });
-    connect(action(PlayerActions::RepeatCycle), &QAction::triggered, &playlist_, &PlaylistController::cycleRepeatMode);
-    connect(action(PlayerActions::ShuffleToggle), &QAction::triggered, this,
-            [this](bool checked) { playlist_.setPlaybackOrder(playlist_.repeatMode(), checked); });
+    const auto repeatText = [this] {
+        return QStringLiteral("循环模式：%1").arg(actions_.repeatModeAction(playlist_.repeatMode())->text());
+    };
+    for (auto mode : {RepeatMode::None, RepeatMode::One, RepeatMode::All}) {
+        connect(actions_.repeatModeAction(mode), &QAction::triggered, this, [this, mode, repeatText] {
+            playlist_.setPlaybackOrder(mode, playlist_.shuffleEnabled());
+            surface_.showOsd("repeat", repeatText());
+        });
+    }
+    connect(action(PlayerActions::RepeatCycle), &QAction::triggered, this, [this, repeatText] {
+        playlist_.cycleRepeatMode();
+        surface_.showOsd("repeat", repeatText());
+    });
+    auto *shuffle = action(PlayerActions::ShuffleToggle);
+    connect(shuffle, &QAction::triggered, this, [this, shuffle](bool checked) {
+        playlist_.setPlaybackOrder(playlist_.repeatMode(), checked);
+        surface_.showOsd("shuffle", shuffle->iconText());
+    });
+    connect(action(PlayerActions::OrderRandom), &QAction::triggered, this, [this, repeatText, shuffle] {
+        playlist_.setPlaybackOrder(RepeatMode::All, true);
+        surface_.showOsd("repeat", QStringLiteral("%1 · %2").arg(repeatText(), shuffle->iconText()));
+    });
     connect(&actions_, &PlayerActions::playlistSortRequested, &playlist_, &PlaylistController::sortItems);
     connect(action(PlayerActions::SortAgain), &QAction::triggered, this,
             [this] { playlist_.sortItems(playlist_.lastSort()); });

@@ -88,6 +88,8 @@ Open **Playback → Repeat Mode** (播放 → 循环模式) or press **Ctrl+R** 
 
 Click the repeat icon at the bottom of the playlist to cycle through the modes. Hover over it to see the current mode. Right-click the playlist to select a repeat mode directly or toggle shuffle. These commands work for docked, overlay, and separate playlists, even when the list is empty.
 
+The new repeat mode or shuffle setting appears briefly in the upper-left corner of the main playback area, even when you use the separate playlist window.
+
 | Repeat mode | Shuffle off | Shuffle on |
 | --- | --- | --- |
 | Off | Play in playlist order and stop at the end. | Stop after playing every item in the current round. |

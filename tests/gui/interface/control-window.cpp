@@ -416,8 +416,10 @@ private:
         QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab, Qt::ShiftModifier);
         require(play->hasFocus(), "Shift+Tab returns to the play button");
         QSignalSpy toggles(action(Id::PlayPause), &QAction::triggered);
+        auto *osd = window_.findChild<QLabel *>("playerOsd");
         QTest::keyClick(play, Qt::Key_Space);
         require(until([&] { return player_.paused(); }) && toggles.count() == 1, "Space on focused play button pauses exactly once");
+        require(osd && osd->isVisible() && osd->text() == QStringLiteral("已暂停"), "pause in the tool window is shown on the main video");
 
         auto *smallForward = button("controlForwardSmall");
         auto *smallBack = button("controlBackSmall");
@@ -455,11 +457,14 @@ private:
             && !rateUp->icon().isNull() && !rateDown->icon().isNull(), "the plus, minus and rate display share the main speed actions");
         if (mode == Id::FeatureMode) {
             for (int i = 0; i < 8; ++i) rateDown->click();
+            require(osd->isVisible() && osd->text() == QStringLiteral("倍速：0.25×"), "rapid button clicks show the minimum rate");
             require(until([&] { return rateReset->text() == QStringLiteral("0.25×"); }), "decreasing rate clamps at 0.25×");
             for (int i = 0; i < 14; ++i) rateUp->click();
+            require(osd->isVisible() && osd->text() == QStringLiteral("倍速：3.00×"), "rapid button clicks show the maximum rate");
             require(until([&] { return rateReset->text() == QStringLiteral("3.00×"); }), "increasing rate clamps at 3×");
         }
         rateReset->click();
+        require(osd->isVisible() && osd->text() == QStringLiteral("倍速：1.00×"), "rate reset replaces the previous notice");
         require(until([&] { return near(player_.mediaProperty("speed").toDouble(), 1, .001)
             && rateReset->text() == QStringLiteral("1.00×"); }), "clicking the current rate resets it to 1×");
         rateUp->setFocus(Qt::TabFocusReason);
@@ -500,6 +505,7 @@ private:
             "valid B shows milliseconds on the endpoint button and preserves the paused frame");
         require(small_->grab().save(output_.filePath(mode == Id::FeatureMode ? "playback.png" : "playback-standard.png")), "save playback tab evidence");
         play->click();
+        require(osd->isVisible() && osd->text() == QStringLiteral("继续播放"), "play replaces the loop notice with the resume action");
         require(until([&] { return !player_.paused() && player_.position() < b - 1; }), "resuming from the small window plays the A–B interval");
         play->click();
         require(until([&] { return player_.paused(); }), "pause again from the small window");

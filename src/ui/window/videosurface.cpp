@@ -135,6 +135,12 @@ void VideoSurface::showOsd(const QString &kind, const QString &text, int millise
     positionNotices();
     osd_->show(); raiseNotice(osd_); osdTimer_.start(milliseconds);
 }
+
+void VideoSurface::showToggleOsd(const QString &label, bool enabled)
+{
+    showOsd("toggle", label + (enabled ? QStringLiteral("：开") : QStringLiteral("：关")));
+}
+
 bool VideoSurface::dismissOsd(const QString &kind)
 {
     if (osd_->isHidden() || (!kind.isEmpty() && osd_->property("kind") != kind)) return false;

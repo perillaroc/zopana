@@ -29,6 +29,8 @@ private:
     void updateReferenceDisplay();
     void updateFrameActions();
     void updateLoopActions();
+    void showAdjustment(const QString &property);
+    void showTrack(const QString &type);
     void rebuildChapters();
     void updateSeekNavigation();
     void jumpToChapter(qsizetype chapter, double origin);

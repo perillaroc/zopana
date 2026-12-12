@@ -45,10 +45,12 @@ void SessionController::bindActions()
     const auto connectSkipToggle = [this](Id id, bool Preferences::*field) {
         auto *action = ui_.actions.get(id);
         action->setEnabled(true);
-        connect(action, &QAction::triggered, this, [this, field](bool enabled) {
+        connect(action, &QAction::triggered, this, [this, action, field](bool enabled) {
             preferences_.*field = enabled;
             updateSkipSettings();
             settingsTimer_.start();
+            const auto label = field == &Preferences::skipEnabled ? QStringLiteral("跳略播放") : action->text();
+            ui_.surface.showToggleOsd(label, enabled);
         });
     };
     connectSkipToggle(Id::SkipToggle, &Preferences::skipEnabled);

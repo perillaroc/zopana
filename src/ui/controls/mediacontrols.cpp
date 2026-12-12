@@ -40,20 +40,45 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
 {
     setObjectName("mediaControls"); captures_ = new CaptureService(player,video,this);
     const auto action = [&actions](PlayerActions::Id id) { return actions.get(id); };
-    const auto step = [this,action](PlayerActions::Id id, const QString &property, double delta) {
-        connect(action(id), &QAction::triggered, this, [this,property,delta] { player_.adjustMediaProperty(property,delta); });
+    const auto step = [this, action](PlayerActions::Id id, const QString &property, double delta) {
+        connect(action(id), &QAction::triggered, this, [this, property, delta] {
+            player_.adjustMediaProperty(property, delta);
+            showAdjustment(property);
+        });
     };
     step(PlayerActions::AudioDelayLess,"audio-delay",-.1); step(PlayerActions::AudioDelayMore,"audio-delay",.1);
     step(PlayerActions::SubDelayLess,"sub-delay",-.1); step(PlayerActions::SubDelayMore,"sub-delay",.1);
     step(PlayerActions::SubScaleUp,"sub-scale",.1); step(PlayerActions::SubScaleDown,"sub-scale",-.1);
     step(PlayerActions::RateLess,"speed",-.25); step(PlayerActions::RateMore,"speed",.25);
-    for (auto [id,rate] : rates) connect(action(id), &QAction::triggered, this, [this,rate] { player_.setMediaProperty("speed",rate); refresh(); });
-    for (auto [id,property] : {std::pair{PlayerActions::AudioDelayReset,QString("audio-delay")},{PlayerActions::SubDelayReset,QString("sub-delay")},{PlayerActions::SubScaleReset,QString("sub-scale")}})
-        connect(action(id), &QAction::triggered, this, [this,property] { player_.setMediaProperty(property,property == "sub-scale" ? 1.0 : 0.0); });
-    connect(action(PlayerActions::AudioNext), &QAction::triggered, this, [this] { player_.nextTrack("audio"); });
-    connect(action(PlayerActions::SubNext), &QAction::triggered, this, [this] { player_.nextTrack("sub"); });
-    connect(action(PlayerActions::SubToggle), &QAction::triggered, this, [this] { player_.setMediaProperty("sub-visibility",!player_.propertyTarget("sub-visibility").toBool()); refresh(); });
-    connect(action(PlayerActions::Pitch), &QAction::triggered, this, [this] { player_.setMediaProperty("audio-pitch-correction",!player_.propertyTarget("audio-pitch-correction").toBool()); refresh(); });
+    const auto preset = [this, action](PlayerActions::Id id, const QString &property, double value) {
+        connect(action(id), &QAction::triggered, this, [this, property, value] {
+            player_.setMediaProperty(property, value);
+            showAdjustment(property);
+            if (property == "speed") refresh();
+        });
+    };
+    for (auto [id, rate] : rates) preset(id, "speed", rate);
+    preset(PlayerActions::AudioDelayReset, "audio-delay", 0);
+    preset(PlayerActions::SubDelayReset, "sub-delay", 0);
+    preset(PlayerActions::SubScaleReset, "sub-scale", 1);
+    const auto nextTrack = [this, action](PlayerActions::Id id, const QString &type) {
+        connect(action(id), &QAction::triggered, this, [this, type] {
+            player_.nextTrack(type);
+            showTrack(type);
+        });
+    };
+    nextTrack(PlayerActions::AudioNext, "audio");
+    nextTrack(PlayerActions::SubNext, "sub");
+    const auto toggle = [this, action](PlayerActions::Id id, const QString &property) {
+        auto *item = action(id);
+        connect(item, &QAction::triggered, this, [this, item, property] {
+            player_.setMediaProperty(property, !player_.propertyTarget(property).toBool());
+            surface_.showToggleOsd(item->text(), player_.propertyTarget(property).toBool());
+            refresh();
+        });
+    };
+    toggle(PlayerActions::SubToggle, "sub-visibility");
+    toggle(PlayerActions::Pitch, "audio-pitch-correction");
     connect(action(PlayerActions::SubLoad), &QAction::triggered, this, &MediaControls::loadSubtitle);
     connect(action(PlayerActions::FrameForward), &QAction::triggered, this, [this] {
         captures_->showLiveViewport();
@@ -65,7 +90,10 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     });
     connect(action(PlayerActions::LoopA), &QAction::triggered, &player_, &Player::setLoopA);
     connect(action(PlayerActions::LoopB), &QAction::triggered, &player_, &Player::setLoopB);
-    connect(action(PlayerActions::LoopClear), &QAction::triggered, &player_, &Player::clearLoop);
+    connect(action(PlayerActions::LoopClear), &QAction::triggered, this, [this] {
+        player_.clearLoop();
+        surface_.showOsd("media", QStringLiteral("已清除 A–B 循环"));
+    });
     connect(action(PlayerActions::CaptureSource), &QAction::triggered, captures_, &CaptureService::source);
     connect(action(PlayerActions::CaptureViewport), &QAction::triggered, captures_, &CaptureService::viewport);
     connect(action(PlayerActions::CopyViewport), &QAction::triggered, this, [this] {
@@ -94,7 +122,11 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(action(PlayerActions::MediaInfo), &QAction::triggered, this, [this] {
         PlaybackDialogs::mediaInformation(owner(window_), player_);
     });
-    connect(action(PlayerActions::AlwaysOnTop), &QAction::triggered, this, &MediaControls::setAlwaysOnTop);
+    auto *onTop = action(PlayerActions::AlwaysOnTop);
+    connect(onTop, &QAction::triggered, this, [this, onTop](bool enabled) {
+        setAlwaysOnTop(enabled);
+        surface_.showToggleOsd(onTop->text(), onTop->isChecked());
+    });
     connect(captures_, &CaptureService::saved, this, [this](const QString &path) { surface_.showCaptureSaved(path,actions_.get(PlayerActions::CaptureFolder)); });
     connect(captures_, &CaptureService::failed, this, [this](const QString &message) { surface_.showOsd("error",message,4000); });
     connect(&player_, &Player::notice, this, [this](const QString &message) { surface_.showOsd("media",message,2500); });
@@ -169,13 +201,42 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     refresh();
 }
 
+void MediaControls::showAdjustment(const QString &property)
+{
+    // Rapid clicks can update the clamped target before mpv reports the previous step.
+    const double value = player_.propertyTarget(property).toDouble();
+    if (property == "speed") {
+        surface_.showOsd("rate", QStringLiteral("倍速：%1×").arg(value, 0, 'f', 2));
+    } else if (property == "sub-scale") {
+        surface_.showOsd("subtitle", QStringLiteral("字幕缩放：%1×").arg(value, 0, 'f', 1));
+    } else {
+        const auto label = property == "audio-delay" ? QStringLiteral("音频延迟") : QStringLiteral("字幕延迟");
+        surface_.showOsd("delay", QStringLiteral("%1：%2 秒").arg(label).arg(qRound(value * 1000) / 1000.0, 0, 'g', 7));
+    }
+}
+
+void MediaControls::showTrack(const QString &type)
+{
+    const bool audio = type == "audio";
+    const auto selected = player_.propertyTarget(audio ? "aid" : "sid").toLongLong();
+    for (const auto &track : player_.tracks()) {
+        if (track.type != type || track.id != selected) continue;
+        const auto label = audio ? QStringLiteral("音轨") : QStringLiteral("字幕轨道");
+        surface_.showOsd("track", QStringLiteral("%1：%2").arg(label, track.label()));
+        return;
+    }
+}
+
 QDoubleSpinBox *MediaControls::numberControl(QMenu *menu, const QString &property, const QString &name, double minimum, double maximum, const QString &description)
 {
     auto *action = new QWidgetAction(menu); auto *widget = new QWidget; auto *layout = new QVBoxLayout(widget);
     auto *title = new QLabel(description); title->setWordWrap(true); title->setMaximumWidth(300); layout->addWidget(title);
     auto *spin = new QDoubleSpinBox; spin->setObjectName(name); spin->setAccessibleName(description); spin->setRange(minimum,maximum);
     spin->setDecimals(property == "sub-scale" ? 1 : 3); spin->setSingleStep(.1); spin->setKeyboardTracking(false); layout->addWidget(spin);
-    connect(spin,&QDoubleSpinBox::valueChanged,this,[this,property](double value) { player_.setMediaProperty(property,value); });
+    connect(spin, &QDoubleSpinBox::valueChanged, this, [this, property](double value) {
+        player_.setMediaProperty(property, value);
+        showAdjustment(property);
+    });
     action->setDefaultWidget(widget); menu->addAction(action); return spin;
 }
 void MediaControls::tracksMenu(QMenu *menu, QActionGroup *group, const QString &type)
@@ -194,7 +255,11 @@ void MediaControls::tracksMenu(QMenu *menu, QActionGroup *group, const QString &
         action->setChecked(track.id == selected);
         action->setToolTip(track.externalPath.isEmpty() ? track.label() : track.externalPath);
         action->setEnabled(player_.state() == Player::State::Loaded);
-        connect(action,&QAction::triggered,this,[this,type,id=track.id,generation] { player_.selectTrack(type,id,generation); refresh(); });
+        connect(action, &QAction::triggered, this, [this, type, id = track.id, generation] {
+            player_.selectTrack(type, id, generation);
+            if (generation == player_.generation()) showTrack(type);
+            refresh();
+        });
     }
     if (menu->actions().isEmpty()) { auto *empty = menu->addAction(type == "audio" ? QStringLiteral("没有可用音轨") : QStringLiteral("没有可用字幕")); empty->setEnabled(false); }
 }

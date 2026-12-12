@@ -80,6 +80,7 @@ public:
     double position() const { return position_; }
     double duration() const { return duration_; }
     bool paused() const { return paused_; }
+    bool pauseTarget() const { return pauseTarget_; }
     int videoRotation() const { return videoRotation_; }
     int userVideoRotation() const { return userVideoRotation_; }
     bool autoRotateLandscape() const { return autoRotateLandscape_; }

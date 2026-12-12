@@ -161,8 +161,12 @@ void MainWindow::bindActions()
     });
     connect(action(PlayerActions::PlayPause), &QAction::triggered, this, [this] {
         if (state_ == Player::State::Idle && !path_.isEmpty()) player_.skipNextResume();
-        if (state_ == Player::State::Loaded) player_.togglePaused();
-        else if (playlist_->model().currentId()) playlist_->replay();
+        if (state_ == Player::State::Loaded) {
+            const bool wasPaused = player_.pauseTarget();
+            player_.togglePaused();
+            if (player_.pauseTarget() != wasPaused)
+                surface_->showOsd("playback", player_.pauseTarget() ? QStringLiteral("已暂停") : QStringLiteral("继续播放"));
+        } else if (playlist_->model().currentId()) playlist_->replay();
         else if (playlist_->model().rowCount()) playlistControls_->playSelectionOrFirst();
         else if (!path_.isEmpty()) player_.openFile(path_);
     });

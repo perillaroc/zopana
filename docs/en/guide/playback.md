@@ -2,6 +2,8 @@
 
 Click **Open File** (打开文件) in the center or drop a video into the player. Playback starts automatically and the top bar shows the filename. The first row of the bottom bar has the progress slider on the left and volume on the right. The second row shows elapsed time and duration next to the playback and open-file buttons, with speed, the control window, and the playlist on the right. As the window narrows, the volume slider shrinks and some controls are hidden.
 
+When you pause, adjust speed, switch tracks, or change subtitle settings using a menu, button, or shortcut, the result appears briefly in the upper-left corner of the main playback area. Each new action replaces the previous message, which clears automatically.
+
 ## Playback and seeking {#seek-controls}
 
 | Action | How to use it |
