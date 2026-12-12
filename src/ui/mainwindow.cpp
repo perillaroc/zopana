@@ -130,6 +130,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     const WindowWidgets widgets{*this, *topBar_, *opacitySlider_, *controls_, *surface_, *video_, *playlistHost_, *actions_};
     windowSize_ = new WindowSizeController(widgets);
     connect(windowSize_, &WindowSizeController::policyChanged, this, &MainWindow::windowSizingChanged);
+    connect(windowSize_, &WindowSizeController::interactiveResizeChanged, &player_, &Player::setInteractiveResize);
     fullscreen_ = new FullscreenController(widgets, player_);
     topmost_ = new TopmostController(widgets, *topmostButton_, player_, *fullscreen_);
     connect(fullscreen_, &FullscreenController::modeChanged, this, &MainWindow::updateWindowButtons);
@@ -481,7 +482,8 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
         const auto &msg = *static_cast<MSG *>(message);
         if (windowSize_) {
             if (msg.message == WM_ENTERSIZEMOVE) windowSize_->beginMove();
-            if (msg.message == WM_EXITSIZEMOVE) windowSize_->endMove();
+            if (msg.message == WM_EXITSIZEMOVE || msg.message == WM_CANCELMODE || msg.message == WM_CAPTURECHANGED)
+                windowSize_->endMove();
             if (msg.message == WM_SIZING) windowSize_->manualResize();
         }
         if (msg.message == WM_NCLBUTTONDBLCLK && msg.wParam == HTCAPTION && fullscreen_ && !isFullScreen()) {

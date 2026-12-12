@@ -32,6 +32,7 @@ public:
     mpv_handle *handle() const { return handle_; }
     const QString &runtimeVersion() const { return runtimeVersion_; }
     void setRendererReady(bool ready);
+    void setInteractiveResize(bool active);
     void openFile(const QString &path, quint64 itemId = 0, const QStringList &subtitles = {}, bool automatic = false);
     quint64 itemId() const { return itemId_; }
     uint64_t generation() const { return generation_; }
@@ -186,6 +187,7 @@ private:
     QString runtimeVersion_;
     bool closing_ = false;
     bool rendererReady_ = false;
+    std::optional<double> savedVideoTimingOffset_;
     bool loadPending_ = false;
     bool stopPending_ = false;
     bool resetLoopsPending_ = false;

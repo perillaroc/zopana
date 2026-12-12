@@ -29,6 +29,7 @@ public:
 
 signals:
     void policyChanged();
+    void interactiveResizeChanged(bool active);
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -49,5 +50,6 @@ private:
     std::optional<double> requestedVideoScale_;
     bool applyingVideoResize_ = false;
     bool videoResizeDeferred_ = false, movingWindow_ = false;
+    bool resizingWindow_ = false;
     int playlistDockExtent_ = 0;
 };

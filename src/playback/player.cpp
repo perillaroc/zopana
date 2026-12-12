@@ -150,6 +150,23 @@ void Player::shutdown()
         mpv_set_wakeup_callback(handle_, nullptr, nullptr);
 }
 
+void Player::setInteractiveResize(bool active)
+{
+    if (!handle_ || closing_ || active == savedVideoTimingOffset_.has_value()) return;
+    // Let mpv schedule frames at presentation time while the GUI thread also
+    // handles sizing. Otherwise render() can block that thread on the audio clock.
+    constexpr auto option = "video-timing-offset";
+    if (active) {
+        double previous = 0, offset = 0;
+        if (check("read video timing", mpv_get_property(handle_, option, MPV_FORMAT_DOUBLE, &previous))
+            && check("set resize timing", mpv_set_property(handle_, option, MPV_FORMAT_DOUBLE, &offset)))
+            savedVideoTimingOffset_ = previous;
+    } else {
+        check("restore video timing", mpv_set_property(handle_, option, MPV_FORMAT_DOUBLE, &*savedVideoTimingOffset_));
+        savedVideoTimingOffset_.reset();
+    }
+}
+
 void Player::setRendererReady(bool ready)
 {
     if (closing_ || rendererReady_ == ready) return;

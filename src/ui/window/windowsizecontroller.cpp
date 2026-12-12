@@ -44,7 +44,8 @@ void WindowSizeController::setVideoSize(QSize size)
 
 void WindowSizeController::endMove()
 {
-    movingWindow_ = false;
+    if (!std::exchange(movingWindow_, false)) return;
+    if (std::exchange(resizingWindow_, false)) emit interactiveResizeChanged(false);
     resumeResize();
 }
 
@@ -56,6 +57,7 @@ void WindowSizeController::resumeResize()
 void WindowSizeController::manualResize()
 {
     if (applyingVideoResize_) return;
+    if (movingWindow_ && !std::exchange(resizingWindow_, true)) emit interactiveResizeChanged(true);
     if (sizePolicy_ == WindowSizePolicy::LastGeometry) {
         cancelVideoResize();
         ui_.playlist.clearVideoSizing();
@@ -66,7 +68,17 @@ void WindowSizeController::manualResize()
 
 bool WindowSizeController::eventFilter(QObject *object, QEvent *event)
 {
-    if (object == watchedWindow_ && event->type() == QEvent::DevicePixelRatioChange) scheduleVideoResize();
+    if (object == watchedWindow_) {
+        switch (event->type()) {
+        case QEvent::DevicePixelRatioChange: scheduleVideoResize(); break;
+        case QEvent::WindowStateChange:
+        case QEvent::WindowDeactivate:
+        case QEvent::Hide:
+            endMove();
+            break;
+        default: break;
+        }
+    }
     return QObject::eventFilter(object, event);
 }
 

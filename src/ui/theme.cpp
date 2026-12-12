@@ -54,17 +54,25 @@ public:
     }
     QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override
     {
-        QPixmap image(size);
-        image.setDevicePixelRatio(scale);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        paint(&painter, QRect(QPoint(), size / scale), mode, state);
-        return image;
+        // The palette belongs to this engine. Keep just its most recent raster.
+        if (raster_.size() != size || raster_.devicePixelRatio() != scale || mode_ != mode || state_ != state) {
+            raster_ = QPixmap(size);
+            raster_.setDevicePixelRatio(scale);
+            raster_.fill(Qt::transparent);
+            mode_ = mode;
+            state_ = state;
+            QPainter painter(&raster_);
+            paint(&painter, QRect(QPoint(), size / scale), mode, state);
+        }
+        return raster_;
     }
 private:
     QByteArray data_;
     QPalette palette_;
     bool primary_;
+    QPixmap raster_;
+    QIcon::Mode mode_ = QIcon::Normal;
+    QIcon::State state_ = QIcon::Off;
 };
 
 const char stylesheet[] = R"(
