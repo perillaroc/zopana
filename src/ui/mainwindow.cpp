@@ -186,7 +186,7 @@ void MainWindow::bindActions()
             const auto next = id == PlayerActions::OpacityToggle ? current.toggled()
                 : current.withPercent(current.percent + (id == PlayerActions::OpacityUp ? 5 : -5));
             setOpacity(next);
-            surface_->showOsd("opacity", QStringLiteral("窗口不透明度 %1%").arg(next.percent));
+            surface_->showOpacityOsd(next.percent);
         });
     }
     connect(action(PlayerActions::InputMode), &QAction::triggered, this, [this] {
@@ -379,15 +379,10 @@ PlayerMenu *MainWindow::setupTopBar()
     opacityButton_->setFixedWidth(32);
     opacitySlider_ = new OpacitySlider(topBar_);
     row->addWidget(opacitySlider_);
-    opacityLabel_ = new QLabel(QStringLiteral("100%"));
-    opacityLabel_->setObjectName("opacityLabel");
-    opacityLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    row->addWidget(opacityLabel_);
-    opacityLabel_->setFixedWidth(opacityLabel_->sizeHint().width());
     connect(opacitySlider_, &OpacitySlider::previewChanged, this, [this](int percent) {
-        opacityLabel_->setText(QString::number(percent) + '%');
         setWindowOpacity(percent / 100.0);
     });
+    connect(opacitySlider_, &OpacitySlider::feedbackRequested, surface_, &VideoSurface::showOpacityOsd);
     connect(opacitySlider_, &OpacitySlider::opacityChanged, this, &MainWindow::opacityChanged);
 
     fullscreenButton_ = actionButton("fullscreenButton", PlayerActions::Fullscreen, Qt::ToolButtonIconOnly);
@@ -429,7 +424,6 @@ void MainWindow::updateTopBarLayout()
     showButton(fullscreenButton_, width >= 340);
     showButton(opacityButton_, width >= 255);
     opacitySlider_->setFixedWidth(qBound(48, width / 6, 112));
-    opacityLabel_->setVisible(width >= 468);
     updateFraming();
     updateRateLabel();
 }

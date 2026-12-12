@@ -8,6 +8,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
@@ -16,6 +17,7 @@
 #include <QSlider>
 #include <QStyleOptionSlider>
 #include <QToolButton>
+#include <QToolTip>
 #include <QWheelEvent>
 #include <windows.h>
 
@@ -28,7 +30,7 @@ struct OpacityChecks {
     QWidget *top = window.findChild<QWidget *>("playerTopBar");
     QSlider *slider = window.findChild<QSlider *>("opacitySlider");
     QToolButton *button = window.findChild<QToolButton *>("opacityButton");
-    QLabel *label = window.findChild<QLabel *>("opacityLabel");
+    QLabel *osd = ui.surface.findChild<QLabel *>("playerOsd");
     CaptureService *captures = window.findChild<CaptureService *>();
 
     void invoke(PlayerActions::Id id) { ui.actions.get(id)->trigger(); }
@@ -36,36 +38,59 @@ struct OpacityChecks {
     bool matches(int percent) const
     {
         return qRound(window.windowOpacity() * 100) == percent && slider->value() == percent
-            && window.opacity().percent == percent && label->text() == QString::number(percent) + '%';
+            && window.opacity().percent == percent;
+    }
+
+    bool showsOpacity(int percent) const
+    {
+        return osd->isVisible() && osd->property("kind") == "opacity"
+            && osd->text() == QStringLiteral("窗口不透明度 %1%").arg(percent);
     }
 
     void pointer()
     {
-        r.require("opacity controls on the top bar", top && slider && button && label && slider->parentWidget() == top
+        r.require("opacity controls on the top bar", top && slider && button && osd && slider->parentWidget() == top
             && !button->icon().isNull() && !slider->accessibleName().isEmpty() && matches(100));
+        r.check("no permanent percentage beside the slider", !top->findChild<QLabel *>("opacityLabel"));
         QTest::mouseClick(button, Qt::LeftButton);
         r.check("first toggle is available while idle", matches(70));
         slider->setValue(60);
         const auto right = QPoint(slider->width() - 1, slider->height() / 2);
         const auto center = slider->rect().center();
+        const auto requestTip = [&] {
+            QHelpEvent help(QEvent::ToolTip, center, slider->mapToGlobal(center));
+            QApplication::sendEvent(slider, &help);
+        };
+        requestTip();
+        r.check("hover shows the current value before dragging", until([] {
+            return QToolTip::isVisible() && QToolTip::text().contains("60%");
+        }, 1000));
         QSignalSpy committed(&window, &MainWindow::opacityChanged);
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, center);
         r.check("absolute track click previews without committing", slider->isSliderDown()
             && qAbs(qRound(window.windowOpacity() * 100) - 65) <= 1 && committed.isEmpty() && window.opacity().percent == 60);
+        r.check("press replaces the hover tip with a preview over the video", until([&] {
+            return !QToolTip::isVisible() && showsOpacity(slider->sliderPosition());
+        }, 750));
+        requestTip();
+        QTest::qWait(300);
+        r.check("hover events during a drag cannot reopen the tooltip", !QToolTip::isVisible());
         QTest::mouseMove(slider, right);
+        r.check("drag updates the on-screen percentage before release", showsOpacity(100) && !QToolTip::isVisible()
+            && committed.isEmpty() && window.opacity().percent == 60);
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, right);
-        r.check("only the release commits a drag to opaque", matches(100) && committed.size() == 1);
+        r.check("only the release commits a drag to opaque", matches(100) && committed.size() == 1 && showsOpacity(100));
         QTest::mouseClick(button, Qt::LeftButton);
         r.check("the drag did not replace the previous translucent value", matches(60));
         QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, center);
         QTest::mouseDClick(slider, Qt::LeftButton, Qt::NoModifier, center);
         r.check("double click restores opacity without maximizing or losing memory",
-                matches(100) && window.opacity().lastTranslucent == 60 && !window.isFullScreen());
+                matches(100) && showsOpacity(100) && window.opacity().lastTranslucent == 60 && !window.isFullScreen());
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, center);
         QEvent ungrab(QEvent::UngrabMouse);
         QApplication::sendEvent(slider, &ungrab);
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, center);
-        r.check("lost capture cancels an unfinished preview", !slider->isSliderDown() && matches(100));
+        r.check("lost capture cancels an unfinished preview", !slider->isSliderDown() && matches(100) && showsOpacity(100));
 
         const auto size = window.size();
         window.resize(208, 128);
@@ -78,7 +103,15 @@ struct OpacityChecks {
         track.maximum = slider->maximum();
         track.sliderPosition = slider->value();
         const QRect thumb = slider->style()->subControlRect(QStyle::CC_Slider, &track, QStyle::SC_SliderHandle, slider);
-        QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, thumb.center());
+        QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, thumb.center());
+        const int textHeight = osd->heightForWidth(osd->width());
+        const int singleLineHeight = osd->heightForWidth(2 * osd->width());
+        r.check("the minimum window shows the value on one line above the controls", showsOpacity(61)
+            && ui.video.geometry().contains(osd->geometry()) && textHeight == singleLineHeight
+            && osd->height() >= osd->fontMetrics().height(),
+            {{"videoHeight", ui.video.height()}, {"osdHeight", osd->height()},
+             {"textHeight", textHeight}, {"singleLineHeight", singleLineHeight}});
+        QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, thumb.center());
         r.check("pressing the narrow handle without moving preserves the exact percentage", matches(61));
         QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, {1, slider->height() / 2});
         r.check("narrow track reaches 30 percent and shows its value on hover", matches(30) && slider->toolTip().contains("30%"));
@@ -141,7 +174,6 @@ struct OpacityChecks {
 
     void keysAndWheel()
     {
-        auto *osd = window.findChild<QLabel *>("playerOsd");
         const auto original = window.geometry();
         const auto center = slider->rect().center();
         const auto position = player.position();
@@ -149,7 +181,7 @@ struct OpacityChecks {
         const auto framing = ui.video.framing();
         slider->setFocus(Qt::TabFocusReason);
         QTest::keyClick(slider, Qt::Key_Left);
-        r.check("left arrow changes opacity by one", matches(99));
+        r.check("left arrow changes opacity by one", matches(99) && showsOpacity(99));
         QTest::keyClick(slider, Qt::Key_Right);
         r.check("right arrow changes opacity by one", matches(100));
         const auto wheel = [&](int angle) {
@@ -159,7 +191,7 @@ struct OpacityChecks {
         };
         wheel(-60);
         wheel(-60);
-        r.check("two partial wheel events make one five-point step", matches(95));
+        r.check("two partial wheel events make one five-point step", matches(95) && showsOpacity(95));
         wheel(120);
         wheel(120);
         r.check("wheel clamps at 100", matches(100));
@@ -169,7 +201,7 @@ struct OpacityChecks {
         ui.video.setFocus();
         const auto modifiers = Qt::ControlModifier | Qt::AltModifier;
         QTest::keyClick(&ui.video, Qt::Key_PageUp, modifiers);
-        r.check("increase shortcut and OSD agree", matches(35) && osd->text() == QStringLiteral("窗口不透明度 35%"));
+        r.check("increase shortcut and OSD agree", matches(35) && showsOpacity(35));
         QTest::keyClick(&ui.video, Qt::Key_PageDown, modifiers);
         r.check("decrease shortcut", matches(30));
         QTest::keyClick(&ui.video, Qt::Key_0, modifiers);
@@ -241,7 +273,10 @@ struct OpacityChecks {
         QTest::qWait(3000);
         r.check("fullscreen drag keeps the top bar visible past timeout", slider->isVisible() && slider->isSliderDown()
             && slider->sliderPosition() != slider->value());
+        r.check("fullscreen preview stays below the top bar throughout the drag", showsOpacity(slider->sliderPosition())
+            && osd->mapTo(&window, QPoint()).y() >= top->height() && !QToolTip::isVisible());
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, outside);
+        r.check("release lets the preview expire", showsOpacity(slider->value()) && until([&] { return !osd->isVisible(); }, 2500));
         r.check("release outside resumes hiding", until([&] { return !top->isVisible(); }));
         const int committedPercent = window.opacity().percent;
         invoke(PlayerActions::Fullscreen);

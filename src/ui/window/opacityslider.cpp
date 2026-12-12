@@ -14,7 +14,12 @@ OpacitySlider::OpacitySlider(QWidget *parent) : QSlider(Qt::Horizontal, parent)
     setFocusPolicy(Qt::TabFocus);
     setMinimumHeight(24);
     setTracking(false);
+    connect(this, &QSlider::sliderPressed, this, [this] { emit feedbackRequested(value(), true); });
     connect(this, &QSlider::sliderMoved, this, &OpacitySlider::preview);
+    connect(this, &QSlider::sliderReleased, this, [this] { emit feedbackRequested(sliderPosition()); });
+    connect(this, &QSlider::actionTriggered, this, [this](int action) {
+        if (action != SliderMove) emit feedbackRequested(sliderPosition());
+    });
     connect(this, &QSlider::valueChanged, this, [this](int percent) {
         setOpacity(opacity_.withPercent(percent));
     });
@@ -34,8 +39,8 @@ void OpacitySlider::setOpacity(WindowOpacity opacity)
 
 void OpacitySlider::preview(int percent)
 {
-    setToolTip(QStringLiteral("窗口不透明度 %1% · 双击恢复 100%").arg(percent));
-    if (isSliderDown()) QToolTip::showText(mapToGlobal(QPoint(0, height())), toolTip(), this);
+    if (isSliderDown()) emit feedbackRequested(percent, true);
+    else setToolTip(QStringLiteral("窗口不透明度 %1% · 双击恢复 100%").arg(percent));
     emit previewChanged(percent);
 }
 
@@ -44,11 +49,11 @@ void OpacitySlider::cancelDrag()
     if (!isSliderDown()) return;
     setSliderPosition(value());
     setSliderDown(false);
-    QToolTip::hideText();
 }
 
 bool OpacitySlider::event(QEvent *event)
 {
+    if (event->type() == QEvent::ToolTip && isSliderDown()) return true;
     if (event->type() == QEvent::UngrabMouse || event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide)
         cancelDrag();
     return QSlider::event(event);
@@ -72,6 +77,7 @@ void OpacitySlider::moveTo(int x)
 void OpacitySlider::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton) { event->ignore(); return; }
+    QToolTip::hideText();
     QStyleOptionSlider option;
     initStyleOption(&option);
     const auto handle = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this);
@@ -80,7 +86,6 @@ void OpacitySlider::mousePressEvent(QMouseEvent *event)
     handleOffset_ = handlePressX_ ? point.x() - handle.left() : handle.width() / 2;
     setSliderDown(true);
     moveTo(point.x());
-    QToolTip::showText(mapToGlobal(QPoint(0, height())), toolTip(), this);
 }
 
 void OpacitySlider::mouseMoveEvent(QMouseEvent *event)
@@ -95,13 +100,14 @@ void OpacitySlider::mouseReleaseEvent(QMouseEvent *event)
     const auto previous = opacity_;
     setSliderDown(false);
     beforeClick_ = previous;
-    QToolTip::hideText();
 }
 
 void OpacitySlider::mouseDoubleClickEvent(QMouseEvent *event)
 {
+    if (event->button() != Qt::LeftButton) return;
     // The first click may already have committed a new track position.
-    if (event->button() == Qt::LeftButton) setOpacity(beforeClick_.withPercent(100));
+    setOpacity(beforeClick_.withPercent(100));
+    emit feedbackRequested(value());
 }
 
 void OpacitySlider::wheelEvent(QWheelEvent *event)
@@ -111,5 +117,7 @@ void OpacitySlider::wheelEvent(QWheelEvent *event)
     wheelDelta_ += event->angleDelta().y();
     const int steps = wheelDelta_ / 120;
     wheelDelta_ %= 120;
-    if (steps) setOpacity(opacity_.withPercent(value() + 5 * steps));
+    if (!steps) return;
+    setOpacity(opacity_.withPercent(value() + 5 * steps));
+    emit feedbackRequested(value());
 }

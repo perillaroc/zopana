@@ -31,7 +31,7 @@ ctest --test-dir $build -L gui -j 1 --output-on-failure
 | 界面 | 图标来源与许可证 | 主窗口和主题对比度、顶栏不透明度、控制小窗、剪贴板、关于对话框、渲染像素及压力检查 |
 | 发布 | ZIP、SHA-256、逐文件清单、与 staging 及链接产物比对 | 便携程序启动、实际 DLL 加载、部署环境播放和退出 |
 
-`gui.interface.opacity` 在 100%、125%、150% 缩放下检查顶栏布局、窗口命中区域、滑块操作、全屏拖动和截图像素。运行 `gui.settings.restart`、`gui.settings.preferences` 和 `gui.settings.dialog` 检查不透明度的重启恢复与重置。`gui.interface.clipboard_fit` 和 `gui.interface.clipboard_crop` 对比 100% 与 60% 下的复制结果。
+`gui.interface.opacity` 在 100%、125%、150% 缩放下检查顶栏布局、窗口命中区域、滑块操作、悬停提示、拖动时的画面提示、全屏拖动和截图像素。运行 `gui.settings.restart`、`gui.settings.preferences` 和 `gui.settings.dialog` 检查不透明度的重启恢复与重置。`gui.interface.clipboard_fit` 和 `gui.interface.clipboard_crop` 对比 100% 与 60% 下的复制结果。
 
 合成素材共用工作区 `test-media/`。新工作区可在空目录依次生成下列四个素材库，已有库可直接复用。
 

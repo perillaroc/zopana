@@ -91,7 +91,6 @@ private:
     QToolButton *modeButton_ = nullptr, *fullscreenButton_ = nullptr, *fitButton_ = nullptr;
     QToolButton *opacityButton_ = nullptr;
     OpacitySlider *opacitySlider_ = nullptr;
-    QLabel *opacityLabel_ = nullptr;
     PlayerActions *actions_ = nullptr;
     QMenu *rotationMenu_ = nullptr;
     QMenu *recentFilesMenu_ = nullptr;

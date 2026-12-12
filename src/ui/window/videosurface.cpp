@@ -29,7 +29,7 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     referenceNotice_->hide();
     osd_ = new QLabel(this); osd_->setObjectName("playerOsd"); osd_->setTextFormat(Qt::PlainText);
     osd_->setAttribute(Qt::WA_TransparentForMouseEvents); osd_->setWordWrap(true);
-    osd_->setAutoFillBackground(true); osd_->setMargin(10); osd_->hide();
+    osd_->setAutoFillBackground(true); osd_->hide();
     osd_->setAccessibleName(QStringLiteral("播放操作提示"));
     osdTimer_.setSingleShot(true);
     connect(&osdTimer_, &QTimer::timeout, osd_, &QWidget::hide);
@@ -136,6 +136,12 @@ void VideoSurface::showOsd(const QString &kind, const QString &text, int millise
     osd_->show(); raiseNotice(osd_); osdTimer_.start(milliseconds);
 }
 
+void VideoSurface::showOpacityOsd(int percent, bool dragging)
+{
+    showOsd("opacity", QStringLiteral("窗口不透明度 %1%").arg(percent));
+    if (dragging) osdTimer_.stop();
+}
+
 void VideoSurface::showToggleOsd(const QString &label, bool enabled)
 {
     showOsd("toggle", label + (enabled ? QStringLiteral("：开") : QStringLiteral("：关")));
@@ -174,12 +180,22 @@ void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice)
 
 void VideoSurface::positionNotices()
 {
+    // At the minimum window size only a single line fits above the playback controls.
+    const bool fitOpacity = !fullscreen_ && osd_->property("kind") == "opacity" && referenceNotice_->isHidden();
+    const int available = video_->height();
+    constexpr int padding = 10;
+    const int margin = fitOpacity ? qBound(0, (available - osd_->fontMetrics().height() - 2) / 2, padding) : padding;
+    osd_->setMargin(margin);
+    osd_->setIndent(padding - margin);
     const int maxWidth = qBound(1, width() - 48, 480);
     const int textWidth = osd_->fontMetrics().size(Qt::TextExpandTabs, osd_->text()).width();
-    osd_->setFixedWidth(qMin(maxWidth, textWidth + 2 * osd_->margin() + 4));
-    osd_->resize(osd_->width(), osd_->heightForWidth(osd_->width()));
+    osd_->setFixedWidth(qMin(maxWidth, textWidth + 2 * padding + 4));
+    const int height = osd_->heightForWidth(osd_->width());
+    osd_->resize(osd_->width(), fitOpacity ? qMin(height, available) : height);
     referenceNotice_->move(24, overlayTop());
-    osd_->move(24, referenceNotice_->isHidden() ? overlayTop() : referenceNotice_->geometry().bottom() + 7);
+    int top = referenceNotice_->isHidden() ? overlayTop() : referenceNotice_->geometry().bottom() + 7;
+    if (fitOpacity) top = qMin(top, available - osd_->height());
+    osd_->move(24, top);
     captureFolder_->move(24, osd_->geometry().bottom() + 6);
 }
 

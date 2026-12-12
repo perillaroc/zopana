@@ -14,6 +14,7 @@ public:
 
 signals:
     void previewChanged(int percent);
+    void feedbackRequested(int percent, bool dragging = false);
     void opacityChanged();
 
 protected:

@@ -26,6 +26,7 @@ public:
     bool resumePromptVisible() const { return resumePrompt_->isVisible(); }
     bool resumePromptOpen() const { return !resumePrompt_->isHidden(); }
     void showOsd(const QString &kind, const QString &text, int milliseconds = 1200);
+    void showOpacityOsd(int percent, bool dragging = false);
     void showToggleOsd(const QString &label, bool enabled);
     bool dismissOsd(const QString &kind = {});
     void showCaptureSaved(const QString &path, QAction *openFolder);
