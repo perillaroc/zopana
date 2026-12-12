@@ -1,5 +1,33 @@
 # 播放性能对照
 
+## 主窗口拖边缩放
+
+在[测试环境](../../README.md)中单独构建 `zopana_resize_trace`。它复用播放器的主窗口和会话，使用新的配置和历史目录，静音启动。这个工具需要交互操作，默认构建和 CTest 不运行。以下示例在仓库根目录执行，沿用构建时的 `$build`、`$qt` 和 `$fixtures`。
+
+```powershell
+cmake --build $build --target zopana_resize_trace
+$env:PATH = "$qt\bin;$env:PATH"
+$env:QT_QPA_PLATFORM_PLUGIN_PATH = "$qt\plugins\platforms"
+$probe = "$build/zopana_resize_trace.exe"
+& $probe "$build/reports/idle"
+& $probe "$build/reports/grid" "$fixtures/grid.mp4" --paused
+& $probe "$build/reports/playing" "$fixtures/motion-1080.mp4"
+```
+
+每次启动用一个不存在的输出目录。拖动左上角，约两秒内将 1120 × 720 DIP 缩至 840 × 520 DIP，再用两秒拉回。松手一秒后关闭窗口。换右下角重复。用相同的鼠标路径和录制参数交替比较基线与候选版，分别记录 Debug、Release 和显卡、刷新率、缩放。用未启用诊断的播放器复核结果。
+
+关闭窗口后检查 `resize.csv`。时间为单调时钟的微秒值。`sizing` 是 Windows 提议的矩形，`position` 是生效后的矩形，单位为屏幕物理像素。Qt 控件使用相对父级的 DIP。`fboBegin` 至 `fboEnd` 是 Qt 视频控件重建缓冲所用的时间，`compose` 至 `swap` 是窗口合成和交换的时间。交换完成不能保证桌面已显示该帧。
+
+用原分辨率、固定帧率录制桌面，窗口四周留浅色背景，首帧静止，收起播放列表。仅分析保持宽布局的区间。可选的离线脚本使用 Python、NumPy 和 OpenCV。下面分析 200% 缩放下的左上角拖动，起止秒数按实际录像调整。
+
+```powershell
+python tests/gui/benchmarks/resize-evidence.py desktop.mp4 offsets.csv --scale 2 --edge tl --start 1 --end 5
+```
+
+输出包含每帧的可见边界、四个图标相对各自边角的偏移和匹配分数。`--edge` 指定拖动方向，额外计算固定边和对应图标相对首帧的位移。不同方向分开统计。单帧误差取各轴绝对偏移的最大值。检查超过 2 像素的帧、峰值、最长连续异常时间和所有匹配失败的帧。用原始录屏核对闪烁、裁切、停顿和回跳，尤其留意跟随边界一起移动的旧内容。
+
+## 播放器渲染
+
 在同一台 Windows 桌面上使用相同素材、编译器、Qt、libmpv 和显示缩放。准备按原方案留存的基线可执行文件和新构建的 `zopana_rendering`、`zopana_interface_release`。基线程序需要支持 `baseline-perf FIXTURES OUTPUT`。以有效 DPR 1 运行，`$scale` 为原生 DPR 的倒数。
 
 ```powershell
