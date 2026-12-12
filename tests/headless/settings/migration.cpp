@@ -11,12 +11,22 @@ void runChecks(const QDir &output)
         {"shortcuts/future/nested",QRect(1,2,3,4)}});
     auto prefs = store.load();
     check(store.needsWrite() && schema(store) == 1 && prefs.volume == 35 && prefs.speed == 1.5
-        && prefs.audioDelay == .25 && prefs.alwaysOnTop, "schema 1 is read without premature writes");
+        && prefs.audioDelay == .25 && prefs.topmostMode == TopmostMode::Always, "schema 1 is read without premature writes");
     check(prefs.seekSmallSeconds == 5 && prefs.seekMediumSeconds == 30 && prefs.seekLargeSeconds == 60
         && prefs.repeatMode == RepeatMode::None && !prefs.shuffleEnabled && prefs.resumePolicy == 0 && prefs.dockWidth == 320
         && prefs.settingsPage == SettingsPage::SeekSteps && prefs.relatedVideoMode == RelatedVideoMode::SimilarNames,
         "missing new fields and fractional integers fall back to defaults");
     check(store.save(prefs) && !store.needsWrite() && schema(store) == 2, "first successful save migrates schema 1 to 2");
+
+    setKeys(store, {{"window/topmostMode", "unrecognized"}});
+    check(store.load().topmostMode == TopmostMode::Always, "invalid topmost mode falls back to the legacy flag");
+    for (const auto mode : {TopmostMode::Off, TopmostMode::Always, TopmostMode::Playing, TopmostMode::Fullscreen}) {
+        prefs.topmostMode = mode;
+        check(store.save(prefs) && store.load().topmostMode == mode, "topmost mode round-trips");
+        const QSettings ini(store.fileName(), QSettings::IniFormat);
+        check(ini.value("window/alwaysOnTop").toBool() == (mode == TopmostMode::Always),
+              "older versions only pin unconditional mode");
+    }
 
     prefs.seekSmallSeconds = 7;
     prefs.seekMediumSeconds = 3600;

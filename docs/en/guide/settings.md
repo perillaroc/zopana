@@ -7,7 +7,7 @@
 | **Ctrl+S** | Save the full frame in its playback orientation with pixel aspect ratio correction, before subtitle overlay and viewport cropping. |
 | **Ctrl+Shift+S** | Save the current view, including the visible picture, subtitles, and black bars. |
 | **I** | Open **Media Information** (媒体信息) to see details grouped by file and container, video, pixels and color, audio, and playback and sync. The same command is under **File** (文件). |
-| **T** | Toggle Always on Top for the main window. |
+| **T** | Quickly turn [Always on Top](#always-on-top) on or off. |
 
 Both screenshot types capture the picture before app notifications. PNG files are encoded in the background. By default they go in the `zopana` folder under Pictures. Filenames avoid overwriting existing files. A rapid change of file or orientation discards old captures that have yet to be saved. When a capture is saved, the notification shows its path and offers **Open Folder** (打开文件夹). To change the directory, choose **Picture → Screenshots and Copy → Screenshot Settings** (画面 → 截图与复制 → 截图保存设置).
 
@@ -46,6 +46,19 @@ On **Picture and Window → Rotation and Framing** (画面与窗口 → 旋转�
 
 Extra rotation is restored after a restart. Before you open media, the player uses the last regular window geometry. It applies the saved scale or fit policy when it learns the new video's effective size. [Rotation and framing](./zoom-and-pan.md#video-rotation) · [Window size and scale](./playback.md#window-and-fullscreen)
 
+### Always on Top {#always-on-top}
+
+Click the pin to the right of the opacity slider in the top bar to cycle through the modes below. The icon shows the selected mode. The button background is highlighted while the main window is on top.
+
+| Mode | Icon | Behavior |
+| --- | --- | --- |
+| Off (关闭) | Crossed-out pin | The window follows the normal stacking order by default. |
+| Always (总在最前) | Pin | The main window stays on top. |
+| While playing (播放总在最前) | Pin and play triangle | The window stays on top during playback. Pausing, stopping, or reaching the end releases it. |
+| In fullscreen (全屏总在最前) | Pin inside four corners | The window stays on top in immersive **F11** fullscreen. Exiting fullscreen or switching to the maximized view with controls releases it. |
+
+The player remembers the selected mode. Press **T** or choose **Window → Always on Top** (窗口 → 窗口置顶) to switch from Off to Always, or from any enabled mode to Off.
+
 ### Window opacity {#window-opacity}
 
 Drag the slider on the right side of the top bar or click its track to change the opacity of the entire player. Move left to see through the window at **30%**, or right to make it fully opaque at **100%**. In fullscreen, move the pointer to the top edge to reveal the slider.
@@ -59,7 +72,7 @@ Hover over the slider to check the current value. As you drag, the percentage ap
 | Scroll over the slider or press **Ctrl+Alt+PageUp** / **Ctrl+Alt+PageDown** | Increase or decrease opacity by 5 percentage points. |
 | Press **Tab** to focus the slider, then press **← / →** | Decrease or increase opacity by 1 percentage point. |
 
-Press **T** to keep the player on top. Mouse clicks still go to the player. Video, subtitles, toolbars, and the embedded playlist share the same opacity. Separate windows and menus stay opaque. Screenshots and copied images exclude the desktop behind the player.
+You can combine opacity with [Always on Top](#always-on-top). Mouse clicks still go to the player. Video, subtitles, toolbars, and the embedded playlist share the same opacity. Separate windows and menus stay opaque. Screenshots and copied images exclude the desktop behind the player.
 
 Opacity persists across files, fullscreen changes, and restarts. Applying **Reset all settings** restores 100% opacity and the initial toggle value of 70%.
 

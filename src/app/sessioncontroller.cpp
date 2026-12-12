@@ -7,6 +7,7 @@
 #include "playlist/playlistcontroller.h"
 #include "ui/playlist/playlisthost.h"
 #include "video/videowidget.h"
+#include "ui/window/topmostcontroller.h"
 #include "ui/window/videosurface.h"
 #include "ui/window/windowsizing.h"
 #include <QAction>
@@ -82,7 +83,7 @@ void SessionController::watchPreferences()
     connect(&window_, &MainWindow::opacityChanged, this, &SessionController::scheduleSave);
     connect(&ui_.playlist, &PlaylistController::playbackOrderChanged, this, &SessionController::scheduleSave);
     connect(&ui_.playlist, &PlaylistController::sortPreferenceChanged, this, &SessionController::scheduleSave);
-    connect(&ui_.media, &MediaControls::alwaysOnTopChanged, this, &SessionController::scheduleSave);
+    connect(&ui_.topmost, &TopmostController::modeChanged, this, &SessionController::scheduleSave);
     connect(&player_, &Player::preferenceTargetChanged, this, &SessionController::scheduleSave);
     connect(&player_, &Player::volumeChanged, this, &SessionController::scheduleSave);
     connect(&player_, &Player::mutedChanged, this, &SessionController::scheduleSave);
@@ -95,7 +96,7 @@ void SessionController::restoreSession()
 {
     settingsNeedWrite_ = settings_.needsWrite();
     applySettings();
-    ui_.media.setAlwaysOnTop(preferences_.alwaysOnTop);
+    ui_.topmost.setMode(preferences_.topmostMode);
     window_.setOpacity(preferences_.opacity);
     if (preferences_.mainGeometry.isValid()) window_.setGeometry(preferences_.mainGeometry);
     if (preferences_.playlistGeometry.isValid()) ui_.host.window()->setGeometry(preferences_.playlistGeometry);
@@ -128,7 +129,7 @@ void SessionController::captureRuntime(Preferences &p) const
     p.detached = ui_.host.detached();
     p.playlistVisible = ui_.host.preferredVisible();
     p.dockWidth = ui_.host.dockWidth();
-    p.alwaysOnTop = window_.windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+    p.topmostMode = ui_.topmost.mode();
     p.opacity = window_.opacity();
     p.volume = player_.volumeTarget();
     p.muted = player_.muteTarget();
@@ -208,7 +209,7 @@ bool SessionController::commitPreferences(Preferences p, bool resetAll)
     if (resetAll) {
         applyPlaybackSettings(preferences_);
         ui_.video.resetView();
-        ui_.media.setAlwaysOnTop(preferences_.alwaysOnTop);
+        ui_.topmost.setMode(preferences_.topmostMode);
         window_.setOpacity(preferences_.opacity);
         window_.showNormal();
         const auto area = window_.screen()->availableGeometry();

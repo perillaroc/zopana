@@ -135,7 +135,7 @@ struct Probe {
         require(!session.preferences().recordHistory && playlist->model().rowCount() == 0, "history off and queue empty by default");
         const auto &initial = session.preferences();
         require(initial.speed == 1 && initial.pitchCorrection && initial.subtitleVisible && initial.audioDelay == 0
-            && initial.subtitleDelay == 0 && !initial.alwaysOnTop, "legacy INI loads the defaults for missing fields");
+            && initial.subtitleDelay == 0 && initial.topmostMode == TopmostMode::Off, "legacy INI loads the defaults for missing fields");
         require(video->zoomScale() == 1 && video->viewFocus() == QPointF(.5, .5), "startup ignores the legacy zoom and pan");
         require(until([&] {
             const QSettings raw(settings.fileName(), QSettings::IniFormat);
@@ -215,7 +215,7 @@ struct Probe {
         finish();
         const auto saved = settings.load();
         require(saved.opacity == WindowOpacity{100, 60}, "normal close remembers the translucent value while opaque");
-        require(saved.speed == 1.5 && !saved.pitchCorrection && !saved.subtitleVisible && saved.alwaysOnTop
+        require(saved.speed == 1.5 && !saved.pitchCorrection && !saved.subtitleVisible && saved.topmostMode == TopmostMode::Always
             && near(saved.audioDelay, 3599.999) && near(saved.subtitleDelay, -.375), "playback preferences saved with history off");
         const QSettings raw(settings.fileName(), QSettings::IniFormat);
         require(!raw.contains("video/viewScale") && !raw.contains("video/focusU") && !raw.contains("video/focusV"),

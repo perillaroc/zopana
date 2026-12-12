@@ -63,6 +63,7 @@ add_library(zopana_core STATIC
 
     ui/window/fullscreencontroller.cpp ui/window/fullscreencontroller.h
     ui/window/opacityslider.cpp ui/window/opacityslider.h
+    ui/window/topmostcontroller.cpp ui/window/topmostcontroller.h
     ui/window/videosurface.cpp ui/window/videosurface.h
     ui/window/windowsizecontroller.cpp ui/window/windowsizecontroller.h
     ui/window/windowsizing.h

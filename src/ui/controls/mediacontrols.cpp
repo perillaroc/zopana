@@ -19,7 +19,6 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
-#include <QPointer>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QUrl>
@@ -121,11 +120,6 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(action(PlayerActions::FileLocation), &QAction::triggered, this, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(player_.path()).absolutePath())); });
     connect(action(PlayerActions::MediaInfo), &QAction::triggered, this, [this] {
         PlaybackDialogs::mediaInformation(owner(window_), player_);
-    });
-    auto *onTop = action(PlayerActions::AlwaysOnTop);
-    connect(onTop, &QAction::triggered, this, [this, onTop](bool enabled) {
-        setAlwaysOnTop(enabled);
-        surface_.showToggleOsd(onTop->text(), onTop->isChecked());
     });
     connect(captures_, &CaptureService::saved, this, [this](const QString &path) { surface_.showCaptureSaved(path,actions_.get(PlayerActions::CaptureFolder)); });
     connect(captures_, &CaptureService::failed, this, [this](const QString &message) { surface_.showOsd("error",message,4000); });
@@ -285,7 +279,6 @@ void MediaControls::refresh()
     updateVideoActions();
     updateLoopActions();
     actions_.get(PlayerActions::MediaInfo)->setEnabled(!player_.path().isEmpty()); actions_.get(PlayerActions::FileLocation)->setEnabled(QFileInfo::exists(player_.path()));
-    actions_.get(PlayerActions::AlwaysOnTop)->setChecked(window_.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
     for (auto [spin,name,enabled] : {std::tuple{audioDelay_,QString("audio-delay"),audioPreferencesEnabled}, {subDelay_,QString("sub-delay"),subtitlePreferencesEnabled}, {subScale_,QString("sub-scale"),subtitlePreferencesEnabled}}) {
         const QSignalBlocker blocker(spin); spin->setValue(player_.mediaProperty(name).toDouble()); spin->setEnabled(enabled);
     }
@@ -397,25 +390,4 @@ void MediaControls::loadSubtitle()
 void MediaControls::setCaptureDirectory(const QString &directory)
 {
     captures_->setDirectory(directory);
-}
-
-void MediaControls::setAlwaysOnTop(bool enabled)
-{
-    actions_.get(PlayerActions::AlwaysOnTop)->setChecked(enabled);
-    if (window_.windowFlags().testFlag(Qt::WindowStaysOnTopHint) == enabled) return;
-    if (!window_.isVisible()) {
-        window_.setWindowFlag(Qt::WindowStaysOnTopHint, enabled);
-        emit alwaysOnTopChanged();
-        return;
-    }
-    const auto state = window_.windowState(); const auto normal = window_.normalGeometry(); QPointer<QWidget> focus = QApplication::focusWidget();
-    // On Windows changing the native flags exits fullscreen. Leave it explicitly
-    // first so showFullScreen() performs a real transition after the flags change.
-    if (state.testFlag(Qt::WindowFullScreen)) window_.setWindowState(state & ~Qt::WindowFullScreen);
-    window_.setWindowFlag(Qt::WindowStaysOnTopHint, enabled);
-    if (state.testFlag(Qt::WindowFullScreen)) window_.showFullScreen();
-    else if (state.testFlag(Qt::WindowMaximized)) window_.showMaximized();
-    else { window_.setGeometry(normal); window_.showNormal(); }
-    if (focus) focus->setFocus(); refresh();
-    emit alwaysOnTopChanged();
 }

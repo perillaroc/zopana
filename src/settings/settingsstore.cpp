@@ -33,6 +33,10 @@ constexpr std::pair<WindowSizePolicy, const char *> sizePolicies[] = {
     {WindowSizePolicy::LastGeometry, "lastGeometry"}, {WindowSizePolicy::VideoScale, "videoScale"},
     {WindowSizePolicy::FitWorkArea, "fitWorkArea"}
 };
+constexpr std::pair<TopmostMode, const char *> topmostModes[] = {
+    {TopmostMode::Off, "off"}, {TopmostMode::Always, "always"},
+    {TopmostMode::Playing, "playing"}, {TopmostMode::Fullscreen, "fullscreen"}
+};
 constexpr std::pair<SettingsPage, const char *> settingsPages[] = {
     {SettingsPage::SeekSteps, "seekSteps"}, {SettingsPage::SkipPlayback, "skipPlayback"},
     {SettingsPage::History, "history"}, {SettingsPage::RelatedVideos, "relatedVideos"}, {SettingsPage::Framing, "framing"},
@@ -109,7 +113,8 @@ Preferences SettingsStore::load()
     p.sizePolicy = readEnum(s, "window/sizePolicy", p.sizePolicy, sizePolicies);
     const double scale = number("window/lastVideoScale", p.lastVideoScale, .5, 2);
     if (scale == .5 || scale == 1 || scale == 1.5 || scale == 2) p.lastVideoScale = scale;
-    p.alwaysOnTop = flag("window/alwaysOnTop", p.alwaysOnTop);
+    const auto legacyTopmost = flag("window/alwaysOnTop", false) ? TopmostMode::Always : TopmostMode::Off;
+    p.topmostMode = readEnum(s, "window/topmostMode", legacyTopmost, topmostModes);
     p.opacity.lastTranslucent = integer("window/lastTranslucentOpacity", p.opacity.lastTranslucent, WindowOpacity::minimum, 99);
     p.opacity = p.opacity.withPercent(integer("window/opacity", p.opacity.percent, WindowOpacity::minimum, 100));
     p.standardMode=flag("input/standardMode",false); p.maximized=flag("window/maximized",false);
@@ -178,7 +183,8 @@ QString SettingsStore::write(const Preferences &p) const
     s.setValue("video/resetViewOnOpen", p.resetViewOnOpen);
     writeEnum(s, "window/sizePolicy", p.sizePolicy, sizePolicies);
     s.setValue("window/lastVideoScale", p.lastVideoScale);
-    s.setValue("window/alwaysOnTop", p.alwaysOnTop);
+    writeEnum(s, "window/topmostMode", p.topmostMode, topmostModes);
+    s.setValue("window/alwaysOnTop", p.topmostMode == TopmostMode::Always);
     s.setValue("window/opacity", p.opacity.percent);
     s.setValue("window/lastTranslucentOpacity", p.opacity.lastTranslucent);
     s.setValue("window/normalGeometry",p.mainGeometry); s.setValue("window/maximized",p.maximized);

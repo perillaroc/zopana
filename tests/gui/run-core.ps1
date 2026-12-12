@@ -22,10 +22,11 @@ function Invoke-Probe([string]$Program, [string]$Name, [string[]]$Arguments) {
 }
 
 switch ($Suite) {
-    'interface.opacity' {
+    { $_ -in 'interface.opacity', 'interface.topmost' } {
+        $name = $Suite.Split('.')[-1]
         foreach ($percent in 100, 125, 150) {
             $env:QT_SCALE_FACTOR = ($percent / 100.0 / $NativeDpr).ToString('G17', $culture)
-            Invoke-Probe zopana_opacity "opacity-$percent" @($FixtureDir, "$ReportDir/dpi-$percent")
+            Invoke-Probe "zopana_$name" "$name-$percent" @($FixtureDir, "$ReportDir/dpi-$percent")
         }
     }
     'interface.control_window' {

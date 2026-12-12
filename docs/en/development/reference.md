@@ -26,7 +26,8 @@ The field names use the QSettings `group/key` format.
 | Last playlist sort | `playlist/sortField`, `playlist/sortDirection` | `fileName`, `ascending`. The sort criteria are saved. Queue paths, row order, and metadata are in memory. |
 | Subtitle visibility and audio and subtitle delays | `tracks/subtitleVisible`, `tracks/audioDelay`, `tracks/subtitleDelay` | `true`, `0`, `0`. Delays are in seconds. |
 | Subtitle scale and track languages | `tracks/subtitleScale`, `tracks/audioLanguages`, `tracks/subtitleLanguages` | `1` (0.5–2) and two empty strings. Languages use comma-separated codes. |
-| Regular window geometry, maximized state, and Always on Top | `window/normalGeometry`, `window/maximized`, `window/alwaysOnTop` | Empty rectangle (positioned by the app), `false`, `false`. |
+| Regular window geometry and maximized state | `window/normalGeometry`, `window/maximized` | Empty rectangle (positioned by the app), `false`. |
+| Main window Always on Top mode | `window/topmostMode` | Defaults to `off`. Other values are `always`, `playing`, and `fullscreen`. A missing or invalid mode falls back to the legacy `window/alwaysOnTop` flag. Only `always` writes `true` to that flag. |
 | Playlist layout and geometry | `playlist/detached`, `playlist/visible`, `playlist/dockWidth`, `playlist/normalGeometry` | `false`, `false`, 320 logical pixels, empty rectangle. |
 | Rotation and fit-on-open | `video/userRotationDeg`, `video/resetViewOnOpen` | `0`, `false`. The extra angle accepts 0, 90, 180, or 270. |
 | Window size based on video scale | `window/sizePolicy`, `window/lastVideoScale` | `lastGeometry`, `1`. Other policies are `videoScale` and `fitWorkArea`. Scale accepts 0.5, 1, 1.5, or 2. |

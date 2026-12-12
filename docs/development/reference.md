@@ -26,7 +26,8 @@
 | 上次列表排序 | `playlist/sortField`、`playlist/sortDirection` | `fileName`、`ascending`；只保存条件，队列路径、行序和元数据均在内存中 |
 | 字幕显隐、音频和字幕延迟 | `tracks/subtitleVisible`、`tracks/audioDelay`、`tracks/subtitleDelay` | `true`、`0`、`0`，延迟单位为秒 |
 | 字幕字体和轨道语言 | `tracks/subtitleScale`、`tracks/audioLanguages`、`tracks/subtitleLanguages` | `1`（范围 0.5–2）、两个空字符串；语言为逗号分隔的代码 |
-| 普通窗口几何、最大化和置顶 | `window/normalGeometry`、`window/maximized`、`window/alwaysOnTop` | 空矩形（由应用放置）、`false`、`false` |
+| 普通窗口几何和最大化 | `window/normalGeometry`、`window/maximized` | 空矩形（由应用放置）、`false` |
+| 主窗口置顶模式 | `window/topmostMode` | 默认 `off`，另有 `always`、`playing`、`fullscreen`。缺失或无效时读取旧键 `window/alwaysOnTop`，保存时仅 `always` 将旧键写为 `true`。 |
 | 列表布局与几何 | `playlist/detached`、`playlist/visible`、`playlist/dockWidth`、`playlist/normalGeometry` | `false`、`false`、320 逻辑像素、空矩形 |
 | 旋转和换片取景 | `video/userRotationDeg`、`video/resetViewOnOpen` | `0`、`false`，额外角度接受 0、90、180、270 |
 | 视频比例窗口 | `window/sizePolicy`、`window/lastVideoScale` | `lastGeometry`、`1`，另有 `videoScale` 和 `fitWorkArea` 策略，比例接受 0.5、1、1.5、2 |

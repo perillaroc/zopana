@@ -145,13 +145,15 @@ struct OpacityChecks {
                 && window.findChild<QLabel *>("rateLabel")->isVisible();
         }));
         const auto original = window.geometry();
-        for (int boundary : {208, 240, 248, 255, 272, 300, 340, 376, 424, 468, 540, 552, 560, 640, 720, 1120}) {
+        auto *pin = top->findChild<QToolButton *>("alwaysOnTopButton");
+        r.require("topmost button on the top bar", pin);
+        for (int boundary : {208, 224, 240, 248, 255, 272, 300, 340, 376, 424, 468, 540, 552, 560, 640, 720, 1120}) {
             for (int delta : {-1, 0, 1}) {
                 const int width = boundary + delta;
                 if (width < window.minimumWidth()) continue;
                 window.resize(width, width == 208 ? 128 : 260);
                 QTest::qWait(25);
-                bool fits = top->width() == width && top->height() == 38 && slider->isVisible()
+                bool fits = top->width() == width && top->height() == 38 && slider->isVisible() && pin->isVisible()
                     && slider->width() >= 30 && slider->width() <= 70 && ui.video.height() > 0;
                 if (width >= 560) fits &= slider->width() == 70;
                 QRegion occupied;
@@ -178,7 +180,7 @@ struct OpacityChecks {
             ClientToScreen(hwnd, &pos);
             return SendMessageW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(pos.x, pos.y));
         };
-        r.check("track receives clicks and caption and Snap are preserved", hit(slider) == HTCLIENT
+        r.check("track and pin receive clicks and caption and Snap are preserved", hit(slider) == HTCLIENT && hit(pin) == HTCLIENT
             && hit(window.findChild<QWidget *>("windowTitleLabel")) == HTCAPTION
             && hit(window.findChild<QWidget *>("windowMaximizeButton")) == HTMAXBUTTON);
     }

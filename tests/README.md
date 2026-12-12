@@ -33,6 +33,8 @@ ctest --test-dir $build -L gui -j 1 --output-on-failure
 
 `gui.interface.opacity` 在 100%、125%、150% 缩放下检查顶栏布局、窗口命中区域、滑块操作、悬停提示、拖动时的画面提示、全屏拖动和截图像素。运行 `gui.settings.restart`、`gui.settings.preferences` 和 `gui.settings.dialog` 检查不透明度的重启恢复与重置。`gui.interface.clipboard_fit` 和 `gui.interface.clipboard_crop` 对比 100% 与 60% 下的复制结果。
 
+`gui.interface.topmost` 在 100%、125%、150% 缩放下检查顶栏四种置顶图标、播放与暂停、窗口焦点、最大化与沉浸式全屏切换、Windows 实际置顶状态和模式保存。`gui.settings.restart` 和 `gui.settings.fullscreen_restart` 检查关闭窗口后重启能否恢复全屏置顶模式。
+
 合成素材共用工作区 `test-media/`。新工作区可在空目录依次生成下列四个素材库，已有库可直接复用。
 
 ```powershell

@@ -316,7 +316,7 @@ void ui(const QDir &output, const QString &mediaPath)
     const auto reset = s.settings.load();
     require(reset.opacity == WindowOpacity{} && s.window.opacity() == reset.opacity && s.window.windowOpacity() == 1.0,
             "applying a full reset restores both opacity defaults");
-    require(reset.speed == 1 && reset.subtitleScale == 1 && reset.volume == 100 && !reset.alwaysOnTop
+    require(reset.speed == 1 && reset.subtitleScale == 1 && reset.volume == 100 && reset.topmostMode == TopmostMode::Off
         && reset.sizePolicy == WindowSizePolicy::LastGeometry && s.window.sizePolicy() == reset.sizePolicy
         && reset.relatedVideoMode == RelatedVideoMode::SimilarNames && s.window.relatedVideoMode() == reset.relatedVideoMode
         && !reset.maximized && !reset.detached && !reset.recordHistory && reset.audioLanguages.isEmpty() && reset.shortcuts == merged.shortcuts
@@ -360,7 +360,7 @@ void ui(const QDir &output, const QString &mediaPath)
         "failed menu save preserves the working preference and previous file");
     require(QFile::setPermissions(s.settings.fileName(), QFile::ReadOwner | QFile::WriteOwner), "restore write access to owned INI");
     s.finish();
-    require(s.settings.load().alwaysOnTop && s.settings.load().speed == 1.25, "normal close retries the interrupted save");
+    require(s.settings.load().topmostMode == TopmostMode::Always && s.settings.load().speed == 1.25, "normal close retries the interrupted save");
 }
 
 void crashWrite(const QDir &output)

@@ -20,9 +20,6 @@ public:
                   ControlBar &bar, QMainWindow &window, const PlayerMenus &menus);
     void refresh();
     void setCaptureDirectory(const QString &directory);
-    void setAlwaysOnTop(bool enabled);
-signals:
-    void alwaysOnTopChanged();
 private:
     void updateVideoActions();
     void updateReferenceActions();

@@ -32,6 +32,8 @@
 <file>icons/lucide/step-forward.svg</file>
 <file>icons/lucide/camera.svg</file>
 <file>icons/lucide/pin.svg</file>
+<file alias="icons/lucide/pin-play.svg">icons/pin-play.svg</file>
+<file alias="icons/lucide/pin-fullscreen.svg">icons/pin-fullscreen.svg</file>
 <file>icons/lucide/sliders-horizontal.svg</file>
 <file>icons/lucide/settings.svg</file>
 <file>icons/lucide/chevrons-left.svg</file>

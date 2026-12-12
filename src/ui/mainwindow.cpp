@@ -14,6 +14,7 @@
 #include "ui/playlist/playlistpanel.h"
 #include "ui/window/fullscreencontroller.h"
 #include "ui/window/opacityslider.h"
+#include "ui/window/topmostcontroller.h"
 #include "ui/window/videosurface.h"
 #include "ui/window/windowsizecontroller.h"
 #include "video/videowidget.h"
@@ -130,12 +131,14 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     windowSize_ = new WindowSizeController(widgets);
     connect(windowSize_, &WindowSizeController::policyChanged, this, &MainWindow::windowSizingChanged);
     fullscreen_ = new FullscreenController(widgets, player_);
+    topmost_ = new TopmostController(widgets, *topmostButton_, player_, *fullscreen_);
     connect(fullscreen_, &FullscreenController::modeChanged, this, &MainWindow::updateWindowButtons);
     connect(maximize_, &QToolButton::clicked, fullscreen_, &FullscreenController::toggleMaximize);
     updateWindowButtons();
     qApp->installEventFilter(this);
     connect(theme, &Theme::Controller::applied, this, [this] {
         actions_->refreshIcons(); controls_->refreshIcons(); menuButton_->setIcon(Theme::icon("ellipsis", palette()));
+        topmost_->refreshIcon();
     });
 
     bindActions();
@@ -293,7 +296,7 @@ void MainWindow::bindPlayback()
 
 MainWindow::SessionUi MainWindow::sessionUi() const
 {
-    return {*actions_, *playlist_, *playlistHost_, *surface_, *video_, *controls_, *mediaControls_, *recentFilesMenu_};
+    return {*actions_, *playlist_, *playlistHost_, *surface_, *video_, *controls_, *mediaControls_, *topmost_, *recentFilesMenu_};
 }
 
 bool MainWindow::videoContextValid() const { return video_->isValid(); }
@@ -383,6 +386,9 @@ PlayerMenu *MainWindow::setupTopBar()
     connect(opacitySlider_, &OpacitySlider::feedbackRequested, surface_, &VideoSurface::showOpacityOsd);
     connect(opacitySlider_, &OpacitySlider::opacityChanged, this, &MainWindow::opacityChanged);
 
+    topmostButton_ = makeButton("alwaysOnTopButton");
+    topmostButton_->setFixedWidth(32);
+    topmostButton_->setIconSize({18, 18});
     fullscreenButton_ = actionButton("fullscreenButton", PlayerActions::Fullscreen, Qt::ToolButtonIconOnly);
     fullscreenButton_->setFixedWidth(32);
     minimize_ = makeButton("windowMinimizeButton");
@@ -390,10 +396,7 @@ PlayerMenu *MainWindow::setupTopBar()
     close_ = makeButton("windowCloseButton");
     QFont glyphFont(QStringLiteral("Segoe MDL2 Assets"));
     glyphFont.setPixelSize(12);
-    for (auto *button : {minimize_, maximize_, close_}) {
-        button->setFont(glyphFont);
-        button->setFixedWidth(36);
-    }
+    for (auto *button : {minimize_, maximize_, close_}) button->setFont(glyphFont);
     minimize_->setText(QStringLiteral("\uE921"));
     minimize_->setAccessibleName(QStringLiteral("最小化"));
     minimize_->setToolTip(minimize_->accessibleName());
@@ -410,7 +413,9 @@ void MainWindow::updateTopBarLayout()
 {
     const int width = topBar_->width();
     // Leave room for a usable track and all three system buttons even at 208 DIP.
-    const int margin = width < 424 ? 4 : 8;
+    const bool compact = width < 224;
+    const int margin = compact ? 2 : width < 424 ? 4 : 8;
+    for (auto *button : {minimize_, maximize_, close_}) button->setFixedWidth(compact ? 32 : 36);
     topBar_->layout()->setContentsMargins(margin, 3, margin, 3);
     topBar_->layout()->setSpacing(margin / 2);
     const auto showButton = [this](QToolButton *button, bool visible) {
@@ -455,6 +460,7 @@ void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
     if (!isFullScreen()) enableResizeFrame();
+    topmost_->syncWindow();
     windowSize_->watchWindowScreen();
 }
 
@@ -581,6 +587,7 @@ void MainWindow::changeEvent(QEvent *event)
     if (event->type() == QEvent::ActivationChange) fullscreen_->activationChanged();
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
         actions_->refreshIcons(); if (controls_) controls_->refreshIcons();
+        if (topmost_) topmost_->refreshIcon();
     }
 }
 

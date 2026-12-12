@@ -20,6 +20,7 @@ class PlaylistHost;
 class QLabel;
 class QShowEvent;
 class QToolButton;
+class TopmostController;
 class WindowSizeController;
 
 class MainWindow final : public QMainWindow
@@ -35,6 +36,7 @@ public:
         VideoWidget &video;
         ControlBar &controls;
         MediaControls &media;
+        TopmostController &topmost;
         QMenu &recent;
     };
     SessionUi sessionUi() const;
@@ -90,6 +92,8 @@ private:
     QToolButton *menuButton_ = nullptr, *minimize_ = nullptr, *maximize_ = nullptr, *close_ = nullptr;
     QToolButton *modeButton_ = nullptr, *fullscreenButton_ = nullptr, *fitButton_ = nullptr;
     OpacitySlider *opacitySlider_ = nullptr;
+    QToolButton *topmostButton_ = nullptr;
+    TopmostController *topmost_ = nullptr;
     PlayerActions *actions_ = nullptr;
     QMenu *rotationMenu_ = nullptr;
     QMenu *recentFilesMenu_ = nullptr;

@@ -9,7 +9,7 @@ class QMainWindow;
 class QSlider;
 class QWidget;
 
-// Both window controllers use the same widgets, all owned by the main window.
+// Shared by the window controllers, all owned by the main window.
 struct WindowWidgets {
     QMainWindow &window;
     QWidget &topBar;

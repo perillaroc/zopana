@@ -1,5 +1,6 @@
 #include "sessionreport.h"
 #include "ui/mainwindow.h"
+#include "ui/window/topmostcontroller.h"
 #include "playback/player.h"
 #include "ui/actions/playeractions.h"
 #include "settings/settingsstore.h"
@@ -166,6 +167,8 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
     Player player; r.require("restart engine initialized",player.initialize()); MainWindow window(player); SessionController session(player,window,settings,history); window.show(); window.raise(); window.activateWindow(); auto *video=window.findChild<VideoWidget *>(); r.require("restart window ready",QTest::qWaitForWindowActive(&window) && until([&] { return video->rendererReady(); })); r.dpr=video->devicePixelRatioF(); auto *host=window.findChild<PlaylistHost *>(); auto *actions=window.findChild<PlayerActions *>();
     auto *maximize=window.findChild<QToolButton *>("windowMaximizeButton");
     if(reading) {
+        r.check("restart restores fullscreen-only mode without pinning the maximized window",
+                window.sessionUi().topmost.mode() == TopmostMode::Fullscreen && !window.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
         r.check("restart restores 60 percent window opacity without dimming the detached playlist",
                 window.opacity() == WindowOpacity{60, 60} && qRound(window.windowOpacity() * 100) == 60
                 && host->window()->windowOpacity() == 1.0);
@@ -197,6 +200,7 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
         player.openFile(fixtures+"/grid.mp4"); r.require("restart writer media ready",until([&] { return player.state()==Player::State::Loaded && video->canCapture(); })); player.setPaused(true); video->zoomSteps(5); player.setMediaProperty("speed",2.0);
         r.require("writer view scale reaches target",until([&] { return std::abs(video->zoomScale()-std::pow(1.15,5))<.000001; }));
         window.setOpacity(window.opacity().withPercent(60));
+        window.sessionUi().topmost.setMode(TopmostMode::Fullscreen);
         host->window()->showMinimized();
         r.check("original window has the configured size",window.size()==normalSize,{{"width",window.width()},{"height",window.height()}});
         // Persist the native Windows maximized state before entering immersive fullscreen.
@@ -204,6 +208,7 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
         r.require("writer window maximizes",until([&] { return window.isMaximized(); }));
         actions->get(PlayerActions::Fullscreen)->trigger();
         r.require("writer enters fullscreen",until([&] { return window.isFullScreen(); }));
+        r.check("fullscreen pins before saving the session", window.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
         if(!closeInFullscreen) {
             QTest::qWait(100);
             session.saveWindows();

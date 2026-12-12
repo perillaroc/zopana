@@ -8,6 +8,7 @@
 #include <QVariantMap>
 
 enum class WindowSizePolicy { LastGeometry, VideoScale, FitWorkArea };
+enum class TopmostMode { Off, Always, Playing, Fullscreen };
 enum class SettingsPage { SeekSteps, SkipPlayback, History, RelatedVideos, Framing, WindowSize, Capture, Languages, Shortcuts };
 
 struct WindowOpacity {
@@ -52,7 +53,8 @@ struct Preferences {
     double lastVideoScale = 1;
     QRect mainGeometry, playlistGeometry;
     WindowOpacity opacity;
-    bool maximized = false, alwaysOnTop = false, detached = false, playlistVisible = false;
+    TopmostMode topmostMode = TopmostMode::Off;
+    bool maximized = false, detached = false, playlistVisible = false;
     int dockWidth = 320;
     SettingsPage settingsPage = SettingsPage::SeekSteps;
     QVariantMap shortcuts;
