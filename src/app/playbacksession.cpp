@@ -194,6 +194,7 @@ void PlaybackSession::prepareFile()
 void PlaybackSession::disableSkipping()
 {
     skip_ = {};
+    controls_.setSkipRanges(0, 0);
     if (startState_ == StartState::Seeking && startReason_ == Player::StartPosition::SkipIntro)
         chooseResume(false);
     else if (startState_ == StartState::Deciding && !resumeEntry_ && !player_.recovering()) {
@@ -207,7 +208,12 @@ void PlaybackSession::disableSkipping()
 void PlaybackSession::updateSkipBounds()
 {
     if (player_.state() != Player::State::Loaded || player_.recovering()) return;
-    if (skip_.updateBounds(player_.duration(), player_.seekable(), player_.position()) == SkipPolicy::Bounds::Invalid)
+    const auto bounds = skip_.updateBounds(player_.duration(), player_.seekable(), player_.position());
+    if (bounds == SkipPolicy::Bounds::Ready)
+        controls_.setSkipRanges(skip_.introSeconds, skip_.outroStart);
+    else
+        controls_.setSkipRanges(0, 0);
+    if (bounds == SkipPolicy::Bounds::Invalid)
         surface_.showOsd("skip", QStringLiteral("跳略秒数超出本文件可用区间，已按完整时长播放。"), 4000);
 }
 
@@ -287,6 +293,7 @@ void PlaybackSession::resetStart()
     resumeEntry_.reset();
     player_.holdStart(false);
     skip_ = {};
+    controls_.setSkipRanges(0, 0);
     loopWasActive_ = false;
 }
 

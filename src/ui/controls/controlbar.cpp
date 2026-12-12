@@ -38,6 +38,8 @@ public:
     double reported = 0;
     QPointer<QLabel> hover;
     QVariant loopA, loopB;
+    int introSeconds = 0;
+    double outroStart = 0;
     QVector<MediaChapter> chapters;
     qsizetype currentChapter = -1;
 
@@ -71,9 +73,11 @@ protected:
         QSlider::paintEvent(event);
         if (maximum() <= minimum()) return;
         const bool hasA = loopA.isValid() && loopA.toString() != "no", hasB = loopB.isValid() && loopB.toString() != "no";
-        if (!hasA && chapters.isEmpty()) return;
+        const bool hasSkip = isEnabled() && (introSeconds > 0 || outroStart > 0);
+        if (!hasSkip && !hasA && chapters.isEmpty()) return;
         const auto track = sliderTrack();
         QPainter painter(this);
+        if (hasSkip) paintSkipRanges(painter, track);
         if (hasA) {
             auto color = palette().color(QPalette::Highlight);
             const int a = markerX(track, loopA.toDouble()), b = markerX(track, loopB.toDouble());
@@ -134,8 +138,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override
     {
         if (event->button() != Qt::LeftButton) { event->ignore(); return; }
-        QStyleOptionSlider option; initStyleOption(&option);
-        const QRect handle = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this);
+        const auto handle = sliderTrack().handle;
         const QPoint point = event->position().toPoint();
         pressedChapter_ = chapterAt(point);
         dragOrigin_ = reported;
@@ -157,7 +160,10 @@ protected:
                 const auto &chapter = chapters[index];
                 text = QStringLiteral("%1  %2").arg(PlaybackDialogs::timestamp(chapter.start), chapter.title);
             } else {
-                text = timestamp(seconds(isSliderDown() ? sliderPosition() : at(x, false)));
+                const auto time = seconds(isSliderDown() ? sliderPosition() : at(x, false));
+                text = timestamp(time);
+                if (time < introSeconds) text += QStringLiteral("  ·  跳过片头");
+                else if (outroStart > 0 && time >= outroStart) text += QStringLiteral("  ·  跳过片尾");
             }
             auto *host = hover->parentWidget(); const auto position = mapTo(host, QPoint(x, 0));
             hover->setText(hover->fontMetrics().elidedText(text, Qt::ElideRight, qMax(0, host->width() - 2 * hover->margin())));
@@ -178,18 +184,54 @@ protected:
         }
     }
 private:
-    struct Track { int left, width, handleWidth; bool upsideDown; };
+    struct Track {
+        QRect groove, handle;
+        bool upsideDown;
+        int span() const { return qMax(0, groove.width() - handle.width()); }
+    };
     Track sliderTrack() const
     {
         QStyleOptionSlider option; initStyleOption(&option);
         const auto groove = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderGroove, this);
         const auto handle = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this);
-        return {groove.left(), qMax(0, groove.width() - handle.width()), handle.width(), option.upsideDown};
+        return {groove, handle, option.upsideDown};
     }
     int markerX(const Track &track, double position) const
     {
-        return track.left + track.handleWidth / 2
-            + QStyle::sliderPositionFromValue(minimum(), maximum(), ticks(position), track.width, track.upsideDown);
+        return track.groove.left() + track.handle.width() / 2
+            + QStyle::sliderPositionFromValue(minimum(), maximum(), ticks(position), track.span(), track.upsideDown);
+    }
+    void paintSkipRanges(QPainter &painter, const Track &track) const
+    {
+        const auto &groove = track.groove;
+        const auto segment = [&](int x, bool fromLeft) {
+            return fromLeft ? QRect(groove.left(), groove.top(), x - groove.left(), groove.height())
+                            : QRect(x, groove.top(), groove.right() + 1 - x, groove.height());
+        };
+        QRegion skipped;
+        if (introSeconds > 0) skipped += segment(markerX(track, introSeconds), !track.upsideDown);
+        if (outroStart > 0) skipped += segment(markerX(track, outroStart), track.upsideDown);
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        const bool highContrast = qApp->property("playerHighContrast").toBool();
+        const auto fill = [&](const QRegion &range, const QBrush &brush) {
+            painter.setClipRegion(range.subtracted(track.handle));
+            // Clear the native highlight under the antialiased end caps.
+            if (!highContrast) painter.fillRect(groove, palette().brush(QPalette::Button));
+            painter.setBrush(brush);
+            painter.drawRoundedRect(QRectF(groove), 2, 2);
+        };
+        if (highContrast) {
+            fill(skipped, QBrush(palette().color(QPalette::Text), Qt::Dense4Pattern));
+        } else {
+            // Reserve the dim track color for skipped ranges and keep the native played highlight.
+            const QRegion remaining = segment(track.handle.center().x(), track.upsideDown);
+            fill(remaining.subtracted(skipped), QColor(Theme::TimelineRemaining));
+            fill(skipped, palette().brush(QPalette::Mid));
+        }
+        painter.restore();
     }
     qsizetype chapterAt(QPoint point) const
     {
@@ -216,8 +258,8 @@ private:
     int at(int x, bool dragging) const
     {
         const auto track = sliderTrack();
-        return QStyle::sliderValueFromPosition(minimum(), maximum(), x - track.left - (dragging ? offset_ : track.handleWidth / 2),
-                                               track.width, track.upsideDown);
+        return QStyle::sliderValueFromPosition(minimum(), maximum(), x - track.groove.left() - (dragging ? offset_ : track.handle.width() / 2),
+                                               track.span(), track.upsideDown);
     }
     ControlBar &bar_;
     PlayerActions &actions_;
@@ -383,9 +425,23 @@ void ControlBar::setTimeline(double position, double duration, bool seekable)
     duration_->setText(duration > 0 || seekable ? timestamp(duration) : QStringLiteral("--:--:--"));
 }
 
+void ControlBar::setSkipRanges(int introSeconds, double outroStart)
+{
+    if (seek_->introSeconds == introSeconds && seek_->outroStart == outroStart) return;
+    seek_->introSeconds = introSeconds;
+    seek_->outroStart = outroStart;
+    seek_->hover->hide();
+    updateSeekDescription();
+    seek_->update();
+}
+
 void ControlBar::updateSeekDescription()
 {
-    const auto description = seek_->isEnabled() ? actions_.timelineDescription() : QStringLiteral("当前媒体尚不可定位");
+    auto description = seek_->isEnabled() ? actions_.timelineDescription() : QStringLiteral("当前媒体尚不可定位");
+    if (seek_->isEnabled() && seek_->introSeconds > 0)
+        description += QStringLiteral("\n跳过片头  00:00:00 – %1").arg(timestamp(seek_->introSeconds));
+    if (seek_->isEnabled() && seek_->outroStart > 0)
+        description += QStringLiteral("\n跳过片尾  %1 – %2").arg(timestamp(seek_->outroStart), timestamp(seek_->seconds(seek_->maximum())));
     seek_->setToolTip(description);
     seek_->setAccessibleDescription(description);
 }

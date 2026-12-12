@@ -49,8 +49,11 @@ try {
             Get-Content -LiteralPath $log -Tail 45 -Encoding utf8
             throw "Playback skip probe $mode failed ($LASTEXITCODE)."
         }
-        $count = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
-        Write-Output "PASS skip $mode ($count checks)"
+        $result = Get-Content -LiteralPath (Join-Path $runPath "$mode.json") -Raw -Encoding utf8 | ConvertFrom-Json
+        if ($result.mode -ne $mode -or $result.passed -ne $true -or !$result.checks.Count) {
+            throw "Playback skip probe $mode did not produce a complete passing report."
+        }
+        Write-Output "PASS skip $mode ($($result.checks.Count) checks)"
     }
 } finally {
     $validationLock.ReleaseMutex()

@@ -18,6 +18,7 @@ inline constexpr auto Secondary = "#b6b2c2";
 inline constexpr auto Disabled = "#938c9f";
 inline constexpr auto Accent = "#d7baf8";
 inline constexpr auto AccentText = "#30223f";
+inline constexpr auto TimelineRemaining = "#696675";
 inline constexpr auto Selected = "#3c2e50";
 
 QIcon icon(const QString &name, const QPalette &palette, bool primary = false);

@@ -1,6 +1,7 @@
 #include "ui/controls/controlbar.h"
 #include "settings/historystore.h"
 #include "ui/mainwindow.h"
+#include "ui/theme.h"
 #include "ui/actions/playeractions.h"
 #include "playlist/playlistcontroller.h"
 #include "app/sessioncontroller.h"
@@ -22,6 +23,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
@@ -275,6 +277,7 @@ void read(Suite &s)
 
 void start(Suite &s)
 {
+    auto *slider = s.window.findChild<QSlider *>("seekSlider");
     int longLoads = 0, advances = 0;
     bool audioAvailable = false;
     QObject::connect(&s.player, &Player::requestSubmitted, &s.window, [&](quint64, quint64, quint64, const QString &op) {
@@ -290,6 +293,9 @@ void start(Suite &s)
         s.preferences(true, intro, outro);
         id = s.open({"long.mp4"}).first();
         s.playingAt(id, intro > 0 ? intro : 0);
+        s.check(slider->accessibleDescription().contains("跳过片头") == (intro > 0)
+            && slider->accessibleDescription().contains("跳过片尾") == (outro > 0),
+            "the timeline describes only the active skip ranges");
         s.pause(true);
         s.seek(104);
         const auto playback = s.player.playbackIdentity();
@@ -320,6 +326,7 @@ void start(Suite &s)
     const auto shortList = s.open({"short.mp4", "E1.mp4", "E2.mp4"});
     s.playingAt(shortList.first(), 0);
     s.check(near(s.player.duration(), 20, .25) && s.osd.isVisible() && s.osd.text().contains(QStringLiteral("超出")), "overlapping ranges fall back and show the one-file hint");
+    s.check(!slider->accessibleDescription().contains("跳过"), "short files clear skip ranges from the timeline");
     s.osd.hide();
     QTest::qWait(200);
     s.check(!s.osd.isVisible() && s.queue.model().currentId() == shortList.first(), "short media keeps playing with no repeated warning or queue jump");
@@ -497,6 +504,9 @@ void manual(Suite &s)
     QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, nearEnd);
     QTest::qWait(120);
     s.check(controls->seekPreviewActive() && s.player.position() < 10 && s.completions.isEmpty(), "drag preview cannot seek or finish before release");
+    const auto preview = slider->grab().toImage();
+    s.check(preview.pixelColor(qRound(nearEnd.x() * preview.devicePixelRatio()), preview.height() / 2)
+        == slider->palette().color(QPalette::Highlight), "the handle stays visible inside a skipped segment");
     QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, nearEnd);
     s.ready([&] { return s.player.paused() && s.player.position() > 106; }, "released drag can enter the outro while paused");
     const auto frame = s.player.position();
@@ -555,20 +565,54 @@ void manual(Suite &s)
     s.check(s.player.state() == State::Loaded && s.completions.size() == 2, "cancelling a drag inside the outro does not immediately switch files");
 }
 
+QColor trackColor(const QImage &image, double fraction)
+{
+    return image.pixelColor(qRound(image.width() * fraction), image.height() / 2);
+}
+
+void checkTimeline(Suite &s, QSlider *slider)
+{
+    const auto image = slider->grab().toImage();
+    const auto skipped = slider->palette().color(QPalette::Mid);
+    const auto remaining = trackColor(image, .75);
+    const auto played = trackColor(image, .12);
+    s.check(s.window.findChild<ControlBar *>()->grab().save(s.output.filePath("skip-timeline.png")), "saved the playback bar");
+    s.check(trackColor(image, .04) == skipped && trackColor(image, .94) == skipped,
+        "intro and outro stay marked on both sides of the playhead");
+    s.check(played == slider->palette().color(QPalette::Highlight) && remaining == QColor(Theme::TimelineRemaining)
+        && skipped.lightness() < remaining.lightness() && remaining.lightness() < played.lightness(),
+        "skipped ranges are dimmer than remaining content and played content stays highlighted");
+
+    const auto hover = [&](double fraction) {
+        const QPoint point(qRound(slider->width() * fraction), slider->height() / 2);
+        QMouseEvent move(QEvent::MouseMove, point, slider->mapToGlobal(point), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(slider, &move);
+        return s.window.findChild<QLabel *>("seekHoverTime")->text();
+    };
+    s.check(hover(.04).contains("跳过片头") && hover(.94).contains("跳过片尾") && !hover(.5).contains("跳过"),
+        "hover identifies both skip ranges and leaves the content time alone");
+}
+
 void timing(Suite &s)
 {
+    auto *slider = s.window.findChild<QSlider *>("seekSlider");
     s.preferences(true, 10, 15);
     s.speed(3.0);
     s.playingAt(s.open({"long.mp4"}).first(), 10);
     s.pause(true);
     s.preferences(true, 20, 50);
     s.seek(69);
+    checkTimeline(s, slider);
     s.pause(false);
     s.ready([&] { return s.player.position() > 71; }, "changed seconds do not move the active outro boundary");
     s.check(s.completions.isEmpty(), "mid-play edit waits for a real load");
     s.pause(true);
     s.seek(104);
     s.action(PlayerActions::SkipToggle)->trigger();
+    const auto disabled = slider->grab().toImage();
+    s.check(trackColor(disabled, .04) == slider->palette().color(QPalette::Highlight)
+        && trackColor(disabled, .94) == slider->palette().color(QPalette::Mid)
+        && !slider->accessibleDescription().contains("跳过"), "master off immediately restores the ordinary timeline");
     s.pause(false);
     s.ready([&] { return s.player.position() > 106; }, "master off immediately lets playback pass its old boundary");
     s.action(PlayerActions::SkipToggle)->trigger();
@@ -576,6 +620,10 @@ void timing(Suite &s)
     s.playingAt(s.open({"long.mp4"}).first(), 20);
     s.pause(true);
     s.seek(69);
+    const auto reopened = slider->grab().toImage();
+    s.check(trackColor(reopened, .12) == slider->palette().color(QPalette::Mid)
+        && trackColor(reopened, .75) == slider->palette().color(QPalette::Mid),
+        "the timeline uses the updated intro and outro on the next load");
     const auto playback = s.player.playbackIdentity();
     s.pause(false);
     s.complete(Reason::SkippedOutro, playback, 1);
