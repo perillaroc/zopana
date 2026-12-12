@@ -43,7 +43,7 @@ public:
               SortAgain, ReverseQueue, ShuffleQueue, CancelSort, ControlWindowToggle,
               PreviousChapter, NextChapter, UndoSeek, OpenPlaylistFile, AppendPlaylistFile, ExportPlaylistFile,
               HoldFullView, CopyViewport, PinReferenceFrame, ToggleReferenceFrame, ClearReferenceFrame,
-              CaptureSettings, LanguageSettings, Count };
+              CaptureSettings, LanguageSettings, OpacityUp, OpacityDown, OpacityToggle, Count };
     PlayerActions(QWidget &window, VideoWidget &video, QWidget &surface);
     QAction *get(Id id) const { return actions_[id]; }
     QAction *repeatModeAction(RepeatMode mode) const;

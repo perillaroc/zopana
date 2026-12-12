@@ -143,6 +143,8 @@ struct Probe {
         }), "automatic settings save removes legacy zoom and pan keys");
         require(initial.shortcuts.value("play.toggle").toStringList() == QStringList{"Ctrl+P"}, "legacy shortcut override is loaded");
         window.findChild<QSlider *>("volumeSlider")->setValue(37);
+        window.findChild<QSlider *>("opacitySlider")->setValue(60);
+        actions->get(PlayerActions::OpacityToggle)->trigger();
         actions->get(PlayerActions::Mute)->trigger();
         for (const auto *name : {"rateMenu", "audioDelayMenu", "subtitleDelayMenu", "subtitleScaleMenu", "videoRotationMenu"})
             require(window.findChild<QMenu *>(name)->menuAction()->isEnabled(), name);
@@ -212,6 +214,7 @@ struct Probe {
         require(playbackMatches() && video->zoomScale() == 8 && !video->canCapture(), "audio-only load retains playback preferences and the current view");
         finish();
         const auto saved = settings.load();
+        require(saved.opacity == WindowOpacity{100, 60}, "normal close remembers the translucent value while opaque");
         require(saved.speed == 1.5 && !saved.pitchCorrection && !saved.subtitleVisible && saved.alwaysOnTop
             && near(saved.audioDelay, 3599.999) && near(saved.subtitleDelay, -.375), "playback preferences saved with history off");
         const QSettings raw(settings.fileName(), QSettings::IniFormat);
@@ -227,6 +230,10 @@ struct Probe {
         require(video->zoomScale() == 1 && video->viewFocus() == QPointF(.5, .5), "fresh process starts with a centered 1x view");
         require(window.windowFlags().testFlag(Qt::WindowStaysOnTopHint)
             && actions->get(PlayerActions::AlwaysOnTop)->isChecked(), "startup restores native topmost and menu state");
+        require(window.windowOpacity() == 1.0, "restart retains the opaque window");
+        actions->get(PlayerActions::OpacityToggle)->trigger();
+        require(window.opacity().percent == 60 && qRound(window.windowOpacity() * 100) == 60,
+                "toggle restores the previous translucent value across processes");
         require(until([&] { return playbackMatches() && engineProperty("mute").toBool()
             && near(engineProperty("volume").toDouble(), 37) && near(engineProperty("sub-scale").toDouble(), 1.2); }), "startup applies saved preferences to idle libmpv");
 

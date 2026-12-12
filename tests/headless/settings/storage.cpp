@@ -9,6 +9,32 @@
 void runChecks(const QDir &output)
 {
     SettingsStore::setApplicationIdentity();
+    {
+        QTemporaryDir opacityDir;
+        check(opacityDir.isValid(), "isolated directory for window opacity settings");
+        SettingsStore windows(opacityDir.path());
+        QSettings raw(windows.fileName(), QSettings::IniFormat);
+        raw.setValue("future/keep", 42);
+        raw.sync();
+        check(windows.load().opacity == WindowOpacity{}, "old INI defaults to fully opaque");
+        raw.setValue("window/opacity", "50.5");
+        raw.setValue("window/lastTranslucentOpacity", 100);
+        raw.sync();
+        check(windows.load().opacity == WindowOpacity{}, "invalid opacity fields fall back to defaults");
+        raw.setValue("window/opacity", 29);
+        raw.setValue("window/lastTranslucentOpacity", 99);
+        raw.sync();
+        check(windows.load().opacity == WindowOpacity{100, 99}, "one bad value does not erase valid memory");
+        raw.setValue("window/opacity", 30);
+        raw.sync();
+        auto stored = windows.load();
+        check(stored.opacity == WindowOpacity{30, 30}, "a translucent current value overrides stale memory");
+        stored.opacity = stored.opacity.toggled();
+        check(windows.save(stored) && windows.load().opacity == WindowOpacity{100, 30},
+              "opacity and translucent memory round trip");
+        raw.sync();
+        check(raw.value("future/keep").toInt() == 42, "saving opacity preserves unrelated fields");
+    }
     Report r(output.absolutePath());
     QTemporaryDir temporary(r.output+"/stores-XXXXXX"); r.require("temporary data directory",temporary.isValid()); const auto root=temporary.path(); SettingsStore settings(root+"/config");
     const auto defaults=settings.load(); r.check("default preferences and stable app identity",!defaults.recordHistory && defaults.resumePolicy==0 && defaults.volume==100 && defaults.subtitleScale==1 && QCoreApplication::organizationName()=="zopana" && QCoreApplication::applicationName()=="zopana");

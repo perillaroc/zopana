@@ -110,6 +110,8 @@ Preferences SettingsStore::load()
     const double scale = number("window/lastVideoScale", p.lastVideoScale, .5, 2);
     if (scale == .5 || scale == 1 || scale == 1.5 || scale == 2) p.lastVideoScale = scale;
     p.alwaysOnTop = flag("window/alwaysOnTop", p.alwaysOnTop);
+    p.opacity.lastTranslucent = integer("window/lastTranslucentOpacity", p.opacity.lastTranslucent, WindowOpacity::minimum, 99);
+    p.opacity = p.opacity.withPercent(integer("window/opacity", p.opacity.percent, WindowOpacity::minimum, 100));
     p.standardMode=flag("input/standardMode",false); p.maximized=flag("window/maximized",false);
     p.mainGeometry=s.value("window/normalGeometry").toRect(); p.playlistGeometry=s.value("playlist/normalGeometry").toRect();
     p.detached=flag("playlist/detached",false); p.playlistVisible=flag("playlist/visible",false); p.dockWidth=integer("playlist/dockWidth",p.dockWidth,260,2000);
@@ -177,6 +179,8 @@ QString SettingsStore::write(const Preferences &p) const
     writeEnum(s, "window/sizePolicy", p.sizePolicy, sizePolicies);
     s.setValue("window/lastVideoScale", p.lastVideoScale);
     s.setValue("window/alwaysOnTop", p.alwaysOnTop);
+    s.setValue("window/opacity", p.opacity.percent);
+    s.setValue("window/lastTranslucentOpacity", p.opacity.lastTranslucent);
     s.setValue("window/normalGeometry",p.mainGeometry); s.setValue("window/maximized",p.maximized);
     s.setValue("playlist/normalGeometry",p.playlistGeometry); s.setValue("playlist/detached",p.detached); s.setValue("playlist/visible",p.playlistVisible); s.setValue("playlist/dockWidth",p.dockWidth);
     writeEnum(s, "settings/lastPage", p.settingsPage, settingsPages);

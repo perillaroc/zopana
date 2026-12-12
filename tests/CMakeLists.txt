@@ -48,6 +48,7 @@ headless_check(playback.view_geometry playback/view-geometry.cpp)
 test_program(zopana_rendering gui/playback/rendering.cpp)
 target_link_libraries(zopana_rendering PRIVATE Psapi)
 test_program(zopana_main_window gui/interface/main-window.cpp)
+test_program(zopana_opacity gui/interface/opacity.cpp)
 test_program(zopana_input gui/playback/input.cpp)
 test_program(zopana_queue gui/playlist/queue.cpp)
 test_program(zopana_tracks_capture gui/playback/tracks-capture.cpp)
@@ -86,7 +87,7 @@ function(gui_test name runner)
     set_tests_properties("gui.${name}" PROPERTIES LABELS gui RESOURCE_LOCK zopana_desktop TIMEOUT 900)
 endfunction()
 
-foreach(name IN ITEMS interface.main_window playback.input playlist.queue playback.tracks_capture
+foreach(name IN ITEMS interface.main_window interface.opacity playback.input playlist.queue playback.tracks_capture
         playback.renderer_recovery settings.dialog_history settings.restart settings.fullscreen_restart
         settings.abrupt_exit playlist.lifecycle interface.shortcuts interface.about interface.stress
         interface.control_window interface.clipboard_fit interface.clipboard_crop)

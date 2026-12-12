@@ -7,6 +7,7 @@
 
 class ControlBar;
 class MediaControls;
+class OpacitySlider;
 class QMenu;
 class FullscreenController;
 class PlayerActions;
@@ -47,9 +48,12 @@ public:
     WindowSizePolicy sizePolicy() const;
     double lastVideoScale() const;
     void setWindowSizing(WindowSizePolicy policy, double scale);
+    WindowOpacity opacity() const;
+    void setOpacity(WindowOpacity opacity);
 
 signals:
     void windowSizingChanged();
+    void opacityChanged();
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -85,6 +89,9 @@ private:
     QLabel *title_ = nullptr, *zoomLabel_ = nullptr, *rateLabel_ = nullptr;
     QToolButton *menuButton_ = nullptr, *minimize_ = nullptr, *maximize_ = nullptr, *close_ = nullptr;
     QToolButton *modeButton_ = nullptr, *fullscreenButton_ = nullptr, *fitButton_ = nullptr;
+    QToolButton *opacityButton_ = nullptr;
+    OpacitySlider *opacitySlider_ = nullptr;
+    QLabel *opacityLabel_ = nullptr;
     PlayerActions *actions_ = nullptr;
     QMenu *rotationMenu_ = nullptr;
     QMenu *recentFilesMenu_ = nullptr;

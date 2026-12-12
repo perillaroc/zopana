@@ -128,6 +128,11 @@ void ui(const QDir &output, const QString &mediaPath)
         && s.actions->get(PlayerActions::Stop)->shortcuts().isEmpty(),
         "existing custom binding wins a default conflict and fixed keys stay protected");
     auto collision = s.controller.preferences().shortcuts;
+    collision.insert("play.toggle", QStringList{"Ctrl+Alt+PgUp"});
+    s.actions->applyBindings(collision);
+    require(s.actions->get(PlayerActions::PlayPause)->shortcut() == QKeySequence("Ctrl+Alt+PgUp")
+        && s.actions->get(PlayerActions::OpacityUp)->shortcuts().isEmpty(),
+        "an existing custom shortcut takes precedence over the new opacity default");
     collision.insert("play.toggle", QStringList{"I"});
     const auto ignored = s.actions->applyBindings(collision);
     require(s.actions->get(PlayerActions::PlayPause)->shortcut() == QKeySequence("I")
@@ -269,6 +274,7 @@ void ui(const QDir &output, const QString &mediaPath)
         && s.window.sizePolicy() == windowPrefs.sizePolicy && s.window.lastVideoScale() == windowPrefs.lastVideoScale,
         "applying the opening size in settings updates the live policy and saves the chosen scale");
 
+    s.window.setOpacity(s.window.opacity().withPercent(60));
     s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
         dialog.showPage(SettingsPage::RelatedVideos);
         auto *mode = dialog.findChild<QComboBox *>("relatedVideoModeCombo");
@@ -281,12 +287,14 @@ void ui(const QDir &output, const QString &mediaPath)
         "applying the choice updates video discovery and persists it");
 
     auto custom = s.controller.preferences();
+    require(custom.opacity == WindowOpacity{60, 60}, "applying unrelated preferences retains window opacity");
     custom.shortcuts["play.toggle"] = QStringList{"Ctrl+P"};
     require(s.controller.applyPreferences(custom), "restore a custom binding before global reset");
 
     auto *video = s.window.findChild<VideoWidget *>();
     video->restoreView(2, {.3, .6});
-    s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
+    const auto resetDraft = [&](QDialog &dialog) {
+        require(dialog.windowOpacity() == 1.0, "settings stay opaque");
         QTimer::singleShot(0, &dialog, [&] {
             auto *confirm = dialog.findChild<QMessageBox *>();
             if (!confirm) return;
@@ -297,9 +305,17 @@ void ui(const QDir &output, const QString &mediaPath)
         dialog.findChild<QPushButton *>("resetAllSettingsButton")->click();
         require(s.settings.load().sizePolicy == WindowSizePolicy::VideoScale && s.window.sizePolicy() == WindowSizePolicy::VideoScale,
             "confirming a full reset changes the draft first");
+    };
+    s.edit([&](QDialog &dialog, QDialogButtonBox &) { resetDraft(dialog); });
+    require(s.window.opacity() == WindowOpacity{60, 60} && s.settings.load().opacity == s.window.opacity(),
+            "cancelling a full reset preserves both opacity values");
+    s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
+        resetDraft(dialog);
         buttons.button(QDialogButtonBox::Apply)->click();
     });
     const auto reset = s.settings.load();
+    require(reset.opacity == WindowOpacity{} && s.window.opacity() == reset.opacity && s.window.windowOpacity() == 1.0,
+            "applying a full reset restores both opacity defaults");
     require(reset.speed == 1 && reset.subtitleScale == 1 && reset.volume == 100 && !reset.alwaysOnTop
         && reset.sizePolicy == WindowSizePolicy::LastGeometry && s.window.sizePolicy() == reset.sizePolicy
         && reset.relatedVideoMode == RelatedVideoMode::SimilarNames && s.window.relatedVideoMode() == reset.relatedVideoMode

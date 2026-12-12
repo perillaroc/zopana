@@ -4,6 +4,13 @@
 void runChecks(const QDir &)
 {
     auto current = Preferences::defaults();
+    check(current.opacity == WindowOpacity{} && current.opacity.toggled() == WindowOpacity{70, 70},
+          "the first toggle uses 70 percent");
+    current.opacity = current.opacity.withPercent(60);
+    check(current.opacity.toggled() == WindowOpacity{100, 60}
+          && current.opacity.toggled().toggled() == current.opacity, "toggling restores the last translucent value");
+    check(current.opacity.withPercent(25) == WindowOpacity{30, 30}
+          && current.opacity.withPercent(105) == WindowOpacity{100, 60}, "opacity steps respect both limits");
     current.settingsPage = SettingsPage::Shortcuts;
     current.shortcuts["play.toggle"] = QStringList{"Ctrl+P"};
     current.shortcuts["future.action"] = QStringList{"Ctrl+F12"};
@@ -14,6 +21,7 @@ void runChecks(const QDir &)
     draft.userRotationDeg = 270;
 
     current.volume = 31;
+    current.opacity = current.opacity.withPercent(85);
     current.userRotationDeg = 90;
     current.mainGeometry = QRect(50, 50, 800, 600);
     current.lastVideoScale = 1.5;

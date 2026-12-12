@@ -13,6 +13,7 @@
 #include "ui/playlist/playlisthost.h"
 #include "ui/playlist/playlistpanel.h"
 #include "ui/window/fullscreencontroller.h"
+#include "ui/window/opacityslider.h"
 #include "ui/window/videosurface.h"
 #include "ui/window/windowsizecontroller.h"
 #include "video/videowidget.h"
@@ -86,8 +87,8 @@ void showMultiplier(QLabel *label, const QString &caption, double value, bool ro
     label->setVisible(room && value > 0 && std::abs(value - 1) >= .005);
 }
 
-constexpr int topBarDetailsWidth = 540;
-constexpr int topBarActionsWidth = 272;
+constexpr int topBarDetailsWidth = 720;
+constexpr int topBarFitWidth = 376;
 }
 
 MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), player_(player)
@@ -125,7 +126,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     setAcceptDrops(true);
     surface_->setMouseTracking(true);
 
-    const WindowWidgets widgets{*this, *topBar_, *controls_, *surface_, *video_, *playlistHost_, *actions_};
+    const WindowWidgets widgets{*this, *topBar_, *opacitySlider_, *controls_, *surface_, *video_, *playlistHost_, *actions_};
     windowSize_ = new WindowSizeController(widgets);
     connect(windowSize_, &WindowSizeController::policyChanged, this, &MainWindow::windowSizingChanged);
     fullscreen_ = new FullscreenController(widgets, player_);
@@ -179,6 +180,15 @@ void MainWindow::bindActions()
     connect(action(PlayerActions::VolumeUp), &QAction::triggered, this, [this] { player_.setVolume(player_.volumeTarget() + 5); });
     connect(action(PlayerActions::VolumeDown), &QAction::triggered, this, [this] { player_.setVolume(player_.volumeTarget() - 5); });
     connect(action(PlayerActions::Mute), &QAction::triggered, &player_, &Player::toggleMuted);
+    for (const auto id : {PlayerActions::OpacityUp, PlayerActions::OpacityDown, PlayerActions::OpacityToggle}) {
+        connect(action(id), &QAction::triggered, this, [this, id] {
+            const auto current = opacity();
+            const auto next = id == PlayerActions::OpacityToggle ? current.toggled()
+                : current.withPercent(current.percent + (id == PlayerActions::OpacityUp ? 5 : -5));
+            setOpacity(next);
+            surface_->showOsd("opacity", QStringLiteral("窗口不透明度 %1%").arg(next.percent));
+        });
+    }
     connect(action(PlayerActions::InputMode), &QAction::triggered, this, [this] {
         actions_->get(actions_->get(PlayerActions::FeatureMode)->isChecked() ? PlayerActions::StandardMode : PlayerActions::FeatureMode)->trigger();
     });
@@ -288,6 +298,9 @@ MainWindow::SessionUi MainWindow::sessionUi() const
 
 bool MainWindow::videoContextValid() const { return video_->isValid(); }
 
+WindowOpacity MainWindow::opacity() const { return opacitySlider_->opacity(); }
+void MainWindow::setOpacity(WindowOpacity opacity) { opacitySlider_->setOpacity(opacity); }
+
 PlayerMenu *MainWindow::setupTopBar()
 {
     topBar_ = new QWidget(centralWidget());
@@ -321,6 +334,7 @@ PlayerMenu *MainWindow::setupTopBar()
     };
 
     menuButton_ = makeButton("moreButton");
+    menuButton_->setFixedWidth(32);
     menuButton_->setAccessibleName(QStringLiteral("主菜单"));
     menuButton_->setToolTip(menuButton_->accessibleName());
     menuButton_->setIcon(Theme::icon("ellipsis", palette()));
@@ -361,6 +375,21 @@ PlayerMenu *MainWindow::setupTopBar()
     rateLabel_->setObjectName("rateLabel");
     for (auto *label : {zoomLabel_, rateLabel_}) { row->addWidget(label); label->hide(); }
 
+    opacityButton_ = actionButton("opacityButton", PlayerActions::OpacityToggle, Qt::ToolButtonIconOnly);
+    opacityButton_->setFixedWidth(32);
+    opacitySlider_ = new OpacitySlider(topBar_);
+    row->addWidget(opacitySlider_);
+    opacityLabel_ = new QLabel(QStringLiteral("100%"));
+    opacityLabel_->setObjectName("opacityLabel");
+    opacityLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    row->addWidget(opacityLabel_);
+    opacityLabel_->setFixedWidth(opacityLabel_->sizeHint().width());
+    connect(opacitySlider_, &OpacitySlider::previewChanged, this, [this](int percent) {
+        opacityLabel_->setText(QString::number(percent) + '%');
+        setWindowOpacity(percent / 100.0);
+    });
+    connect(opacitySlider_, &OpacitySlider::opacityChanged, this, &MainWindow::opacityChanged);
+
     fullscreenButton_ = actionButton("fullscreenButton", PlayerActions::Fullscreen, Qt::ToolButtonIconOnly);
     fullscreenButton_->setFixedWidth(32);
     minimize_ = makeButton("windowMinimizeButton");
@@ -386,8 +415,21 @@ PlayerMenu *MainWindow::setupTopBar()
 
 void MainWindow::updateTopBarLayout()
 {
-    modeButton_->setToolButtonStyle(topBar_->width() >= 424 ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
-    fullscreenButton_->setVisible(topBar_->width() >= topBarActionsWidth);
+    const int width = topBar_->width();
+    // Leave room for a usable track and all three system buttons even at 208 DIP.
+    const int margin = width < 424 ? 4 : 8;
+    topBar_->layout()->setContentsMargins(margin, 3, margin, 3);
+    topBar_->layout()->setSpacing(margin / 2);
+    const auto showButton = [this](QToolButton *button, bool visible) {
+        if (!visible && button->hasFocus()) video_->setFocus();
+        button->setVisible(visible);
+    };
+    modeButton_->setToolButtonStyle(width >= 552 ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+    showButton(modeButton_, width >= 300);
+    showButton(fullscreenButton_, width >= 340);
+    showButton(opacityButton_, width >= 255);
+    opacitySlider_->setFixedWidth(qBound(48, width / 6, 112));
+    opacityLabel_->setVisible(width >= 468);
     updateFraming();
     updateRateLabel();
 }
@@ -404,7 +446,7 @@ void MainWindow::updateWindowButtons()
 void MainWindow::updateFraming()
 {
     const bool hasVideo = state_ == Player::State::Loaded && windowSize_->hasVideo();
-    const bool showFit = topBar_->width() >= topBarActionsWidth && hasVideo
+    const bool showFit = topBar_->width() >= topBarFitWidth && hasVideo
         && (video_->zoomScale() != 1 || video_->viewFocus() != QPointF(.5, .5));
     showMultiplier(zoomLabel_, QStringLiteral("缩放"), hasVideo ? video_->zoomScale() : 1,
                    topBar_->width() >= topBarDetailsWidth);
@@ -500,6 +542,7 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
             if (topBar_->rect().contains(barPoint)) {
                 auto *target = topBar_->childAt(barPoint);
                 if (target == maximize_) { *result = HTMAXBUTTON; return true; }
+                if (target == opacitySlider_) { *result = HTCLIENT; return true; }
                 if (!qobject_cast<QToolButton *>(target)) { *result = HTCAPTION; return true; }
             }
             if (controls_ && childAt(local) == controls_) {

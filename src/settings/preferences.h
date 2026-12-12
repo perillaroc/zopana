@@ -10,6 +10,20 @@
 enum class WindowSizePolicy { LastGeometry, VideoScale, FitWorkArea };
 enum class SettingsPage { SeekSteps, SkipPlayback, History, RelatedVideos, Framing, WindowSize, Capture, Languages, Shortcuts };
 
+struct WindowOpacity {
+    static constexpr int minimum = 30;
+    int percent = 100;
+    int lastTranslucent = 70;
+
+    WindowOpacity withPercent(int value) const
+    {
+        const int bounded = qBound(minimum, value, 100);
+        return {bounded, bounded < 100 ? bounded : lastTranslucent};
+    }
+    WindowOpacity toggled() const { return withPercent(percent == 100 ? lastTranslucent : 100); }
+    bool operator==(const WindowOpacity &) const = default;
+};
+
 struct Preferences {
     static Preferences defaults();
     static constexpr int minSeekStepSeconds = 1, maxSeekStepSeconds = 3600;
@@ -37,6 +51,7 @@ struct Preferences {
     WindowSizePolicy sizePolicy = WindowSizePolicy::LastGeometry;
     double lastVideoScale = 1;
     QRect mainGeometry, playlistGeometry;
+    WindowOpacity opacity;
     bool maximized = false, alwaysOnTop = false, detached = false, playlistVisible = false;
     int dockWidth = 320;
     SettingsPage settingsPage = SettingsPage::SeekSteps;

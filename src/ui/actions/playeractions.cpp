@@ -79,7 +79,10 @@ constexpr Definition definitions[] = {
     {"view.toggleReferenceFrame", "查看参考帧", "eye"},
     {"view.clearReferenceFrame", "清除参考帧", "pin-off"},
     {"capture.settings", "截图保存设置…", ""},
-    {"tracks.languageSettings", "优先语言设置…", ""}
+    {"tracks.languageSettings", "优先语言设置…", ""},
+    {"window.opacity.up", "增加窗口不透明度", ""},
+    {"window.opacity.down", "减少窗口不透明度", ""},
+    {"window.opacity.toggle", "切换完全不透明", "opacity"}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -168,6 +171,12 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     view(Previous, {QKeySequence(Qt::Key_PageUp)}); view(Next, {QKeySequence(Qt::Key_PageDown)});
     view(Playlist, {QKeySequence(Qt::Key_P)}); get(Playlist)->setCheckable(true);
     get(ControlWindowToggle)->setShortcut(QKeySequence(Qt::Key_F7));
+    get(OpacityUp)->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_PageUp));
+    get(OpacityDown)->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_PageDown));
+    get(OpacityToggle)->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0));
+    get(OpacityUp)->setAutoRepeat(true);
+    get(OpacityDown)->setAutoRepeat(true);
+    get(OpacityToggle)->setStatusTip(QStringLiteral("窗口不透明度：切换完全不透明与上次半透明值"));
     get(ControlWindowToggle)->setCheckable(true);
     get(ClosePlaylist)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W)); get(ClosePlaylist)->setProperty("scope", QStringLiteral("独立列表"));
     for (auto id : {QueuePlay, QueueRemove, QueueUp, QueueDown}) { get(id)->setShortcutContext(Qt::WidgetShortcut); get(id)->setProperty("scope", QStringLiteral("队列")); }

@@ -11,6 +11,7 @@
 #include <QCursor>
 #include <QMainWindow>
 #include <QMouseEvent>
+#include <QSlider>
 #include <QVBoxLayout>
 #include <windows.h>
 
@@ -143,7 +144,7 @@ void FullscreenController::revealControls()
 bool FullscreenController::controlsBusy() const
 {
     return !ui_.window.isActiveWindow() || QApplication::activePopupWidget() || QApplication::activeModalWidget()
-        || ui_.controls.seekPreviewActive() || ui_.video.gestureActive() || ui_.playlist.overlayVisible()
+        || ui_.opacity.isSliderDown() || ui_.controls.seekPreviewActive() || ui_.video.gestureActive() || ui_.playlist.overlayVisible()
         || ui_.surface.resumePromptOpen() || player_.state() == Player::State::Error;
 }
 

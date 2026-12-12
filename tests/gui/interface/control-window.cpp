@@ -240,6 +240,11 @@ public:
         const auto copied = clipboard->image().convertToFormat(QImage::Format_RGB32);
         require(copied == expected && osd->text() == QStringLiteral("已复制当前取景"),
             "copy puts the paused viewport in the clipboard and confirms success");
+        window_.setOpacity(window_.opacity().withPercent(60));
+        copy->trigger();
+        require(clipboard->image().convertToFormat(QImage::Format_RGB32) == copied,
+            "the translucent window copies exactly the same paused pixels");
+        window_.setOpacity(window_.opacity().withPercent(100));
         QThreadPool::globalInstance()->waitForDone();
         QCoreApplication::processEvents();
         require(captures->lastSaved().isEmpty() && !QDir(directory).exists() && saved.isEmpty() && failed.isEmpty(),

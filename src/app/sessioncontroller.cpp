@@ -79,6 +79,7 @@ void SessionController::watchPreferences()
     ui_.host.window()->installEventFilter(this);
     connect(&ui_.host, &PlaylistHost::changed, this, &SessionController::scheduleSave);
     connect(&window_, &MainWindow::windowSizingChanged, this, &SessionController::scheduleSave);
+    connect(&window_, &MainWindow::opacityChanged, this, &SessionController::scheduleSave);
     connect(&ui_.playlist, &PlaylistController::playbackOrderChanged, this, &SessionController::scheduleSave);
     connect(&ui_.playlist, &PlaylistController::sortPreferenceChanged, this, &SessionController::scheduleSave);
     connect(&ui_.media, &MediaControls::alwaysOnTopChanged, this, &SessionController::scheduleSave);
@@ -95,6 +96,7 @@ void SessionController::restoreSession()
     settingsNeedWrite_ = settings_.needsWrite();
     applySettings();
     ui_.media.setAlwaysOnTop(preferences_.alwaysOnTop);
+    window_.setOpacity(preferences_.opacity);
     if (preferences_.mainGeometry.isValid()) window_.setGeometry(preferences_.mainGeometry);
     if (preferences_.playlistGeometry.isValid()) ui_.host.window()->setGeometry(preferences_.playlistGeometry);
     ensureVisibleWindows();
@@ -127,6 +129,7 @@ void SessionController::captureRuntime(Preferences &p) const
     p.playlistVisible = ui_.host.preferredVisible();
     p.dockWidth = ui_.host.dockWidth();
     p.alwaysOnTop = window_.windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+    p.opacity = window_.opacity();
     p.volume = player_.volumeTarget();
     p.muted = player_.muteTarget();
     p.standardMode = ui_.actions.get(PlayerActions::StandardMode)->isChecked();
@@ -206,6 +209,7 @@ bool SessionController::commitPreferences(Preferences p, bool resetAll)
         applyPlaybackSettings(preferences_);
         ui_.video.resetView();
         ui_.media.setAlwaysOnTop(preferences_.alwaysOnTop);
+        window_.setOpacity(preferences_.opacity);
         window_.showNormal();
         const auto area = window_.screen()->availableGeometry();
         const auto size = QSize(1120, 720).boundedTo(area.size() * .9).expandedTo(window_.minimumSize());

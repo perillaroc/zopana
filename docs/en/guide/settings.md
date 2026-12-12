@@ -46,6 +46,21 @@ On **Picture and Window → Rotation and Framing** (画面与窗口 → 旋转�
 
 Extra rotation is restored after a restart. Before you open media, the player uses the last regular window geometry. It applies the saved scale or fit policy when it learns the new video's effective size. [Rotation and framing](./zoom-and-pan.md#video-rotation) · [Window size and scale](./playback.md#window-and-fullscreen)
 
+### Window opacity {#window-opacity}
+
+Drag the **◐** slider in the top bar or click its track to change the opacity of the entire player. Move left to see through the window at **30%**, or right to make it fully opaque at **100%**. In narrow windows, hover over the slider to see the percentage. In fullscreen, move the pointer to the top edge to reveal the slider.
+
+| Action | Result |
+| --- | --- |
+| Click **◐** or press **Ctrl+Alt+0** | Switch between 100% and the last translucent setting. The first toggle uses 70%. |
+| Double-click the slider | Restore 100% and keep the last translucent setting. |
+| Scroll over the slider or press **Ctrl+Alt+PageUp** / **Ctrl+Alt+PageDown** | Increase or decrease opacity by 5 percentage points. |
+| Press **Tab** to focus the slider, then press **← / →** | Decrease or increase opacity by 1 percentage point. |
+
+Press **T** to keep the player on top. Mouse clicks still go to the player. Video, subtitles, toolbars, and the embedded playlist share the same opacity. Separate windows and menus stay opaque. Screenshots and copied images exclude the desktop behind the player.
+
+Opacity persists across files, fullscreen changes, and restarts. Applying **Reset all settings** restores 100% opacity and the initial toggle value of 70%.
+
 ## Recent files and resume playback {#resume-playback}
 
 Playback history starts off. Enable **Record recent files and playback position** (记录最近文件和播放进度) in **Settings → Playback → History and Resume** (设置 → 播放 → 历史与续播) to save up to 50 entries. **File → Recent Files** (文件 → 最近文件) shows the latest 10. Missing files are grayed out. A file with a changed size or modification time starts from the beginning.
