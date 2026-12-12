@@ -13,19 +13,14 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFormLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
 #include <QPointer>
 #include <QSignalBlocker>
-#include <QTableWidget>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -37,7 +32,6 @@ namespace {
 QWidget *owner(QMainWindow &window) { return QApplication::activeWindow() ? QApplication::activeWindow() : &window; }
 const std::pair<PlayerActions::Id,double> rates[] = {{PlayerActions::RateHalf,.5},{PlayerActions::RateThreeQuarter,.75},{PlayerActions::RateReset,1},
     {PlayerActions::Rate125,1.25},{PlayerActions::Rate150,1.5},{PlayerActions::Rate200,2},{PlayerActions::Rate300,3}};
-QString known(const QVariant &value) { return !value.isValid() || value.toString().isEmpty() ? QStringLiteral("未知") : value.toString(); }
 }
 
 MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget &video, VideoSurface &surface,
@@ -97,7 +91,9 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
             surface_.showOsd("error", QStringLiteral("无法打开截图文件夹：%1").arg(directory), 4000);
     });
     connect(action(PlayerActions::FileLocation), &QAction::triggered, this, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(player_.path()).absolutePath())); });
-    connect(action(PlayerActions::MediaInfo), &QAction::triggered, this, &MediaControls::showInformation);
+    connect(action(PlayerActions::MediaInfo), &QAction::triggered, this, [this] {
+        PlaybackDialogs::mediaInformation(owner(window_), player_);
+    });
     connect(action(PlayerActions::AlwaysOnTop), &QAction::triggered, this, &MediaControls::setAlwaysOnTop);
     connect(captures_, &CaptureService::saved, this, [this](const QString &path) { surface_.showCaptureSaved(path,actions_.get(PlayerActions::CaptureFolder)); });
     connect(captures_, &CaptureService::failed, this, [this](const QString &message) { surface_.showOsd("error",message,4000); });
@@ -357,28 +353,4 @@ void MediaControls::setAlwaysOnTop(bool enabled)
     else { window_.setGeometry(normal); window_.showNormal(); }
     if (focus) focus->setFocus(); refresh();
     emit alwaysOnTopChanged();
-}
-QVariantMap MediaControls::information() const
-{
-    const QFileInfo file(player_.path()); const auto video = player_.mediaProperty("video-params").toMap(), audio = player_.mediaProperty("audio-params").toMap();
-    QVariantMap values{{QStringLiteral("文件"),player_.path()},{QStringLiteral("大小（字节）"),file.exists() ? QVariant(file.size()) : QVariant()},
-        {QStringLiteral("容器"),player_.mediaProperty("file-format")},{QStringLiteral("视频编码/解码器"),player_.mediaProperty("video-codec")},
-        {QStringLiteral("音频编码"),player_.mediaProperty("audio-codec-name")},{QStringLiteral("容器帧率"),player_.mediaProperty("container-fps")},
-        {QStringLiteral("视频宽度"),video.value("w")},{QStringLiteral("视频高度"),video.value("h")},{QStringLiteral("像素格式"),video.value("pixelformat")},
-        {QStringLiteral("色彩基色"),video.value("primaries")},{QStringLiteral("传递函数"),video.value("gamma")},{QStringLiteral("色彩矩阵"),video.value("colormatrix")},
-        {QStringLiteral("采样率"),audio.value("samplerate")},{QStringLiteral("声道"),audio.value("hr-channels")},{QStringLiteral("倍速"),player_.mediaProperty("speed")},
-        {QStringLiteral("音频延迟"),player_.mediaProperty("audio-delay")},{QStringLiteral("字幕延迟"),player_.mediaProperty("sub-delay")}};
-    return values;
-}
-void MediaControls::showInformation()
-{
-    QDialog dialog(owner(window_)); dialog.setObjectName("mediaInfoDialog"); dialog.setWindowTitle(QStringLiteral("媒体信息"));
-    auto *layout = new QVBoxLayout(&dialog); auto *table = new QTableWidget(0,2); table->setObjectName("mediaInfoTable");
-    table->setHorizontalHeaderLabels({QStringLiteral("属性"),QStringLiteral("实际值")}); table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setAccessibleName(QStringLiteral("当前媒体实际信息")); table->verticalHeader()->hide(); table->horizontalHeader()->setStretchLastSection(true); layout->addWidget(table);
-    const auto update = [this,table] { const auto values = information(); table->setRowCount(values.size()); int row = 0;
-        for (auto it = values.begin(); it != values.end(); ++it,++row) { table->setItem(row,0,new QTableWidgetItem(it.key())); table->setItem(row,1,new QTableWidgetItem(known(it.value()))); } table->resizeColumnToContents(0); };
-    connect(&player_,&Player::detailsChanged,&dialog,update); update();
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close); layout->addWidget(buttons); connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    dialog.resize(720,560); dialog.exec();
 }

@@ -1,6 +1,5 @@
 #pragma once
 #include <QObject>
-#include <QVariant>
 struct PlayerMenus;
 class Player;
 class PlayerActions;
@@ -22,7 +21,6 @@ public:
     void refresh();
     void setCaptureDirectory(const QString &directory);
     void setAlwaysOnTop(bool enabled);
-    QVariantMap information() const;
 signals:
     void alwaysOnTopChanged();
 private:
@@ -36,7 +34,6 @@ private:
     void jumpToChapter(qsizetype chapter, double origin);
     void tracksMenu(QMenu *menu, QActionGroup *group, const QString &type);
     void loadSubtitle();
-    void showInformation();
     QDoubleSpinBox *numberControl(QMenu *menu, const QString &property, const QString &name, double minimum, double maximum, const QString &description);
     Player &player_;
     PlayerActions &actions_;

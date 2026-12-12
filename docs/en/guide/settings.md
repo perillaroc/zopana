@@ -6,7 +6,7 @@
 | --- | --- |
 | **Ctrl+S** | Save the full frame in its playback orientation with pixel aspect ratio correction, before subtitle overlay and viewport cropping. |
 | **Ctrl+Shift+S** | Save the current view, including the visible picture, subtitles, and black bars. |
-| **I** | Open **Media Information** (媒体信息) to see details such as resolution. The same command is under **File** (文件). |
+| **I** | Open **Media Information** (媒体信息) to see details grouped by file and container, video, pixels and color, audio, and playback and sync. The same command is under **File** (文件). |
 | **T** | Toggle Always on Top for the main window. |
 
 Both screenshot types capture the picture before app notifications. PNG files are encoded in the background. By default they go in the `zopana` folder under Pictures. Filenames avoid overwriting existing files. A rapid change of file or orientation discards old captures that have yet to be saved. When a capture is saved, the notification shows its path and offers **Open Folder** (打开文件夹). To change the directory, choose **Picture → Screenshots and Copy → Screenshot Settings** (画面 → 截图与复制 → 截图保存设置).

@@ -1,7 +1,6 @@
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
 #include "video/videowidget.h"
-#include "ui/controls/mediacontrols.h"
 #include "capture/captureservice.h"
 #include "playlist/playlistcontroller.h"
 #include "ui/playlist/playlisthost.h"
@@ -21,6 +20,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QMenu>
 #include <QSet>
 #include <QSignalSpy>
@@ -92,6 +92,13 @@ public:
                 && std::abs(number("time-pos") - target) < .05;
         }));
     }
+    void focusVideo()
+    {
+        window.raise();
+        window.activateWindow();
+        require("main window active for viewing shortcuts", QTest::qWaitForWindowActive(&window));
+        video->setFocus();
+    }
     void key(Qt::Key key,Qt::KeyboardModifiers modifiers=Qt::NoModifier) { QTest::keyClick(video,key,modifiers); }
     void shot(const QString &name) { check("screenshot "+name,window.grab().save(output+'/'+name+".png")); }
     void tracks()
@@ -130,6 +137,7 @@ public:
     }
     void adjustments()
     {
+        focusVideo();
         key(Qt::Key_BracketRight); require("speed key increases quarter step",until([this] { return std::abs(number("speed")-1.25)<.001; }));
         key(Qt::Key_BracketLeft); require("speed key decreases quarter step",until([this] { return std::abs(number("speed")-1)<.001; }));
         action("rate.preset.150")->trigger(); require("speed preset uses real property",until([this] { return number("speed")==1.5; }));
@@ -225,12 +233,67 @@ public:
         check("old screenshot never reports success on replacement",saved.count()==stale);
         open();
     }
+    void mediaInformation(bool audioOnly)
+    {
+        focusVideo();
+        bool opened = false;
+        QTimer inspect;
+        inspect.setSingleShot(true);
+        QObject::connect(&inspect, &QTimer::timeout, &window, [&] {
+            auto *dialog = QApplication::activeModalWidget();
+            if (!dialog) return;
+            const auto close = qScopeGuard([&] { QTest::keyClick(dialog, Qt::Key_Escape); });
+            auto *table = dialog->findChild<QTableWidget *>("mediaInfoTable");
+            if (!table) return;
+            opened = true;
+            check("media information screenshot", dialog->grab().save(output + (audioOnly ? "/audio-info.png" : "/media-info.png")));
+
+            const QList<QStringList> expected{
+                {"文件与容器", "文件", "大小（字节）", "容器"},
+                {"视频", "视频编码/解码器", "视频宽度", "视频高度", "容器帧率"},
+                {"像素与色彩", "像素格式", "色彩基色", "传递函数", "色彩矩阵"},
+                {"音频", "音频编码", "采样率", "声道"},
+                {"播放与同步", "倍速", "音频延迟", "字幕延迟"}
+            };
+            QList<QStringList> groups;
+            QMap<QString, int> rows;
+            for (int row = 0; row < table->rowCount(); ++row) {
+                const auto *label = table->item(row, 0);
+                if (!label) continue;
+                if (table->columnSpan(row, 0) == 2) {
+                    groups.append(QStringList{label->text()});
+                } else if (!groups.isEmpty()) {
+                    groups.last().append(label->text());
+                    rows.insert(label->text(), row);
+                }
+            }
+            check("media fields appear under full-width headings in semantic order", groups == expected);
+            const auto value = [&](const QString &label) {
+                const auto *item = table->item(rows.value(label, -1), 1);
+                return item ? item->text() : QString();
+            };
+            if (audioOnly) {
+                check("audio information leaves video fields unknown", value("视频宽度") == "未知" && value("音频编码") == "aac");
+                return;
+            }
+            check("information reports actual codec and media parameters", value("视频宽度") == "960"
+                && value("容器帧率").toDouble() == 25 && value("视频编码/解码器").contains("264"));
+            const int count = table->rowCount();
+            table->setCurrentCell(rows.value("倍速", -1), 1);
+            const auto selected = table->currentIndex();
+            player.setMediaProperty("speed", 1.25);
+            check("playback updates the speed in place", until([&] { return value("倍速").toDouble() == 1.25; })
+                && table->rowCount() == count && value("视频宽度") == "960"
+                && table->currentIndex() == selected && table->selectionModel()->isSelected(selected));
+            player.setMediaProperty("speed", 1.0);
+        });
+        inspect.start(100);
+        key(Qt::Key_I);
+        check("I opens media information", opened);
+    }
     void windows()
     {
-        auto *controls=window.findChild<MediaControls *>(); const auto info=controls->information();
-        check("information reports actual codec and media parameters",info.value(QStringLiteral("视频宽度")).toInt()==960 && info.value(QStringLiteral("容器帧率")).toDouble()==25 && info.value(QStringLiteral("视频编码/解码器")).toString().contains("264"));
-        bool dialogSeen=false; QTimer::singleShot(100,&window,[&] { auto *dialog=QApplication::activeModalWidget(); if(dialog) { auto *table=dialog->findChild<QTableWidget *>("mediaInfoTable"); dialogSeen=table && table->rowCount()>=15; QTest::keyClick(dialog,Qt::Key_Escape); } });
-        key(Qt::Key_I); check("I opens media information",dialogSeen);
+        mediaInformation(false);
         video->zoomSteps(5); QTest::qWait(150); const auto frame=video->grabFramebuffer(); const auto generation=player.generation();
         auto *host=window.findChild<PlaylistHost *>(); host->setDetached(true); host->setVisible(true,false);
         window.raise(); window.activateWindow(); require("main active for topmost",QTest::qWaitForWindowActive(&window)); video->setFocus(); key(Qt::Key_T); QTest::qWait(120);
@@ -246,7 +309,7 @@ public:
         auto *edit=new QLineEdit(&window); edit->setGeometry(20,60,260,32); edit->show(); edit->raise(); edit->setFocus();
         QSignalSpy commands(&player,&Player::requestSubmitted); QTest::keyClicks(edit,"hjkdabi[],. ");
         check("editors protect all new watching shortcuts",commands.isEmpty() && !window.isFullScreen()); delete edit; video->setFocus();
-        open("audio.m4a"); bool unknown=false; const auto audioInfo=controls->information(); unknown=!audioInfo.value(QStringLiteral("视频宽度")).isValid(); check("audio information leaves video fields unknown",unknown);
+        open("audio.m4a"); mediaInformation(true);
         open(); shot("m4-player");
     }
     void run() { tracks(); adjustments(); matchingAndRequests(); loops(); screenshots(); windows(); }

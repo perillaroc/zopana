@@ -52,7 +52,7 @@ The root `CMakeLists.txt` configures the executable, Qt, libmpv and optional tes
 | `src/ui/` | Main window assembly, native Windows messages and theme support. |
 | `src/ui/actions/` | Shared actions, key bindings, menu construction and painting. |
 | `src/ui/controls/` | Playback bar, control window, track, subtitle and capture actions. |
-| `src/ui/dialogs/` | Settings, About, Go to Time and keyboard shortcut dialogs. |
+| `src/ui/dialogs/` | Settings, About, Media Information, Go to Time and keyboard shortcut dialogs. |
 | `src/ui/playlist/` | Panel, row presentation, docked and floating windows, action bindings and drag-and-drop imports. |
 | `src/ui/window/` | Video overlays, resume prompt, fullscreen interaction, monitor placement and video-based sizing. |
 | `tests/headless/` | Unattended storage, playback rules, playlist, asset and package checks. |
