@@ -1,36 +1,51 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+## Project Structure
 
-Zopana is a Windows x64 video player built with C++20, Qt Widgets, and libmpv. The Git checkout is `repo/zopana/` in the development workspace. Run commands from the checkout root unless stated otherwise.
+Zopana is a Windows x64 video player built with C++20, Qt Widgets, and libmpv.
 
-- `src/main.cpp` starts the app. `src/app/` coordinates the session. Keep playback, video rendering, queue rules, settings storage and capture in their respective modules. `src/ui/` groups actions, controls, dialogs, playlist views and window behavior. See [source layout](docs/development/reference.md).
-- Register app sources in `src/CMakeLists.txt`. Use `src/`-relative includes across directories and bare header names within one directory. Pass UI dependencies explicitly. Keep widget `objectName` values stable for GUI tests.
-- `resources/player.qrc` registers Lucide icons. `docs/` contains the VitePress site; `packaging/` contains the Windows packager and license notices.
-- `tests/headless/` covers unattended checks. `tests/gui/` covers checks that need a Windows desktop, with physical acceptance in `tests/gui/manual/`. Fixture generators live in `tests/fixtures/` and media in the workspace’s `test-media/`.
+- `src/main.cpp` starts the player. `src/app/` coordinates playback sessions and window restoration.
+- Keep libmpv calls in `src/playback/`, rendering in `src/video/`, queue logic in `src/playlist/`, and widget behavior in `src/ui/`. See the [module guide](docs/en/development/reference.md).
+- Register sources in `src/CMakeLists.txt`. The player and C++ tests share `zopana_core`. Register icons in `resources/player.qrc`.
+- `packaging/` contains Windows release scripts and license notices. Keep Chinese pages in `docs/` synchronized with their English counterparts in `docs/en/`.
 
-## Build, Test, and Development Commands
+## Build and Run
 
-Use VS 2022 x64 Developer PowerShell with CMake and Ninja. Set `$qt` and `$mpv` to the Qt 6.11.3 MSVC x64 kit and libmpv 0.42.0 SDK using the [build guide](docs/development/build.md).
+Use VS 2022 x64 Developer PowerShell 7 with CMake, Ninja, Qt Test, and Python 3. Set `$qt` and `$mpv` to the [Qt 6.11.3 MSVC x64 and libmpv 0.42.0 SDK paths](docs/en/development/build.md).
+
+From the repository root, enable tests, build the Release player, and launch it.
 
 ```powershell
 $build = 'build/dev'
-cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" "-DMPV_ROOT:PATH=$mpv"
+$env:PATH = "$qt\bin;$env:PATH"
+$env:QT_QPA_PLATFORM_PLUGIN_PATH = "$qt\plugins\platforms"
+cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release `
+    "-DCMAKE_PREFIX_PATH=$qt" "-DMPV_ROOT:PATH=$mpv" -DBUILD_TESTING=ON
 cmake --build $build --target zopana
+& "$build/zopana.exe"
 ```
 
-- Run `& "$build/zopana.exe"` after setting the Qt runtime paths from the build guide.
-- From the workspace root, `./build-portable.ps1` builds a portable ZIP and SHA-256 checksum under `build/portable-dist/`.
-- In `docs/` with Node.js 22, run `npm.cmd ci`, then `npm.cmd run docs:dev` to preview or `npm.cmd run docs:build` to build the site.
+## C++ Style and Naming
 
-## Coding Style & Naming Conventions
+Use four spaces, UTF-8, and LF. No formatter or linter is configured. Use PascalCase types (`PlaylistModel`), camelCase methods (`setCurrent`), trailing underscores for private fields (`items_`), and lowercase file pairs (`playlistmodel.h`, `playlistmodel.cpp`).
 
-Use four spaces, UTF-8, and LF line endings (CRLF for `.cmd` and `.bat`). Use PascalCase types (`PlaylistModel`), camelCase methods (`openFile`), trailing underscores for class data members (`path_`), and lowercase `.cpp`/`.h` pairs (`playlistmodel.cpp`). Match adjacent code; no formatter or linter is configured.
+Include local headers by filename and other modules relative to `src/`, such as `#include "playback/player.h"`. Keep widget `objectName` values stable for GUI tests.
 
-## Testing Guidelines
+## Testing
 
-Add regression cases by feature under `tests/headless/` or `tests/gui/` and register their CTest entry in `tests/CMakeLists.txt`. Configure with `-DBUILD_TESTING=ON`. CI builds `tests_headless`, packages the application, then runs `ctest --test-dir $build -L headless --output-on-failure`. Run the GUI label on an unlocked desktop with the media fixtures. See the [test guide](tests/README.md) and [packaging guide](docs/development/packaging.md).
+Add regression cases under `tests/headless/` for unattended checks or `tests/gui/` for real windows, input, and rendering. Register them in `tests/CMakeLists.txt` using names like `headless.playlist.model` or `gui.playback.seek`.
 
-## Commit & Pull Request Guidelines
+Add FFmpeg to `PATH` for the metadata worker. Run headless checks without packaging.
 
-Use Gitmoji shortcodes and imperative subjects, such as `:bug: Fix window size restoration` or `:memo: Update the build guide`. In PRs, describe the behavior change, report validation results, link relevant issues, and include screenshots for visible UI changes. Keep generated builds, SDKs, and local settings out of commits.
+```powershell
+cmake --build $build --target tests_headless
+ctest --test-dir $build -L headless -LE packaging --output-on-failure
+```
+
+Both full suites require the [portable ZIP](docs/en/development/build.md#tests). After packaging, omit `-LE packaging` to match CI's headless run. For GUI tests, build all targets with `cmake --build $build`, [prepare media fixtures](tests/README.md), and run `ctest --test-dir $build -L gui -j 1 --output-on-failure` on an unlocked desktop.
+
+## Commits and Pull Requests
+
+Start with a Gitmoji shortcode and an imperative English subject, such as `:bug: Fix playback gestures and folder drop feedback`. Use optional bullets for details.
+
+Describe the behavior change, link relevant issues, report tests run and any gaps, and include screenshots for visible UI changes.
