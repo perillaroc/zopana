@@ -20,7 +20,7 @@ struct ModeInfo {
 ModeInfo info(TopmostMode mode)
 {
     switch (mode) {
-    case TopmostMode::Off: return {QStringLiteral("关闭"), "pin-off", TopmostMode::Always};
+    case TopmostMode::Off: return {QStringLiteral("关闭"), "pin-tilted", TopmostMode::Always};
     case TopmostMode::Always: return {QStringLiteral("总在最前"), "pin", TopmostMode::Playing};
     case TopmostMode::Playing: return {QStringLiteral("播放总在最前"), "pin-play", TopmostMode::Fullscreen};
     case TopmostMode::Fullscreen: return {QStringLiteral("全屏总在最前"), "pin-fullscreen", TopmostMode::Off};

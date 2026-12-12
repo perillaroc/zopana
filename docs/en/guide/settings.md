@@ -52,8 +52,8 @@ Click the pin to the right of the opacity slider in the top bar to cycle through
 
 | Mode | Icon | Behavior |
 | --- | --- | --- |
-| Off (关闭) | Crossed-out pin | The window follows the normal stacking order by default. |
-| Always (总在最前) | Pin | The main window stays on top. |
+| Off (关闭) | Tilted outline pin | The window follows the normal stacking order by default. |
+| Always (总在最前) | Upright outline pin | The main window stays on top. |
 | While playing (播放总在最前) | Pin and play triangle | The window stays on top during playback. Pausing, stopping, or reaching the end releases it. |
 | In fullscreen (全屏总在最前) | Pin inside four corners | The window stays on top in immersive **F11** fullscreen. Exiting fullscreen or switching to the maximized view with controls releases it. |
 

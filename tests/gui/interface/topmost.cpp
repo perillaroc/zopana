@@ -42,6 +42,9 @@ void exercise(Report &r, MainWindow &window, Player &player, const QString &fixt
         top->grab().save(r.output + "/" + file + ".png");
     };
     verify(TopmostMode::Off, "关闭", "off");
+    const auto tilted = Theme::icon("pin-tilted", window.palette()).pixmap(button->iconSize()).toImage();
+    const auto clear = ui.actions.get(PlayerActions::ClearReferenceFrame)->icon().pixmap(button->iconSize()).toImage();
+    r.check("off uses a tilted pin distinct from clear reference frame", icons.last() == tilted && tilted != clear);
     click();
     verify(TopmostMode::Always, "总在最前", "always");
     click();
