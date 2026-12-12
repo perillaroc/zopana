@@ -1,19 +1,19 @@
 #include "sessionreport.h"
-#include "mainwindow.h"
-#include "player.h"
-#include "playeractions.h"
-#include "settingsstore.h"
-#include "historystore.h"
-#include "sessioncontroller.h"
-#include "settingsdialog.h"
-#include "playlistcontroller.h"
-#include "playlisthost.h"
-#include "videowidget.h"
-#include "captureservice.h"
+#include "ui/mainwindow.h"
+#include "playback/player.h"
+#include "ui/actions/playeractions.h"
+#include "settings/settingsstore.h"
+#include "settings/historystore.h"
+#include "app/sessioncontroller.h"
+#include "ui/dialogs/settingsdialog.h"
+#include "playlist/playlistcontroller.h"
+#include "ui/playlist/playlisthost.h"
+#include "video/videowidget.h"
+#include "capture/captureservice.h"
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
-#include "settingsdialog.h"
+#include "ui/dialogs/settingsdialog.h"
 #include <QMessageBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -77,7 +77,7 @@ public:
             if (!dialog) return;
             dialog->showPage(SettingsPage::Capture);
             dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::RestoreDefaults)->click();
-            draftDefault = dialog->findChild<QLineEdit *>("captureDirectoryEdit")->text() == SettingsStore::defaults().captureDirectory
+            draftDefault = dialog->findChild<QLineEdit *>("captureDirectoryEdit")->text() == Preferences::defaults().captureDirectory
                 && session.preferences().captureDirectory == applied;
             dialog->reject();
         });
@@ -162,7 +162,7 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
 {
     const QSize normalSize(1000,650);
     SettingsStore settings(r.output+"/persist/config"); HistoryStore history(r.output+"/persist/data");
-    if(!reading) { auto p=SettingsStore::defaults(); p.recordHistory=true; p.volume=37; p.muted=true; p.standardMode=true; p.subtitleScale=1.3; p.mainGeometry=QRect(QPoint(60,80),normalSize); p.playlistGeometry=QRect(1100,120,320,480); p.detached=true; p.playlistVisible=true; p.dockWidth=360; p.shortcuts["play.toggle"]=QStringList{"Ctrl+P"}; r.require("seed restart preferences",settings.save(p)); }
+    if(!reading) { auto p=Preferences::defaults(); p.recordHistory=true; p.volume=37; p.muted=true; p.standardMode=true; p.subtitleScale=1.3; p.mainGeometry=QRect(QPoint(60,80),normalSize); p.playlistGeometry=QRect(1100,120,320,480); p.detached=true; p.playlistVisible=true; p.dockWidth=360; p.shortcuts["play.toggle"]=QStringList{"Ctrl+P"}; r.require("seed restart preferences",settings.save(p)); }
     Player player; r.require("restart engine initialized",player.initialize()); MainWindow window(player); SessionController session(player,window,settings,history); window.show(); window.raise(); window.activateWindow(); auto *video=window.findChild<VideoWidget *>(); r.require("restart window ready",QTest::qWaitForWindowActive(&window) && until([&] { return video->rendererReady(); })); r.dpr=video->devicePixelRatioF(); auto *host=window.findChild<PlaylistHost *>(); auto *actions=window.findChild<PlayerActions *>();
     auto *maximize=window.findChild<QToolButton *>("windowMaximizeButton");
     if(reading) {

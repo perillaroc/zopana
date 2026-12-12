@@ -54,7 +54,7 @@ void runChecks(const QDir &output)
         {"playlist/sortDirection","sideways"}, {"playlist/relatedVideoMode","unrecognized"}, {"video/userRotationDeg",45},
         {"window/sizePolicy","unrecognized"}, {"window/lastVideoScale",.75}, {"settings/lastPage","unknown"},
         {"tracks/audioDelay",3601}, {"tracks/subtitleDelay",-3600}, {"future/extra","keep"}});
-    auto expected = SettingsStore::defaults();
+    auto expected = Preferences::defaults();
     expected.skipEnabled = true;
     expected.subtitleDelay = -3600;
     const auto valid = future.load();

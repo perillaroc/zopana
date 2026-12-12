@@ -1,5 +1,5 @@
 #include "playbackdialogs.h"
-#include "playeractions.h"
+#include "ui/actions/playeractions.h"
 
 #include <QAction>
 #include <QDialog>

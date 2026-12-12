@@ -1,5 +1,5 @@
 #pragma once
-#include "playlistsort.h"
+#include "playlist/playlistsort.h"
 #include <QElapsedTimer>
 #include <QWidget>
 #include <QUrl>

@@ -1,10 +1,10 @@
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "playlistcontroller.h"
-#include "playlistpanel.h"
-#include "playlisthost.h"
-#include "sessioncontroller.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "playlist/playlistcontroller.h"
+#include "ui/playlist/playlistpanel.h"
+#include "ui/playlist/playlisthost.h"
+#include "app/sessioncontroller.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -22,7 +22,7 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
-#include "settingsdialog.h"
+#include "ui/dialogs/settingsdialog.h"
 #include <QTableWidget>
 #include <QTest>
 #include <QTimer>

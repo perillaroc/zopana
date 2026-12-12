@@ -1,5 +1,5 @@
-#include "mainwindow.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "video/videowidget.h"
 
 #include <QCoreApplication>
 #include <QDir>

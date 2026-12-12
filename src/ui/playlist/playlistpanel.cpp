@@ -1,8 +1,8 @@
 #include "playlistpanel.h"
-#include "playbackdialogs.h"
-#include "playlistmodel.h"
-#include "playeractions.h"
-#include "playermenu.h"
+#include "ui/dialogs/playbackdialogs.h"
+#include "playlist/playlistmodel.h"
+#include "ui/actions/playeractions.h"
+#include "ui/actions/playermenu.h"
 #include <QAction>
 #include <QContextMenuEvent>
 #include <QDir>
@@ -36,6 +36,21 @@ public:
         // Only cached title changes call for re-filtering existing rows.
         setDynamicSortFilter(false);
         setSourceModel(&model);
+    }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid()) return {};
+        if (role == Qt::FontRole || role == Qt::ForegroundRole) {
+            const bool current = QSortFilterProxyModel::data(index, PlaylistModel::CurrentRole).toBool();
+            if (role == Qt::FontRole) {
+                QFont font = qApp->font();
+                font.setBold(current);
+                return font;
+            }
+            if (current) return QBrush(qApp->palette().color(QPalette::Highlight));
+            return {};
+        }
+        return QSortFilterProxyModel::data(index, role);
     }
     QString query() const { return query_; }
     void setQuery(const QString &query)

@@ -1,10 +1,10 @@
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "playlistcontroller.h"
-#include "playlisthost.h"
-#include "playlistpanel.h"
-#include "settingsstore.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "playlist/playlistcontroller.h"
+#include "ui/playlist/playlisthost.h"
+#include "ui/playlist/playlistpanel.h"
+#include "settings/settingsstore.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>

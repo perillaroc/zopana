@@ -6,6 +6,7 @@
 class QAction;
 class QImage;
 class QLabel;
+class QPushButton;
 class QToolButton;
 class VideoWidget;
 
@@ -20,17 +21,23 @@ public:
     void setEmptyState(bool empty);
     void setFullscreen(bool fullscreen, int topInset);
     int overlayTop() const { return 24 + topInset_; }
+    void showResumePrompt(int seconds);
+    void hideResumePrompt();
+    bool resumePromptVisible() const { return resumePrompt_->isVisible(); }
+    bool resumePromptOpen() const { return !resumePrompt_->isHidden(); }
     void showOsd(const QString &kind, const QString &text, int milliseconds = 1200);
     bool dismissOsd(const QString &kind = {});
     void showCaptureSaved(const QString &path, QAction *openFolder);
 
 signals:
-    void overlayTopChanged();
+    void resumeChosen(bool resume);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    void setupResumePrompt();
+    void positionResumePrompt();
     void arrange();
     void positionEmptyState();
     void positionNotices();
@@ -41,6 +48,9 @@ private:
     QWidget *emptyState_ = nullptr;
     QLabel *osd_;
     QToolButton *captureFolder_;
+    QWidget *resumePrompt_;
+    QLabel *resumeText_;
+    QPushButton *resumeButton_;
     QTimer osdTimer_;
     bool fullscreen_ = false;
     bool empty_ = false;

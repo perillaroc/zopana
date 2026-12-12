@@ -33,6 +33,7 @@ endfunction()
 
 headless_check(settings.migration settings/migration.cpp)
 headless_check(settings.storage settings/storage.cpp)
+headless_check(settings.preferences settings/preferences.cpp)
 headless_check(settings.write_protection settings/protected-directory.cpp
     ${pwsh} "${CMAKE_CURRENT_SOURCE_DIR}/headless/settings/test-write-protection.ps1")
 headless_check(playlist.comparators playlist/comparators.cpp)

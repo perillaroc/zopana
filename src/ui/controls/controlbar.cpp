@@ -1,7 +1,7 @@
 #include "controlbar.h"
-#include "playbackdialogs.h"
-#include "playeractions.h"
-#include "theme.h"
+#include "ui/dialogs/playbackdialogs.h"
+#include "ui/actions/playeractions.h"
+#include "ui/theme.h"
 
 #include <QAction>
 #include <QApplication>

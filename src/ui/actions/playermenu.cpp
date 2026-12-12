@@ -1,5 +1,5 @@
 #include "playermenu.h"
-#include "theme.h"
+#include "ui/theme.h"
 
 #include <QAction>
 #include <QKeyEvent>

@@ -1,5 +1,5 @@
 #include "metadataprobe.h"
-#include "mediastate.h"
+#include "playback/mediastate.h"
 
 #include <QCoreApplication>
 #include <QDateTime>

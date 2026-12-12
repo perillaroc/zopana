@@ -1,6 +1,6 @@
 #pragma once
 
-#include "playlistmodel.h"
+#include "playlist/playlistmodel.h"
 
 inline QList<quint64> rows(const PlaylistModel &model)
 {

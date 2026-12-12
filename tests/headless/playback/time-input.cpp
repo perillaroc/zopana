@@ -1,5 +1,5 @@
 #include "checks.h"
-#include "playbackdialogs.h"
+#include "ui/dialogs/playbackdialogs.h"
 
 void runChecks(const QDir &)
 {

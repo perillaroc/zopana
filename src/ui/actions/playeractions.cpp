@@ -1,8 +1,8 @@
 #include "playeractions.h"
 #include "playermenu.h"
-#include "settingsstore.h"
-#include "theme.h"
-#include "videowidget.h"
+#include "settings/preferences.h"
+#include "ui/theme.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QActionGroup>

@@ -1,7 +1,10 @@
 #include "videosurface.h"
-#include "videowidget.h"
+#include "video/videowidget.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QHBoxLayout>
+#include <QPushButton>
 #include <QImage>
 #include <QLabel>
 #include <QPixmap>
@@ -33,6 +36,57 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     captureFolder_ = new QToolButton(this); captureFolder_->setObjectName("captureFolderButton");
     captureFolder_->setMinimumSize(100,32); captureFolder_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); captureFolder_->hide();
     connect(&osdTimer_, &QTimer::timeout, captureFolder_, &QWidget::hide);
+    setupResumePrompt();
+}
+
+void VideoSurface::setupResumePrompt()
+{
+    resumePrompt_ = new QWidget(this);
+    resumePrompt_->setObjectName("resumePrompt");
+    resumePrompt_->setAutoFillBackground(true);
+    auto *layout = new QVBoxLayout(resumePrompt_);
+    resumeText_ = new QLabel;
+    resumeText_->setWordWrap(true);
+    resumeText_->setTextFormat(Qt::PlainText);
+    layout->addWidget(resumeText_);
+
+    auto *row = new QHBoxLayout;
+    resumeButton_ = new QPushButton(QStringLiteral("继续"));
+    resumeButton_->setObjectName("resumeContinueButton");
+    resumeButton_->setDefault(true);
+    auto *start = new QPushButton(QStringLiteral("从头播放"));
+    start->setObjectName("resumeStartButton");
+    row->addWidget(resumeButton_);
+    row->addWidget(start);
+    layout->addLayout(row);
+    resumePrompt_->hide();
+    connect(resumeButton_, &QPushButton::clicked, this, [this] { emit resumeChosen(true); });
+    connect(start, &QPushButton::clicked, this, [this] { emit resumeChosen(false); });
+}
+
+void VideoSurface::positionResumePrompt()
+{
+    resumePrompt_->setFixedWidth(qBound(220, width() - 48, 480));
+    resumePrompt_->adjustSize();
+    resumePrompt_->move((width() - resumePrompt_->width()) / 2, overlayTop());
+}
+
+void VideoSurface::showResumePrompt(int seconds)
+{
+    resumeText_->setText(QStringLiteral("继续上次 %1:%2:%3？\n8 秒未选择将从头播放。")
+        .arg(seconds / 3600, 2, 10, QChar('0')).arg(seconds / 60 % 60, 2, 10, QChar('0'))
+        .arg(seconds % 60, 2, 10, QChar('0')));
+    positionResumePrompt();
+    resumePrompt_->show();
+    resumePrompt_->raise();
+    resumeButton_->setFocus();
+}
+
+void VideoSurface::hideResumePrompt()
+{
+    const bool focused = resumePrompt_->isAncestorOf(QApplication::focusWidget());
+    resumePrompt_->hide();
+    if (focused) video_->setFocus();
 }
 
 void VideoSurface::setControls(QWidget *controls) { controls_ = controls; arrange(); }
@@ -70,8 +124,6 @@ void VideoSurface::setFullscreen(bool fullscreen, int topInset)
     fullscreen_ = fullscreen;
     if (topInset_ != topInset) {
         topInset_ = topInset;
-        positionNotices();
-        emit overlayTopChanged();
     }
     arrange();
 }
@@ -158,6 +210,7 @@ void VideoSurface::arrange()
     referenceImage_->setGeometry(viewport);
     positionEmptyState();
     positionNotices();
+    if (resumePromptOpen()) positionResumePrompt();
 }
 
 void VideoSurface::resizeEvent(QResizeEvent *event) { QWidget::resizeEvent(event); arrange(); }

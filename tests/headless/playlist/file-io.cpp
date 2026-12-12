@@ -1,5 +1,5 @@
 #include "checks.h"
-#include "playlistfile.h"
+#include "playlist/playlistfile.h"
 #include <QFile>
 
 static QByteArray contents(const QString &path)

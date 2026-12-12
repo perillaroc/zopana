@@ -1,5 +1,5 @@
 #include "settingsdialog.h"
-#include "playeractions.h"
+#include "ui/actions/playeractions.h"
 
 #include <QAction>
 #include <QApplication>
@@ -565,7 +565,7 @@ void SettingsDialog::showPage(SettingsPage page)
 
 void SettingsDialog::resetPage()
 {
-    resetFields(page(), SettingsStore::defaults());
+    resetFields(page(), Preferences::defaults());
     applyButton_->setEnabled(true);
     message_->setText(QStringLiteral("本页已恢复默认，点击应用或确定后生效。"));
 }
@@ -635,7 +635,7 @@ void SettingsDialog::resetAll()
     confirmation.exec();
     if (confirmation.clickedButton() != reset) return;
 
-    const auto defaults = SettingsStore::defaults();
+    const auto defaults = Preferences::defaults();
     for (int index = 0; index < pages_->count(); ++index) resetFields(SettingsPage(index), defaults);
     edits_.resetAll = true;
     applyButton_->setEnabled(true);

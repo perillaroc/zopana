@@ -1,6 +1,6 @@
 #include "checks.h"
-#include "playlistcontroller.h"
-#include "player.h"
+#include "playlist/playlistcontroller.h"
+#include "playback/player.h"
 #include <QFile>
 #include <QJsonArray>
 

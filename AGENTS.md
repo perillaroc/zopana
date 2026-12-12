@@ -4,7 +4,8 @@
 
 Zopana is a Windows x64 video player built with C++20, Qt Widgets, and libmpv. The Git checkout is `repo/zopana/` in the development workspace. Run commands from the checkout root unless stated otherwise.
 
-- `src/main.cpp` starts the app. `src/` separates playback, video rendering, UI, playlists, settings, and capture. Register new app sources in `src/CMakeLists.txt`.
+- `src/main.cpp` starts the app. `src/app/` coordinates the session. Keep playback, video rendering, queue rules, settings storage and capture in their respective modules. `src/ui/` groups actions, controls, dialogs, playlist views and window behavior. See [source layout](docs/development/reference.md).
+- Register app sources in `src/CMakeLists.txt`. Use `src/`-relative includes across directories and bare header names within one directory. Pass UI dependencies explicitly. Keep widget `objectName` values stable for GUI tests.
 - `resources/player.qrc` registers Lucide icons. `docs/` contains the VitePress site; `packaging/` contains the Windows packager and license notices.
 - `tests/headless/` covers unattended checks. `tests/gui/` covers checks that need a Windows desktop, with physical acceptance in `tests/gui/manual/`. Fixture generators live in `tests/fixtures/` and media in the workspace’s `test-media/`.
 

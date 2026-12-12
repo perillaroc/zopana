@@ -1,10 +1,10 @@
-#include "captureservice.h"
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "sessioncontroller.h"
-#include "settingsdialog.h"
-#include "videosurface.h"
-#include "videowidget.h"
+#include "capture/captureservice.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "app/sessioncontroller.h"
+#include "ui/dialogs/settingsdialog.h"
+#include "ui/window/videosurface.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>

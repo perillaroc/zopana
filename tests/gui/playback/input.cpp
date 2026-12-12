@@ -1,8 +1,8 @@
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "playbackdialogs.h"
-#include "videowidget.h"
-#include "playlistcontroller.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "ui/dialogs/playbackdialogs.h"
+#include "video/videowidget.h"
+#include "playlist/playlistcontroller.h"
 
 #include <QAction>
 #include <QApplication>

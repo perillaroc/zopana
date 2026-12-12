@@ -1,10 +1,10 @@
-#include "mainwindow.h"
-#include "playlistcontroller.h"
-#include "playlisthost.h"
-#include "playlistpanel.h"
-#include "folderscanner.h"
-#include "relatedvideomode.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "playlist/playlistcontroller.h"
+#include "ui/playlist/playlisthost.h"
+#include "ui/playlist/playlistpanel.h"
+#include "playlist/folderscanner.h"
+#include "playlist/relatedvideomode.h"
+#include "video/videowidget.h"
 #include <QAbstractItemModelTester>
 #include <QAbstractProxyModel>
 #include <QAction>

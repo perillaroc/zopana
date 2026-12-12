@@ -1,18 +1,21 @@
 #include "mainwindow.h"
-#include "aboutdialog.h"
-#include "controlbar.h"
-#include "controlwindow.h"
-#include "playeractions.h"
-#include "playermenu.h"
-#include "playbackdialogs.h"
+#include "playlist/playlistcontroller.h"
 #include "theme.h"
-#include "videosurface.h"
-#include "videowidget.h"
-#include "playlistcontroller.h"
-#include "playlistpanel.h"
-#include "playlisthost.h"
-#include "folderscanner.h"
-#include "mediacontrols.h"
+#include "ui/actions/menubuilder.h"
+#include "ui/actions/playeractions.h"
+#include "ui/actions/playermenu.h"
+#include "ui/controls/controlbar.h"
+#include "ui/controls/controlwindow.h"
+#include "ui/controls/mediacontrols.h"
+#include "ui/dialogs/aboutdialog.h"
+#include "ui/dialogs/playbackdialogs.h"
+#include "ui/playlist/playlistcontrols.h"
+#include "ui/playlist/playlisthost.h"
+#include "ui/playlist/playlistpanel.h"
+#include "ui/window/fullscreencontroller.h"
+#include "ui/window/videosurface.h"
+#include "ui/window/windowsizecontroller.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -21,16 +24,12 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QResizeEvent>
 #include <QSplitter>
-#include <QListView>
 #include <QCloseEvent>
 #include <QContextMenuEvent>
-#include <QUrl>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMenu>
@@ -40,18 +39,15 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QWindow>
-#include <QScopedValueRollback>
+#include <QTimer>
 #include <QtMath>
 #include <windows.h>
 #include <windowsx.h>
 
-#include <algorithm>
 #include <cmath>
-#include <utility>
+#include <optional>
 
 namespace {
-const auto playlistFileFilter = QStringLiteral("本地片单 (*.m3u8)");
-
 class WindowTitle final : public QLabel
 {
 public:
@@ -100,35 +96,74 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     auto uiFont = font();
     if (uiFont.pointSizeF() < 10) { uiFont.setPointSizeF(10); setFont(uiFont); }
     auto *theme = new Theme::Controller(*qApp, this);
-    auto *central = new QWidget; setCentralWidget(central);
-    auto *layout = new QVBoxLayout(central); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
-    video_ = new VideoWidget(player.handle()); video_->setObjectName("videoWidget");
+    auto *central = new QWidget;
+    setCentralWidget(central);
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    video_ = new VideoWidget(player.handle());
+    video_->setObjectName("videoWidget");
     video_->setAccessibleName(QStringLiteral("视频画面"));
-    splitter_ = new QSplitter(Qt::Horizontal, central); splitter_->setObjectName("playerSplitter"); layout->addWidget(splitter_);
-    splitter_->setChildrenCollapsible(false);
-    surface_ = new VideoSurface(video_, splitter_); splitter_->addWidget(surface_);
+    auto *splitter = new QSplitter(Qt::Horizontal, central);
+    splitter->setObjectName("playerSplitter");
+    layout->addWidget(splitter);
+    splitter->setChildrenCollapsible(false);
+    surface_ = new VideoSurface(video_, splitter);
+    splitter->addWidget(surface_);
     actions_ = new PlayerActions(*this, *video_, *surface_);
     surface_->setOpenAction(actions_->get(PlayerActions::Open));
-    controls_ = new ControlBar(*actions_, surface_); surface_->setControls(controls_);
+    controls_ = new ControlBar(*actions_, surface_);
+    surface_->setControls(controls_);
     auto *menu = setupTopBar();
-    setupPlaylist();
-    setAcceptDrops(true); surface_->setMouseTracking(true);
-    hideTimer_.setSingleShot(true); hideTimer_.setInterval(2500);
-    connect(&hideTimer_, &QTimer::timeout, this, &MainWindow::hideControls);
+
+    playlist_ = new PlaylistController(player_, this);
+    playlist_->setObjectName("playlistController");
+    auto *panel = new PlaylistPanel(playlist_->model(), *actions_);
+    playlistHost_ = new PlaylistHost(*this, *central, *splitter, panel, *topBar_, *controls_);
+    playlistControls_ = new PlaylistControls(*this, *actions_, *playlist_, *panel, *playlistHost_, *surface_, *video_);
+    connect(playlist_, &PlaylistController::changed, this, &MainWindow::updatePresentation);
+    setAcceptDrops(true);
+    surface_->setMouseTracking(true);
+
+    const WindowWidgets widgets{*this, *topBar_, *controls_, *surface_, *video_, *playlistHost_, *actions_};
+    windowSize_ = new WindowSizeController(widgets);
+    connect(windowSize_, &WindowSizeController::policyChanged, this, &MainWindow::windowSizingChanged);
+    fullscreen_ = new FullscreenController(widgets, player_);
+    connect(fullscreen_, &FullscreenController::modeChanged, this, &MainWindow::updateWindowButtons);
+    connect(maximize_, &QToolButton::clicked, fullscreen_, &FullscreenController::toggleMaximize);
+    updateWindowButtons();
     qApp->installEventFilter(this);
-    connect(actions_, &PlayerActions::invoked, this, &MainWindow::revealControls);
     connect(theme, &Theme::Controller::applied, this, [this] {
         actions_->refreshIcons(); controls_->refreshIcons(); menuButton_->setIcon(Theme::icon("ellipsis", palette()));
     });
 
+    bindActions();
+    bindPlayback();
+    const auto menus = buildPlayerMenus(*menu, *actions_);
+    recentFilesMenu_ = &menus.recentFiles;
+    rotationMenu_ = &menus.rotation;
+    setMinimumSize(208, 128);
+    mediaControls_ = new MediaControls(player_, *actions_, *video_, *surface_, *controls_, *this, menus);
+    new ControlWindow(*this, player_, *actions_, *video_, menus.chapters);
+
+    const QSize available = QGuiApplication::primaryScreen()->availableGeometry().size();
+    resize(QSize(1120, 720).boundedTo(available * .9).expandedTo(minimumSize()));
+    updateMedia(Player::State::Idle, {}, {});
+    video_->setFocus();
+}
+
+void MainWindow::bindActions()
+{
     const auto action = [this](PlayerActions::Id id) { return actions_->get(id); };
-    connect(action(PlayerActions::Open), &QAction::triggered, this, &MainWindow::openFile);
-    connect(action(PlayerActions::Retry), &QAction::triggered, this, [this] { if (playlist_->model().currentId()) playlist_->replay(); else if (!path_.isEmpty()) player_.openFile(path_); });
+    connect(action(PlayerActions::Retry), &QAction::triggered, this, [this] {
+        if (playlist_->model().currentId()) playlist_->replay();
+        else if (!path_.isEmpty()) player_.openFile(path_);
+    });
     connect(action(PlayerActions::PlayPause), &QAction::triggered, this, [this] {
         if (state_ == Player::State::Idle && !path_.isEmpty()) player_.skipNextResume();
         if (state_ == Player::State::Loaded) player_.togglePaused();
         else if (playlist_->model().currentId()) playlist_->replay();
-        else if (playlist_->model().rowCount()) playlist_->play(panel_->selectedId() ? panel_->selectedId() : playlist_->model().idAt(0));
+        else if (playlist_->model().rowCount()) playlistControls_->playSelectionOrFirst();
         else if (!path_.isEmpty()) player_.openFile(path_);
     });
     connect(action(PlayerActions::ResetView), &QAction::triggered, video_, &VideoWidget::resetView);
@@ -146,12 +181,11 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(action(PlayerActions::ZoomIn), &QAction::triggered, this, [this] { video_->zoomSteps(1); });
     connect(action(PlayerActions::ZoomOut), &QAction::triggered, this, [this] { video_->zoomSteps(-1); });
     connect(action(PlayerActions::Shortcuts), &QAction::triggered, this, &MainWindow::showShortcuts);
-    connect(action(PlayerActions::Fullscreen), &QAction::triggered, this, &MainWindow::toggleFullscreen);
     connect(action(PlayerActions::Escape), &QAction::triggered, this, [this] {
         if (QApplication::activeWindow() == playlistHost_->window()) return;
-        if (controls_->cancelSeekPreview() || video_->cancelInput()) { revealControls(); return; }
+        if (controls_->cancelSeekPreview() || video_->cancelInput()) { fullscreen_->revealControls(); return; }
         if (playlistHost_->dismissOverlay()) return;
-        if (isImmersiveFullscreen()) { toggleFullscreen(); return; }
+        if (fullscreen_->isImmersive()) { fullscreen_->toggleFullscreen(); return; }
         player_.setPaused(true);
         showMinimized();
     });
@@ -171,28 +205,16 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
         AboutDialog::show(owner ? owner : this, player_.runtimeVersion());
     });
 
-    setupMenus(*menu);
     const auto rotate = [this](int step) {
         player_.setMediaProperty("video-rotate", player_.userVideoRotation() + step);
     };
     connect(action(PlayerActions::RotateNext), &QAction::triggered, this, [rotate] { rotate(90); });
     connect(action(PlayerActions::RotatePrevious), &QAction::triggered, this, [rotate] { rotate(-90); });
     connect(action(PlayerActions::RotateReset), &QAction::triggered, this, [this] { player_.setMediaProperty("video-rotate", 0); });
-    connect(action(PlayerActions::Scale100), &QAction::triggered, video_, &VideoWidget::resetView);
-    for (int i = 0; i < 5; ++i) {
-        connect(action(PlayerActions::Id(PlayerActions::Scale50 + i)), &QAction::triggered, this, [this, i] {
-            scheduleVideoResize(i == 4 ? 0.0 : .5 * (i + 1));
-        });
-    }
-    videoResizeTimer_.setSingleShot(true);
-    connect(&videoResizeTimer_, &QTimer::timeout, this, &MainWindow::resizeForVideo);
-    playlistDockExtent_ = playlistHost_->dockExtent();
-    connect(playlistHost_, &PlaylistHost::changed, this, [this] {
-        const int extent = playlistHost_->dockExtent();
-        if (std::exchange(playlistDockExtent_, extent) == extent) return;
-        if (sizePolicy_ == WindowSizePolicy::LastGeometry) playlistHost_->clearVideoSizing();
-        else scheduleVideoResize();
-    });
+}
+
+void MainWindow::bindPlayback()
+{
     connect(video_, &VideoWidget::windowMoveRequested, this, [this] {
         if (auto *handle = windowHandle(); handle && !isFullScreen()) handle->startSystemMove();
     });
@@ -242,11 +264,9 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(&player_, &Player::subtitleLoaded, this, [this](const QString &path) { surface_->showOsd("subtitle", QStringLiteral("已加载字幕：%1").arg(QFileInfo(path).fileName()), 2000); });
     connect(&player_, &Player::videoSizeChanged, this, [this](QSize size) {
         if (state_ != Player::State::Loaded) return;
-        const bool resized = videoSize_ != size;
-        videoSize_ = size;
+        windowSize_->setVideoSize(size);
         video_->setVideoSize(size, player_.videoRotation());
         updatePresentation();
-        if (resized) scheduleVideoResize();
     });
     connect(&player_, &Player::videoTransformChanged, this, &MainWindow::updateRotation);
     connect(&player_, &Player::preferenceTargetChanged, this, [this] {
@@ -255,13 +275,11 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     connect(&player_, &Player::commandError, this, [this](const QString &message) {
         surface_->showOsd("error", QStringLiteral("操作失败：%1").arg(message), 3000);
     });
-    setMinimumSize(208, 128);
-    auto *mediaControls = new MediaControls(player_,*actions_,*video_,*surface_,*controls_,*this);
-    new ControlWindow(*this, player_, *actions_, *video_, mediaControls->chapterMenu());
-    const QSize available = QGuiApplication::primaryScreen()->availableGeometry().size();
-    resize(QSize(1120, 720).boundedTo(available * .9).expandedTo(minimumSize()));
-    updateMedia(Player::State::Idle, {}, {});
-    video_->setFocus();
+}
+
+MainWindow::SessionUi MainWindow::sessionUi() const
+{
+    return {*actions_, *playlist_, *playlistHost_, *surface_, *video_, *controls_, *mediaControls_, *recentFilesMenu_};
 }
 
 bool MainWindow::videoContextValid() const { return video_->isValid(); }
@@ -357,118 +375,9 @@ PlayerMenu *MainWindow::setupTopBar()
     close_->setAccessibleName(QStringLiteral("关闭"));
     close_->setToolTip(close_->accessibleName());
     connect(minimize_, &QToolButton::clicked, this, &QWidget::showMinimized);
-    connect(maximize_, &QToolButton::clicked, this, &MainWindow::toggleMaximize);
     connect(close_, &QToolButton::clicked, this, &QWidget::close);
-    updateWindowButtons();
     static_cast<QVBoxLayout *>(centralWidget()->layout())->insertWidget(0, topBar_);
     return menu;
-}
-
-void MainWindow::setupMenus(PlayerMenu &menu)
-{
-    using Id = PlayerActions::Id;
-    menu.addAction(actions_->get(Id::Open));
-    auto *file = menu.submenu(QStringLiteral("文件"), "fileMenu", "file-text");
-    file->submenu(QStringLiteral("最近文件"), "recentFilesMenu");
-    file->addAction(actions_->get(Id::Retry));
-    file->addSeparator();
-    actions_->addMenuActions(*file, {Id::FileLocation, Id::MediaInfo});
-
-    menu.addSeparator();
-    auto *play = menu.submenu(QStringLiteral("播放"), "playMenu", "play");
-    actions_->addMenuActions(*play, {Id::PlayPause, Id::Stop, Id::Previous, Id::Next});
-    play->addSeparator();
-    auto *seek = play->submenu(QStringLiteral("定位"), "seekMenu");
-    actions_->addMenuActions(*seek, {Id::BackSmall, Id::ForwardSmall, Id::BackMedium, Id::ForwardMedium, Id::BackLarge, Id::ForwardLarge});
-    seek->addSeparator();
-    actions_->addMenuActions(*seek, {Id::SeekStart, Id::SeekEnd, Id::SeekGoto, Id::UndoSeek});
-    seek->followActionAvailability();
-    auto *chapters = play->submenu(QStringLiteral("章节"), "chaptersMenu");
-    actions_->addMenuActions(*chapters, {Id::PreviousChapter, Id::NextChapter});
-    chapters->addSeparator();
-    play->submenu(QStringLiteral("倍速"), "rateMenu");
-    auto *frames = play->submenu(QStringLiteral("逐帧"), "frameMenu");
-    actions_->addMenuActions(*frames, {Id::FrameForward, Id::FrameBackward});
-    frames->followActionAvailability();
-    auto *loop = play->submenu(QStringLiteral("A–B 循环"), "abLoopMenu");
-    actions_->addMenuActions(*loop, {Id::LoopA, Id::LoopB, Id::LoopClear});
-    loop->followActionAvailability();
-    auto *skip = play->submenu(QStringLiteral("跳略播放"), "skipPlaybackMenu");
-    actions_->addMenuActions(*skip, {Id::SkipToggle, Id::SkipIntro, Id::SkipOutro});
-    skip->addSeparator();
-    skip->addAction(actions_->get(Id::SkipSettings));
-    play->addSeparator();
-    auto *repeat = play->submenu(QStringLiteral("循环模式"), "repeatModeMenu");
-    actions_->addRepeatModeActions(*repeat);
-    auto *cycle = actions_->get(Id::RepeatCycle);
-    const auto updateRepeatTitle = [repeat, cycle] {
-        repeat->setTitle(QStringLiteral("循环模式（%1）").arg(cycle->iconText()));
-    };
-    connect(cycle, &QAction::changed, repeat, updateRepeatTitle);
-    updateRepeatTitle();
-    play->addAction(actions_->get(Id::ShuffleToggle));
-
-    auto *picture = menu.submenu(QStringLiteral("画面"), "pictureMenu", "scan");
-    actions_->addMenuActions(*picture, {Id::ZoomIn, Id::ZoomOut, Id::ResetView});
-    picture->addSeparator();
-    auto *mode = picture->submenu(QStringLiteral("鼠标模式"), "inputModeMenu");
-    actions_->addMenuActions(*mode, {Id::FeatureMode, Id::StandardMode, Id::InputMode});
-    rotationMenu_ = picture->submenu(QStringLiteral("额外旋转（0°）"), "videoRotationMenu");
-    actions_->addMenuActions(*rotationMenu_, {Id::RotateNext, Id::RotatePrevious, Id::RotateReset});
-    rotationMenu_->followActionAvailability();
-    auto *reference = picture->submenu(QStringLiteral("参考帧"), "referenceFrameMenu");
-    actions_->addMenuActions(*reference, {Id::PinReferenceFrame, Id::ToggleReferenceFrame, Id::ClearReferenceFrame});
-    reference->followActionAvailability();
-    picture->addSeparator();
-    auto *capture = picture->submenu(QStringLiteral("截图与复制"), "captureMenu");
-    actions_->addMenuActions(*capture, {Id::CaptureSource, Id::CaptureViewport, Id::CopyViewport});
-    capture->addSeparator();
-    actions_->addMenuActions(*capture, {Id::CaptureFolder, Id::CaptureSettings});
-
-    auto *audio = menu.submenu(QStringLiteral("音频"), "audioMenu", "volume-2");
-    actions_->addMenuActions(*audio, {Id::Mute, Id::VolumeUp, Id::VolumeDown});
-    audio->addSeparator();
-    audio->submenu(QStringLiteral("音轨"), "audioTracksMenu");
-    audio->addAction(actions_->get(Id::AudioNext));
-    audio->submenu(QStringLiteral("音频延迟"), "audioDelayMenu");
-    audio->addSeparator();
-    audio->addAction(actions_->get(Id::LanguageSettings));
-    auto *sub = menu.submenu(QStringLiteral("字幕"), "subtitleMenu", "captions");
-    actions_->addMenuActions(*sub, {Id::SubToggle, Id::SubLoad});
-    sub->addSeparator();
-    sub->submenu(QStringLiteral("字幕轨道"), "subtitleTracksMenu");
-    sub->addAction(actions_->get(Id::SubNext));
-    sub->submenu(QStringLiteral("字幕延迟"), "subtitleDelayMenu");
-    sub->submenu(QStringLiteral("字体缩放"), "subtitleScaleMenu");
-    sub->addSeparator();
-    sub->addAction(actions_->get(Id::LanguageSettings));
-
-    menu.addSeparator();
-    auto *queue = menu.submenu(QStringLiteral("播放列表"), "playlistMenu", "list-ordered");
-    actions_->addMenuActions(*queue, {Id::QueuePlay, Id::QueueUp, Id::QueueDown, Id::QueueRemove});
-    queue->addSeparator();
-    actions_->addMenuActions(*queue, {Id::Add, Id::AddFolder, Id::CancelScan});
-    queue->addSeparator();
-    auto *sort = actions_->playlistSortMenu(queue);
-    queue->addMenu(sort);
-    sort->followActionAvailability();
-    actions_->addPlaylistFileMenu(*queue);
-    queue->addSeparator();
-    queue->addAction(actions_->get(Id::QueueClear));
-    auto *window = menu.submenu(QStringLiteral("窗口"), "windowMenu", "maximize");
-    actions_->addMenuActions(*window, {Id::Fullscreen, Id::AlwaysOnTop});
-    auto *sizing = window->submenu(QStringLiteral("窗口大小"), "videoWindowSizeMenu");
-    actions_->addMenuActions(*sizing, {Id::Scale50, Id::Scale100, Id::Scale150, Id::Scale200, Id::ScaleFit});
-    sizing->followActionAvailability();
-    window->addSeparator();
-    actions_->addMenuActions(*window, {Id::Playlist, Id::PlaylistMode, Id::ControlWindowToggle});
-
-    menu.addSeparator();
-    menu.addAction(actions_->get(Id::Settings));
-    auto *help = menu.submenu(QStringLiteral("帮助"), "helpMenu", "info");
-    actions_->addMenuActions(*help, {Id::Shortcuts, Id::About});
-    menu.addSeparator();
-    menu.addAction(actions_->get(Id::Quit));
 }
 
 void MainWindow::updateTopBarLayout()
@@ -481,16 +390,16 @@ void MainWindow::updateTopBarLayout()
 
 void MainWindow::updateWindowButtons()
 {
-    const bool maximized = isMaximized() || (isFullScreen() && fullscreenWithControls_);
+    const bool maximized = isMaximized() || (isFullScreen() && !fullscreen_->isImmersive());
     maximize_->setText(maximized ? QStringLiteral("\uE923") : QStringLiteral("\uE922"));
     maximize_->setAccessibleName(maximized ? QStringLiteral("还原窗口") : QStringLiteral("最大化"));
     maximize_->setToolTip(maximize_->accessibleName());
-    minimize_->setVisible(!isImmersiveFullscreen());
+    minimize_->setVisible(!fullscreen_->isImmersive());
 }
 
 void MainWindow::updateFraming()
 {
-    const bool hasVideo = state_ == Player::State::Loaded && !videoSize_.isEmpty();
+    const bool hasVideo = state_ == Player::State::Loaded && windowSize_->hasVideo();
     const bool showFit = topBar_->width() >= topBarActionsWidth && hasVideo
         && (video_->zoomScale() != 1 || video_->viewFocus() != QPointF(.5, .5));
     showMultiplier(zoomLabel_, QStringLiteral("缩放"), hasVideo ? video_->zoomScale() : 1,
@@ -509,7 +418,7 @@ void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
     if (!isFullScreen()) enableResizeFrame();
-    watchWindowScreen();
+    windowSize_->watchWindowScreen();
 }
 
 void MainWindow::enableResizeFrame()
@@ -527,19 +436,13 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
 {
     if (eventType == "windows_generic_MSG") {
         const auto &msg = *static_cast<MSG *>(message);
-        if (msg.message == WM_ENTERSIZEMOVE) movingWindow_ = true;
-        if (msg.message == WM_EXITSIZEMOVE) {
-            movingWindow_ = false;
-            if (videoResizeDeferred_) scheduleVideoResize();
+        if (windowSize_) {
+            if (msg.message == WM_ENTERSIZEMOVE) windowSize_->beginMove();
+            if (msg.message == WM_EXITSIZEMOVE) windowSize_->endMove();
+            if (msg.message == WM_SIZING) windowSize_->manualResize();
         }
-        if (msg.message == WM_SIZING && !applyingVideoResize_) {
-            if (sizePolicy_ == WindowSizePolicy::LastGeometry) {
-                cancelVideoResize();
-                playlistHost_->clearVideoSizing();
-            } else setWindowSizing(WindowSizePolicy::LastGeometry, lastVideoScale_);
-        }
-        if (msg.message == WM_NCLBUTTONDBLCLK && msg.wParam == HTCAPTION && !isFullScreen()) {
-            toggleMaximize();
+        if (msg.message == WM_NCLBUTTONDBLCLK && msg.wParam == HTCAPTION && fullscreen_ && !isFullScreen()) {
+            fullscreen_->toggleMaximize();
             *result = 0;
             return true;
         }
@@ -604,27 +507,8 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
     return QMainWindow::nativeEvent(eventType, message, result);
 }
 
-void MainWindow::openFile()
-{
-    openFiles(false);
-}
-void MainWindow::openFiles(bool append)
-{
-    auto *owner = QApplication::activeWindow(); if (!owner) owner = this;
-    const auto filter = QStringLiteral("媒体文件 (*.%1);;所有文件 (*)")
-        .arg(MediaFiles::mediaExtensions().join(QStringLiteral(" *.")));
-    const QStringList paths = QFileDialog::getOpenFileNames(owner, append ? QStringLiteral("添加媒体文件") : QStringLiteral("打开本地媒体"), {},
-        filter);
-    if (paths.isEmpty()) return;
-    ingestPaths(paths, !append);
-    if (owner == this) video_->setFocus();
-}
-
-QRect MainWindow::windowedGeometry() const
-{
-    if (isFullScreen() && geometryBeforeFullscreen_.isValid()) return geometryBeforeFullscreen_;
-    return isMaximized() || isFullScreen() || isMinimized() ? normalGeometry() : geometry();
-}
+bool MainWindow::restoreMaximized() const { return fullscreen_->restoreMaximized(); }
+QRect MainWindow::windowedGeometry() const { return fullscreen_->windowedGeometry(); }
 
 void MainWindow::updateRotation()
 {
@@ -638,183 +522,25 @@ void MainWindow::updateRotation()
     rotationMenu_->setTitle(title);
 }
 
+WindowSizePolicy MainWindow::sizePolicy() const { return windowSize_->policy(); }
+double MainWindow::lastVideoScale() const { return windowSize_->lastVideoScale(); }
+
 void MainWindow::setWindowSizing(WindowSizePolicy policy, double scale)
 {
-    if (sizePolicy_ == policy && lastVideoScale_ == scale) return;
-    sizePolicy_ = policy;
-    lastVideoScale_ = scale;
-    if (policy == WindowSizePolicy::LastGeometry) {
-        cancelVideoResize();
-        playlistHost_->clearVideoSizing();
-    } else {
-        scheduleVideoResize();
-    }
-    emit windowSizingChanged();
-}
-
-void MainWindow::watchWindowScreen()
-{
-    auto *handle = windowHandle();
-    if (!handle) return;
-    if (watchedWindow_ != handle) {
-        disconnect(screenChanged_);
-        watchedWindow_ = handle;
-        handle->installEventFilter(this);
-        screenChanged_ = connect(handle, &QWindow::screenChanged, this, [this] {
-            watchWindowScreen();
-            scheduleVideoResize();
-        });
-    }
-    if (sizingScreen_ != handle->screen()) {
-        disconnect(workAreaChanged_);
-        sizingScreen_ = handle->screen();
-        if (sizingScreen_) workAreaChanged_ = connect(sizingScreen_, &QScreen::availableGeometryChanged, this, [this] { scheduleVideoResize(); });
-    }
-}
-
-void MainWindow::scheduleVideoResize(std::optional<double> requestedScale)
-{
-    if (applyingVideoResize_ || videoSize_.isEmpty()) return;
-    if (requestedScale) requestedVideoScale_ = requestedScale;
-    if (!requestedVideoScale_ && sizePolicy_ == WindowSizePolicy::LastGeometry) return;
-    if (movingWindow_ && !requestedVideoScale_) { videoResizeDeferred_ = true; return; }
-    videoResizeTimer_.start(requestedVideoScale_ ? 0 : 40);
-}
-
-void MainWindow::cancelVideoResize()
-{
-    videoResizeTimer_.stop();
-    requestedVideoScale_.reset();
-    videoResizeDeferred_ = false;
-}
-
-void MainWindow::resizeForVideo()
-{
-    const auto requested = std::exchange(requestedVideoScale_, std::nullopt);
-    if (videoSize_.isEmpty() || !isVisible() || (!requested && sizePolicy_ == WindowSizePolicy::LastGeometry)) return;
-    if (!requested && (movingWindow_ || isMinimized() || isFullScreen() || isMaximized())) { videoResizeDeferred_ = true; return; }
-    videoResizeDeferred_ = false;
-    QScopedValueRollback resizing(applyingVideoResize_, true);
-    auto *targetScreen = screen();
-    if (isFullScreen() || isMaximized() || isMinimized()) {
-        showNormal();
-        if (targetScreen && screen() != targetScreen) move(targetScreen->availableGeometry().center() - rect().center());
-    }
-    centralWidget()->layout()->activate();
-    const auto area = screen()->availableGeometry();
-    const double dpr = windowHandle()->devicePixelRatio();
-    const double scale = requested.value_or(sizePolicy_ == WindowSizePolicy::FitWorkArea ? 0.0 : lastVideoScale_);
-    const auto solved = solveVideoWindow(videoSize_, dpr, scale, area, frameGeometry(),
-        windowHandle()->frameMargins(), minimumSize(), topBar_->height() + controls_->height(),
-        playlistHost_->dockExtent(), playlistHost_->dockThreshold());
-    playlistHost_->beginVideoSizing(solved.docked);
-    setGeometry(solved.client);
-    centralWidget()->layout()->activate();
-    playlistHost_->endVideoSizing();
-    const auto viewport = video_->size();
-    const double actual = dpr * qMin(double(viewport.width()) / videoSize_.width(), double(viewport.height()) / videoSize_.height());
-    const bool limited = scale > 0 && std::abs(actual - scale) * qMax(videoSize_.width(), videoSize_.height()) > 2;
-    if (limited) {
-        surface_->showOsd("window-size", QStringLiteral("请求 %1%，受窗口或工作区限制，实际 %2%")
-            .arg(qRound(scale * 100)).arg(qRound(actual * 100)));
-    } else if (requested) {
-        surface_->showOsd("window-size", scale == 0 ? QStringLiteral("窗口已适合工作区") : QStringLiteral("窗口 %1%").arg(qRound(scale * 100)));
-    }
-    if (requested) video_->setFocus();
-}
-
-void MainWindow::toggleFullscreen()
-{
-    if (!isFullScreen()) {
-        enterFullscreen(false);
-    } else if (fullscreenWithControls_ || restoreFullscreenWithControls_) {
-        restoreFullscreenWithControls_ = fullscreenWithControls_;
-        fullscreenWithControls_ = !fullscreenWithControls_;
-        updateFullscreenControls();
-    } else {
-        leaveFullscreen();
-    }
-    video_->setFocus();
-}
-
-void MainWindow::toggleMaximize()
-{
-    if (isImmersiveFullscreen()) {
-        fullscreenWithControls_ = true;
-        restoreFullscreenWithControls_ = false;
-        updateFullscreenControls();
-    } else if (isFullScreen()) {
-        leaveFullscreen();
-    } else if (isMaximized()) {
-        showNormal();
-    } else {
-        enterFullscreen(true);
-    }
-    video_->setFocus();
-}
-
-void MainWindow::enterFullscreen(bool withControls)
-{
-    // On Windows, Qt can report a different normal rectangle after the native frame changes.
-    geometryBeforeFullscreen_ = windowedGeometry();
-    wasMaximized_ = isMaximized();
-    fullscreenWithControls_ = withControls;
-    restoreFullscreenWithControls_ = false;
-    showFullScreen();
-}
-
-void MainWindow::leaveFullscreen()
-{
-    if (wasMaximized_) showMaximized();
-    else showNormal();
-}
-
-void MainWindow::updateFullscreenControls()
-{
-    const bool immersive = isImmersiveFullscreen();
-    actions_->setFullscreen(immersive);
-    updateWindowButtons();
-    hideTimer_.stop();
-    const bool show = !immersive || state_ == Player::State::Error || surface_->property("resumePending").toBool();
-    topBar_->setVisible(show);
-    controls_->setVisible(show);
-    if (show) {
-        unsetCursor();
-        if (immersive) hideTimer_.start();
-    } else {
-        setCursor(Qt::BlankCursor);
-    }
+    windowSize_->setPolicy(policy, scale);
 }
 
 void MainWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
-    if (!actions_) return;
+    if (!fullscreen_) return;
     if (event->type() == QEvent::WindowStateChange) {
         const bool fullscreen = isFullScreen();
         if (!fullscreen && isVisible() && !isMinimized()) enableResizeFrame();
-        auto *layout = static_cast<QVBoxLayout *>(centralWidget()->layout());
-        if (fullscreen && layout->indexOf(topBar_) >= 0) {
-            layout->removeWidget(topBar_);
-            topBar_->setGeometry(0, 0, centralWidget()->width(), topBar_->height());
-        } else if (!fullscreen && layout->indexOf(topBar_) < 0) layout->insertWidget(0, topBar_);
-        surface_->setFullscreen(fullscreen, fullscreen ? topBar_->height() : 0);
-        playlistHost_->setFullscreen(fullscreen);
-        updateFullscreenControls();
-        if (!fullscreen && !isMaximized() && !isMinimized() && videoResizeDeferred_)
-            scheduleVideoResize();
+        fullscreen_->windowStateChanged();
+        if (!fullscreen && !isMaximized() && !isMinimized()) windowSize_->resumeResize();
     }
-    if (event->type() == QEvent::ActivationChange) {
-        if (!isActiveWindow()) {
-            unsetCursor();
-            hideTimer_.stop();
-            video_->cancelInput();
-            controls_->cancelSeekPreview();
-        } else if (isImmersiveFullscreen()) {
-            if (topBar_->isVisible() || controls_->isVisible()) hideTimer_.start();
-            else setCursor(Qt::BlankCursor);
-        }
-    }
+    if (event->type() == QEvent::ActivationChange) fullscreen_->activationChanged();
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
         actions_->refreshIcons(); if (controls_) controls_->refreshIcons();
     }
@@ -828,10 +554,9 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
     static_cast<WindowTitle *>(title_)->setTitle(file.isEmpty() ? QCoreApplication::applicationName() : file);
     updateRateLabel();
     if (state != Player::State::Loaded) {
-        cancelVideoResize();
+        windowSize_->setVideoSize({});
         audioAvailable_ = false;
         controls_->cancelSeekPreview(); video_->cancelInput(); zoomLabel_->hide();
-        videoSize_ = {};
         updateRotation();
         video_->setVideoSize({});
     }
@@ -857,7 +582,7 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
         break;
     case Player::State::Error:
         surface_->showOsd("error", QStringLiteral("无法打开文件：%1\n%2").arg(file, error), 4000);
-        revealControls();
+        fullscreen_->revealControls();
         break;
     }
 }
@@ -866,7 +591,7 @@ void MainWindow::updatePresentation()
 {
     const bool loaded = state_ == Player::State::Loaded;
     const bool replayable = !path_.isEmpty() && (state_ == Player::State::Ended || state_ == Player::State::Idle);
-    actions_->setMediaState(loaded, paused_, replayable, loaded && !videoSize_.isEmpty(), state_ == Player::State::Error);
+    actions_->setMediaState(loaded, paused_, replayable, loaded && windowSize_->hasVideo(), state_ == Player::State::Error);
     if (!loaded && playlist_->model().rowCount() && state_ == Player::State::Idle) actions_->get(PlayerActions::PlayPause)->setEnabled(true);
     actions_->get(PlayerActions::Stop)->setEnabled(loaded || state_ == Player::State::Loading);
     updateFraming();
@@ -897,70 +622,6 @@ void MainWindow::gotoTime()
 
 void MainWindow::showShortcuts() { PlaybackDialogs::shortcuts(QApplication::activeWindow() ? QApplication::activeWindow() : this, *actions_); }
 
-void MainWindow::revealControls()
-{
-    if (!isImmersiveFullscreen()) return;
-    topBar_->show(); topBar_->raise(); controls_->show(); controls_->raise(); unsetCursor(); hideTimer_.start();
-}
-
-bool MainWindow::fullscreenControlsBusy() const
-{
-    return !isActiveWindow() || QApplication::activePopupWidget() || QApplication::activeModalWidget()
-        || controls_->seekPreviewActive() || video_->gestureActive() || playlistHost_->overlayVisible()
-        || surface_->property("resumePending").toBool() || state_ == Player::State::Error;
-}
-
-QWidget *MainWindow::fullscreenBarAt(QPoint globalPosition) const
-{
-    const auto point = centralWidget()->mapFromGlobal(globalPosition);
-    const auto bounds = centralWidget()->rect();
-    if (!bounds.contains(point)) {
-        // High-DPI rounding can place the last physical pixel one logical pixel outside the window.
-        if (!bounds.adjusted(-1, -1, 1, 1).contains(point)) return nullptr;
-        const auto monitor = MonitorFromWindow(reinterpret_cast<HWND>(winId()), MONITOR_DEFAULTTONULL);
-        POINT cursor{};
-        if (!monitor || !GetCursorPos(&cursor) || MonitorFromPoint(cursor, MONITOR_DEFAULTTONULL) != monitor)
-            return nullptr;
-    }
-    if (point.y() < topBar_->height()) return topBar_;
-    if (point.y() >= bounds.height() - controls_->height()) return controls_;
-    return nullptr;
-}
-
-void MainWindow::updateFullscreenHover(QPoint globalPosition, Qt::MouseButtons buttons)
-{
-    if (!isImmersiveFullscreen()) return;
-    const auto *hoveredBar = fullscreenBarAt(globalPosition);
-    const bool canHide = buttons == Qt::NoButton && !fullscreenControlsBusy();
-    const auto updateBar = [this, canHide](QWidget *bar, bool hovered) {
-        if (hovered) {
-            bar->show();
-            bar->raise();
-        } else if (canHide && bar->isVisible()) {
-            const auto *focus = QApplication::focusWidget();
-            if (focus && bar->isAncestorOf(focus)) video_->setFocus(Qt::MouseFocusReason);
-            bar->hide();
-        }
-    };
-    updateBar(topBar_, hoveredBar == topBar_);
-    updateBar(controls_, hoveredBar == controls_);
-    unsetCursor();
-    hideTimer_.start();
-}
-
-void MainWindow::hideControls()
-{
-    if (!isImmersiveFullscreen()) return;
-    auto *focus = QApplication::focusWidget();
-    const bool controlFocus = focus && (controls_->isAncestorOf(focus) || topBar_->isAncestorOf(focus));
-    const auto *hoveredBar = fullscreenBarAt(QCursor::pos());
-    const bool pointerInControls = hoveredBar && hoveredBar->isVisible();
-    if (fullscreenControlsBusy() || controlFocus || pointerInControls || QApplication::mouseButtons() != Qt::NoButton) {
-        hideTimer_.start(); return;
-    }
-    topBar_->hide(); controls_->hide(); setCursor(Qt::BlankCursor);
-}
-
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
     if ((object == video_ || object == surface_) && event->type() == QEvent::ContextMenu) {
@@ -972,7 +633,7 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
         if (video_->rect().contains(video_->mapFromGlobal(point)) && !onControls) {
             video_->cancelInput();
             video_->setFocus(Qt::PopupFocusReason);
-            revealControls();
+            fullscreen_->revealControls();
             // Qt fades the Windows popup by changing its opacity on the GUI thread.
             const bool animated = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
             if (animated) QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
@@ -982,7 +643,6 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
             return true;
         }
     }
-    if (object == watchedWindow_ && event->type() == QEvent::DevicePixelRatioChange) scheduleVideoResize();
     if (object == topBar_ && event->type() == QEvent::Resize) updateTopBarLayout();
     auto *widget = qobject_cast<QWidget *>(object);
     if (event->type() == QEvent::Show && widget && widget->windowType() == Qt::Popup
@@ -997,42 +657,10 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
     }
     if (isFullScreen() && (object == topBar_ || object == title_) && event->type() == QEvent::MouseButtonDblClick
         && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
-        toggleMaximize();
+        fullscreen_->toggleMaximize();
         return true;
     }
-    if (topBar_ && isFullScreen() && widget && widget->window() == this) {
-        switch (event->type()) {
-        case QEvent::Resize:
-            if (widget == centralWidget()) topBar_->resize(centralWidget()->width(), topBar_->height());
-            break;
-        case QEvent::MouseMove: {
-            const auto *mouse = static_cast<QMouseEvent *>(event);
-            updateFullscreenHover(mouse->globalPosition().toPoint(), mouse->buttons());
-            break;
-        }
-        case QEvent::Leave:
-            if (widget == this) updateFullscreenHover(QCursor::pos(), QApplication::mouseButtons());
-            break;
-        case QEvent::MouseButtonRelease: {
-            if (!isImmersiveFullscreen()) break;
-            const auto *mouse = static_cast<QMouseEvent *>(event);
-            QWidget *bar = nullptr;
-            if (topBar_->isAncestorOf(widget)) bar = topBar_;
-            else if (controls_->isAncestorOf(widget)) bar = controls_;
-            if (bar && mouse->buttons() == Qt::NoButton
-                && !bar->rect().contains(bar->mapFromGlobal(mouse->globalPosition().toPoint()))) {
-                // Let the slider finish its drag before deciding whether to hide the bar.
-                QTimer::singleShot(0, this, [this] { updateFullscreenHover(QCursor::pos(), QApplication::mouseButtons()); });
-            }
-            break;
-        }
-        case QEvent::MouseButtonPress:
-        case QEvent::Wheel:
-        case QEvent::KeyPress:
-            revealControls(); break;
-        default: break;
-        }
-    }
+    fullscreen_->handleEvent(widget, event);
     return QMainWindow::eventFilter(object, event);
 }
 
@@ -1043,188 +671,28 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 
 void MainWindow::dropEvent(QDropEvent *event)
 {
-    event->acceptProposedAction(); revealControls();
-    ingestUrls(event->mimeData()->urls(), !event->modifiers().testFlag(Qt::ControlModifier));
-}
-
-void MainWindow::setupPlaylist()
-{
-    playlist_ = new PlaylistController(player_, this); playlist_->setObjectName("playlistController");
-    panel_ = new PlaylistPanel(playlist_->model(), *actions_);
-    playlistHost_ = new PlaylistHost(*this, *centralWidget(), *splitter_, panel_, *topBar_, *controls_);
-    scanner_ = new FolderScanner(this); scanner_->setObjectName("folderScanner");
-    actions_->attachPlaylist(*playlistHost_->window(), *panel_->view());
-    const auto action = [this](PlayerActions::Id id) { return actions_->get(id); };
-    connect(action(PlayerActions::Add), &QAction::triggered, this, [this] { openFiles(true); });
-    connect(action(PlayerActions::OpenPlaylistFile), &QAction::triggered, this, [this] { openPlaylistFile(false); });
-    connect(action(PlayerActions::AppendPlaylistFile), &QAction::triggered, this, [this] { openPlaylistFile(true); });
-    connect(action(PlayerActions::ExportPlaylistFile), &QAction::triggered, this, &MainWindow::exportPlaylistFile);
-    connect(action(PlayerActions::AddFolder), &QAction::triggered, this, &MainWindow::addFolder);
-    connect(action(PlayerActions::CancelScan), &QAction::triggered, scanner_, &FolderScanner::cancel);
-    connect(action(PlayerActions::Previous), &QAction::triggered, playlist_, &PlaylistController::previous);
-    connect(action(PlayerActions::Next), &QAction::triggered, playlist_, &PlaylistController::next);
-    connect(action(PlayerActions::Playlist), &QAction::triggered, playlistHost_, &PlaylistHost::toggle);
-    connect(action(PlayerActions::PlaylistMode), &QAction::triggered, this, [this] { playlistHost_->setDetached(!playlistHost_->detached()); });
-    connect(action(PlayerActions::ClosePlaylist), &QAction::triggered, this, [this] { playlistHost_->setVisible(false); });
-    connect(action(PlayerActions::QueuePlay), &QAction::triggered, this, [this] { playlist_->play(panel_->selectedId()); });
-    connect(action(PlayerActions::QueueRemove), &QAction::triggered, this, [this] { playlist_->remove(panel_->selectedIds()); });
-    connect(action(PlayerActions::QueueUp), &QAction::triggered, this, [this] { playlist_->model().moveSelected(panel_->selectedIds(), -1); });
-    connect(action(PlayerActions::QueueDown), &QAction::triggered, this, [this] { playlist_->model().moveSelected(panel_->selectedIds(), 1); });
-    connect(action(PlayerActions::QueueClear), &QAction::triggered, playlist_, &PlaylistController::clear);
-    for (auto repeatMode : {RepeatMode::None, RepeatMode::One, RepeatMode::All})
-        connect(actions_->repeatModeAction(repeatMode), &QAction::triggered, this, [this, repeatMode] {
-            playlist_->setPlaybackOrder(repeatMode, playlist_->shuffleEnabled());
-        });
-    connect(action(PlayerActions::OrderRandom), &QAction::triggered, this, [this] {
-        playlist_->setPlaybackOrder(RepeatMode::All, true);
-    });
-    connect(action(PlayerActions::RepeatCycle), &QAction::triggered, playlist_, &PlaylistController::cycleRepeatMode);
-    connect(action(PlayerActions::ShuffleToggle), &QAction::triggered, this, [this](bool checked) {
-        playlist_->setPlaybackOrder(playlist_->repeatMode(), checked);
-    });
-    connect(actions_, &PlayerActions::playlistSortRequested, playlist_, &PlaylistController::sortItems);
-    connect(action(PlayerActions::SortAgain), &QAction::triggered, this, [this] { playlist_->sortItems(playlist_->lastSort()); });
-    connect(action(PlayerActions::ReverseQueue), &QAction::triggered, playlist_, &PlaylistController::reverseItems);
-    connect(action(PlayerActions::ShuffleQueue), &QAction::triggered, playlist_, &PlaylistController::shuffleItems);
-    connect(action(PlayerActions::CancelSort), &QAction::triggered, playlist_, &PlaylistController::cancelSort);
-    connect(playlist_, &PlaylistController::sortChanged, this, [this] {
-        actions_->setPlaylistSortState(playlist_->lastSort(), playlist_->model().rowCount());
-        panel_->setSortOrder(playlist_->appliedSort());
-    });
-    connect(playlist_, &PlaylistController::sortProgress, panel_, &PlaylistPanel::setSortProgress);
-    connect(playlist_, &PlaylistController::sortProgress, this, [this](int, int total) {
-        actions_->get(PlayerActions::CancelSort)->setEnabled(total > 0);
-    });
-    connect(playlist_, &PlaylistController::changed, this, [this] { updatePlaylistActions(); updatePresentation(); });
-    connect(playlist_, &PlaylistController::selectItem, panel_, &PlaylistPanel::select);
-    connect(playlist_, &PlaylistController::message, this, [this](const QString &text) { surface_->showOsd("queue", text, 3000); });
-    connect(panel_, &PlaylistPanel::selectionChanged, this, &MainWindow::updatePlaylistActions);
-    connect(panel_, &PlaylistPanel::playItem, playlist_, &PlaylistController::play);
-    connect(panel_, &PlaylistPanel::filesDropped, this, [this](const QList<QUrl> &urls, int row) { ingestUrls(urls, false, row); });
-    connect(playlistHost_, &PlaylistHost::changed, this, &MainWindow::updatePlaylistActions);
-    connect(&playlist_->model(), &QAbstractItemModel::modelAboutToBeReset, scanner_, &FolderScanner::cancel);
-    connect(scanner_, &FolderScanner::busyChanged, panel_, &PlaylistPanel::setScanning);
-    connect(scanner_, &FolderScanner::busyChanged, this, [this](bool busy) { actions_->get(PlayerActions::CancelScan)->setEnabled(busy); });
-    connect(scanner_, &FolderScanner::canceled, this, [this] {
-        folderDrop_.reset();
-        surface_->showOsd("queue", QStringLiteral("已取消文件夹扫描"));
-    });
-    connect(scanner_, &FolderScanner::completed, this, [this](const QStringList &paths, int ignored) {
-        if (const auto drop = std::exchange(folderDrop_, std::nullopt)) {
-            if (paths.isEmpty()) {
-                surface_->showOsd("drop", QStringLiteral("文件夹中没有可导入的视频。"), 3000);
-                return;
-            }
-            if (!playlist_->addFiles(paths, drop->replace, playlist_->model().rowOf(drop->beforeId)).isEmpty()) {
-                playlistHost_->setVisible(true, false);
-                if (QApplication::activeWindow() == this) video_->setFocus();
-            }
-            return;
-        }
-        if (!paths.isEmpty()) { playlist_->addFiles(paths, false); playlistHost_->setVisible(true, false); }
-        surface_->showOsd("queue", QStringLiteral("扫描到 %1 个媒体文件，忽略 %2 个其他或不可读文件。").arg(paths.size()).arg(ignored), 3000);
-    });
-    action(PlayerActions::CancelScan)->setEnabled(false);
-    updatePlaylistActions();
-}
-
-void MainWindow::updatePlaylistActions()
-{
-    if (!panel_ || !playlistHost_) return;
-    const auto selected = panel_->selectedIds(); const auto &model = playlist_->model();
-    actions_->get(PlayerActions::Previous)->setEnabled(playlist_->canPrevious());
-    actions_->get(PlayerActions::Next)->setEnabled(playlist_->canNext());
-    actions_->setPlaybackOrderState(playlist_->repeatMode(), playlist_->shuffleEnabled());
-    actions_->setPlaylistSortState(playlist_->lastSort(), model.rowCount());
-    actions_->get(PlayerActions::QueuePlay)->setEnabled(!selected.isEmpty());
-    actions_->get(PlayerActions::QueueRemove)->setEnabled(!selected.isEmpty());
-    actions_->get(PlayerActions::QueueClear)->setEnabled(model.rowCount() > 0);
-    actions_->get(PlayerActions::ExportPlaylistFile)->setEnabled(model.rowCount() > 0);
-    bool up = false, down = false;
-    if (!panel_->filtered()) {
-        for (auto id : selected) {
-            const int row = model.rowOf(id);
-            up |= row > 0 && !selected.contains(model.idAt(row - 1));
-            down |= row + 1 < model.rowCount() && !selected.contains(model.idAt(row + 1));
-        }
-    }
-    actions_->get(PlayerActions::QueueUp)->setEnabled(up); actions_->get(PlayerActions::QueueDown)->setEnabled(down);
-    actions_->get(PlayerActions::Playlist)->setChecked(playlistHost_->visible());
-    actions_->get(PlayerActions::ClosePlaylist)->setEnabled(playlistHost_->visible());
-    auto *mode = actions_->get(PlayerActions::PlaylistMode);
-    const bool detached = playlistHost_->detached();
-    mode->setText(detached ? QStringLiteral("停靠回主窗口") : QStringLiteral("独立窗口"));
-    mode->setProperty("iconName", detached ? "panel-right-open" : "panel-right-close");
-    actions_->refreshIcons();
-}
-
-void MainWindow::openPlaylistFile(bool append)
-{
-    auto *owner = QApplication::activeWindow() ? QApplication::activeWindow() : this;
-    const auto path = QFileDialog::getOpenFileName(owner, append ? QStringLiteral("追加片单") : QStringLiteral("打开片单"), {}, playlistFileFilter);
-    if (!path.isEmpty() && !playlist_->importPlaylist(path, !append).isEmpty()) playlistHost_->setVisible(true, false);
-}
-
-void MainWindow::exportPlaylistFile()
-{
-    auto *owner = QApplication::activeWindow() ? QApplication::activeWindow() : this;
-    QFileDialog dialog(owner, QStringLiteral("导出片单"), {}, playlistFileFilter);
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix("m3u8");
-    if (dialog.exec() != QDialog::Accepted) return;
-    const auto path = dialog.selectedFiles().value(0);
-    if (QFileInfo(path).suffix().compare(QStringLiteral("m3u8"), Qt::CaseInsensitive) != 0) {
-        surface_->showOsd("queue", QStringLiteral("请使用 .m3u8 作为片单扩展名。"), 3000);
-        return;
-    }
-    playlist_->exportPlaylist(path);
-}
-
-void MainWindow::addFolder()
-{
-    auto *owner = QApplication::activeWindow() ? QApplication::activeWindow() : this;
-    const QString folder = QFileDialog::getExistingDirectory(owner, QStringLiteral("添加文件夹（不含子文件夹）"));
-    if (!folder.isEmpty()) { playlistHost_->setVisible(true, false); scanner_->start(folder); }
-}
-
-void MainWindow::ingestUrls(const QList<QUrl> &urls, bool replace, int row)
-{
-    QStringList paths;
-    for (const auto &url : urls) {
-        if (url.isLocalFile()) paths.append(url.toLocalFile());
-    }
-    const auto ignored = urls.size() - paths.size();
-    if (ignored) surface_->showOsd("drop", QStringLiteral("已跳过 %1 个非本地路径。").arg(ignored), 3000);
-    if (std::ranges::any_of(paths, [](const QString &path) { return QFileInfo(path).isDir(); })) {
-        scanner_->startDrop(paths);
-        folderDrop_ = FolderDrop{replace, playlist_->model().idAt(row)};
-        return;
-    }
-    ingestPaths(paths, replace, row);
+    event->acceptProposedAction(); fullscreen_->revealControls();
+    playlistControls_->ingestUrls(event->mimeData()->urls(), !event->modifiers().testFlag(Qt::ControlModifier));
 }
 
 void MainWindow::ingestPaths(const QStringList &paths, bool replace, int row)
 {
-    if (paths.isEmpty()) return;
-    const auto added = replace ? playlist_->openFiles(paths, relatedVideoMode_) : playlist_->addFiles(paths, false, row);
-    if (added.isEmpty()) return;
-    if (added.size() > 1 || !replace) playlistHost_->setVisible(true, false);
-    if (QApplication::activeWindow() == this) video_->setFocus();
+    playlistControls_->ingestPaths(paths, replace, row);
+}
+
+RelatedVideoMode MainWindow::relatedVideoMode() const
+{
+    return playlistControls_->relatedVideoMode();
 }
 
 void MainWindow::setRelatedVideoMode(RelatedVideoMode mode)
 {
-    if (relatedVideoMode_ == mode) return;
-    relatedVideoMode_ = mode;
-    playlist_->cancelRelatedScan();
+    playlistControls_->setRelatedVideoMode(mode);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     actions_->get(PlayerActions::ControlWindowToggle)->setChecked(false);
-    scanner_->cancel();
-    playlist_->cancelRelatedScan();
-    playlist_->cancelSort();
-    playlistHost_->shutdown();
+    playlistControls_->shutdown();
     QMainWindow::closeEvent(event);
 }

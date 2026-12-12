@@ -1,4 +1,4 @@
-#include "mediastate.h"
+#include "playback/mediastate.h"
 
 #include <QApplication>
 #include <QElapsedTimer>

@@ -1,10 +1,10 @@
 #include "controlwindow.h"
-#include "playbackdialogs.h"
-#include "player.h"
-#include "playeractions.h"
-#include "settingsstore.h"
-#include "theme.h"
-#include "videowidget.h"
+#include "ui/dialogs/playbackdialogs.h"
+#include "playback/player.h"
+#include "ui/actions/playeractions.h"
+#include "ui/window/windowsizing.h"
+#include "ui/theme.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -444,7 +444,7 @@ void ControlWindow::ensureOnScreen()
     for (auto *screen : QGuiApplication::screens()) areas.append(screen->availableGeometry());
     const QRect frame = frameGeometry();
     const QSize margins = frame.size() - size();
-    const QRect visible = SettingsStore::visibleGeometry(frame, areas, minimumSize().expandedTo(minimumSizeHint()) + margins);
+    const QRect visible = visibleWindowGeometry(frame, areas, minimumSize().expandedTo(minimumSizeHint()) + margins);
     if (visible.size() != frame.size()) resize(visible.size() - margins);
     if (visible.topLeft() != frame.topLeft()) move(visible.topLeft());
 }

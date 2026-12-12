@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QVariant>
+struct PlayerMenus;
 class Player;
 class PlayerActions;
 class VideoWidget;
@@ -16,9 +17,10 @@ class MediaControls final : public QObject
 {
     Q_OBJECT
 public:
-    MediaControls(Player &player, PlayerActions &actions, VideoWidget &video, VideoSurface &surface, ControlBar &bar, QMainWindow &window);
+    MediaControls(Player &player, PlayerActions &actions, VideoWidget &video, VideoSurface &surface,
+                  ControlBar &bar, QMainWindow &window, const PlayerMenus &menus);
     void refresh();
-    QMenu &chapterMenu() const { return *chaptersMenu_; }
+    void setCaptureDirectory(const QString &directory);
     void setAlwaysOnTop(bool enabled);
     QVariantMap information() const;
 signals:

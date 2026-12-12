@@ -2,7 +2,7 @@
 #include "folderscanner.h"
 #include "metadataprobe.h"
 #include "playlistmodel.h"
-#include "player.h"
+#include "playback/player.h"
 #include "relatedvideomode.h"
 #include "repeatmode.h"
 #include <QObject>

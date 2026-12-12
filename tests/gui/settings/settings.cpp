@@ -1,12 +1,12 @@
 #include "settingsini.h"
-#include "captureservice.h"
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "playlisthost.h"
-#include "sessioncontroller.h"
-#include "settingsdialog.h"
-#include "theme.h"
-#include "videowidget.h"
+#include "capture/captureservice.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "ui/playlist/playlisthost.h"
+#include "app/sessioncontroller.h"
+#include "ui/dialogs/settingsdialog.h"
+#include "ui/theme.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -216,7 +216,7 @@ void ui(const QDir &output, const QString &mediaPath)
         buttons.button(QDialogButtonBox::Apply)->click();
     });
     const auto captureDefaults = s.settings.load();
-    require(captureDefaults.captureDirectory == SettingsStore::defaults().captureDirectory && captureDefaults.audioLanguages == "eng"
+    require(captureDefaults.captureDirectory == Preferences::defaults().captureDirectory && captureDefaults.audioLanguages == "eng"
         && captureDefaults.recordHistory && captureDefaults.resumePolicy == 1 && captureDefaults.subtitleScale == 1.5 && captureDefaults.speed == 2
         && captureDefaults.shortcuts.value("play.toggle").toStringList() == QStringList{"Ctrl+O"} && readFile(s.history.fileName()) == recorded,
         "capture page reset affects only the capture directory");

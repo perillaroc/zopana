@@ -1,12 +1,12 @@
-#include "captureservice.h"
-#include "controlwindow.h"
-#include "mainwindow.h"
-#include "playbackdialogs.h"
-#include "playeractions.h"
-#include "playlistcontroller.h"
-#include "sessioncontroller.h"
-#include "settingsdialog.h"
-#include "videowidget.h"
+#include "capture/captureservice.h"
+#include "ui/controls/controlwindow.h"
+#include "ui/mainwindow.h"
+#include "ui/dialogs/playbackdialogs.h"
+#include "ui/actions/playeractions.h"
+#include "playlist/playlistcontroller.h"
+#include "app/sessioncontroller.h"
+#include "ui/dialogs/settingsdialog.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>

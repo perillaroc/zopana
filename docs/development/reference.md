@@ -37,21 +37,30 @@
 
 ## 源码布局
 
-正式程序和实验工具链接共享的 `zopana_core` 静态库。根目录的 `CMakeLists.txt` 管理应用入口、依赖和可选验证工具。`src/CMakeLists.txt` 定义核心库，libmpv SDK 通过 `MPV_ROOT` 引用。
+根目录的 `CMakeLists.txt` 负责应用入口、Qt 和 libmpv 依赖，以及可选的测试。播放器与 C++ 测试程序共用 `zopana_core` 静态库。新增实现文件时，在 `src/CMakeLists.txt` 的相应分组登记。同目录可以直接引用头文件名，跨目录从 `src/` 开始写相对路径，例如 `#include "playback/player.h"`。
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/main.cpp` | 启动主窗口和播放器，或按内部工作模式读取列表元数据。 |
-| `src/ui/` | 主窗口、共享 QAction、控制栏、视频状态页、主题、快捷键帮助及媒体菜单。 |
+| `src/main.cpp` | 启动播放器和会话，或进入列表元数据工作进程。 |
+| `src/buildinfo.h` | 声明由 CMake 生成的版本信息，“关于”对话框和发布测试共用。 |
+| `src/app/` | `SessionController` 管理偏好和窗口恢复。`PlaybackSession` 协调进度记录、断点续播、跳略播放与播完后的列表推进。 |
 | `src/playback/` | libmpv 生命周期、异步命令、按文件处理的事件和轨道状态。 |
 | `src/video/` | 视频区输入和 OpenGL 渲染，计算适窗、指针锚点及拖动边界。 |
-| `src/playlist/` | 播放队列、播放顺序、停靠与独立列表，以及可取消的文件夹扫描、列表排序和元数据探测。 |
+| `src/playlist/` | 队列模型、播放顺序、媒体文件识别、片单读写、文件夹扫描、排序和元数据探测。 |
 | `src/capture/` | 完整画面和当前取景截图、后台编码及截图版本校验。 |
-| `src/settings/` | INI 配置、快捷键编辑、窗口记忆、最近文件和断点续播。 |
+| `src/settings/` | 偏好默认值、设置编辑合并、INI 配置与历史 JSON 读写。 |
+| `src/ui/` | 主窗口组装各组件、处理 Windows 原生窗口消息，并管理主题。 |
+| `src/ui/actions/` | 共享动作、快捷键、菜单树构建和菜单绘制。 |
+| `src/ui/controls/` | 播放控制栏、控制小窗、音轨、字幕和截图操作。 |
+| `src/ui/dialogs/` | 设置、关于、跳转时间和快捷键帮助对话框。 |
+| `src/ui/playlist/` | 列表面板、行样式、停靠与浮动窗口、操作绑定和拖放导入。 |
+| `src/ui/window/` | 视频区覆盖层、续播提示、全屏交互、跨屏窗口定位和按视频尺寸调整窗口。 |
 | `tests/headless/` | 无窗口运行的存储、播放规则、播放列表、资源与便携包检查。 |
 | `tests/gui/` | 使用桌面的播放、输入、渲染和便携包启动检查。`manual/` 保存人工验收清单。 |
 | `tests/fixtures/` | 窗口测试使用的媒体生成器。 |
 | `packaging/` | Windows 便携包脚本、随包说明和第三方依赖来源。 |
+
+界面组件由 `MainWindow` 组装。`buildPlayerMenus` 返回动态子菜单的引用，`sessionUi()` 提供会话所需的组件引用。新增组件时沿用显式传递的方式。测试仍可通过控件的 `objectName` 定位窗口元素。修改播放列表时，队列规则放在 `PlaylistController`，列表操作与界面状态同步放在 `PlaylistControls`。
 
 构建配置、素材路径和 CTest 入口见[运行测试](./build.md#tests)。
 

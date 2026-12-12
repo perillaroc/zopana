@@ -1,5 +1,5 @@
 #include "checks.h"
-#include "playlistmodel.h"
+#include "playlist/playlistmodel.h"
 #include <QAbstractItemModelTester>
 #include <QMimeData>
 
@@ -17,6 +17,8 @@ void runChecks(const QDir &dir)
     model.setCurrent(ids[1]); QPersistentModelIndex selected(model.index(1));
     model.moveRows({}, 1, 1, {}, 3);
     expect("row movement preserves stable current and persistent selection", selected.row() == 2 && model.currentId() == ids[1] && selected.data(PlaylistModel::IdRole).toULongLong() == ids[1]);
+    expect("current role follows the item after a move", selected.data(PlaylistModel::CurrentRole).toBool()
+        && !model.index(1).data(PlaylistModel::CurrentRole).toBool());
     auto *mime = model.mimeData({model.index(2)});
     QMimeData transport; transport.setData("application/x-zopana-item", mime->data("application/x-zopana-item"));
     expect("single drag survives native MIME transport", model.dropMimeData(&transport, Qt::MoveAction, 0, 0, {}) && model.idAt(0) == ids[1]); delete mime;

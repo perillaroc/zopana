@@ -70,13 +70,9 @@ void SettingsStore::setApplicationIdentity()
 {
     QCoreApplication::setOrganizationName("zopana"); QCoreApplication::setApplicationName("zopana");
 }
-Preferences SettingsStore::defaults()
-{
-    Preferences p; p.captureDirectory = QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath("zopana"); return p;
-}
 Preferences SettingsStore::load()
 {
-    Preferences p=defaults(); QSettings s(fileName(),QSettings::IniFormat); s.sync();
+    Preferences p=Preferences::defaults(); QSettings s(fileName(),QSettings::IniFormat); s.sync();
     const auto number=[&](const char *key,double fallback,double low,double high) { bool ok=false; const double n=s.value(key,fallback).toDouble(&ok); return ok && std::isfinite(n) && n>=low && n<=high ? n : fallback; };
     const auto integer = [&](const char *key, int fallback, int low, int high) {
         bool ok = false;
@@ -195,16 +191,4 @@ QString SettingsStore::write(const Preferences &p) const
     const auto bytes=success?encoded.readAll():QByteArray();
     const bool saved=success && encoded.error()==QFileDevice::NoError && destination.write(bytes)==bytes.size() && destination.commit();
     return saved ? QString() : QStringLiteral("设置保存失败：%1").arg(fileName());
-}
-QRect SettingsStore::visibleGeometry(QRect requested,const QList<QRect> &screens,QSize minimum)
-{
-    if(screens.isEmpty()) return requested;
-    QRect area=screens.first(); int best=0;
-    for(const auto &screen:screens) { const auto overlap=screen.intersected(requested); const int size=overlap.width()*overlap.height(); if(size>best) { best=size; area=screen; } }
-    area.setTop(area.top()+qMin(32,area.height()/10));
-    if(!requested.isValid()) requested=QRect(area.center()-QPoint(minimum.width()/2,minimum.height()/2),minimum);
-    requested.setSize(requested.size().expandedTo(minimum).boundedTo(area.size().expandedTo(minimum)));
-    requested.moveLeft(qBound(area.left(),requested.left(),qMax(area.left(),area.right()-requested.width()+1)));
-    requested.moveTop(qBound(area.top(),requested.top(),qMax(area.top(),area.bottom()-requested.height()+1)));
-    return requested;
 }

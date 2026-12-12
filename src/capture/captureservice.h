@@ -1,6 +1,6 @@
 #pragma once
-#include "player.h"
-#include "videowidget.h"
+#include "playback/player.h"
+#include "video/videowidget.h"
 
 #include <QObject>
 #include <QImage>

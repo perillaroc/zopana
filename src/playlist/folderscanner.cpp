@@ -1,5 +1,5 @@
 #include "folderscanner.h"
-#include "playlistmodel.h"
+#include "mediafiles.h"
 #include <QCollator>
 #include <QDirIterator>
 #include <QFileInfo>

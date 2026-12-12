@@ -1,5 +1,5 @@
 #include "checks.h"
-#include "folderscanner.h"
+#include "playlist/folderscanner.h"
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>

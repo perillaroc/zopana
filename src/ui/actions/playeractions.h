@@ -1,7 +1,7 @@
 #pragma once
 
-#include "playlistsort.h"
-#include "repeatmode.h"
+#include "playlist/playlistsort.h"
+#include "playlist/repeatmode.h"
 
 #include <QObject>
 #include <QPointer>

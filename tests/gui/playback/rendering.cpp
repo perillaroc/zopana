@@ -1,9 +1,9 @@
-#include "mainwindow.h"
-#include "player.h"
-#include "videowidget.h"
-#include "historystore.h"
-#include "sessioncontroller.h"
-#include "settingsstore.h"
+#include "ui/mainwindow.h"
+#include "playback/player.h"
+#include "video/videowidget.h"
+#include "settings/historystore.h"
+#include "app/sessioncontroller.h"
+#include "settings/settingsstore.h"
 
 #include <QApplication>
 #include <QAction>

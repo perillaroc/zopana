@@ -1,12 +1,13 @@
-#include "captureservice.h"
-#include "historystore.h"
-#include "mainwindow.h"
-#include "metadataprobe.h"
-#include "playeractions.h"
-#include "playlistcontroller.h"
-#include "playlisthost.h"
-#include "sessioncontroller.h"
-#include "videowidget.h"
+#include "capture/captureservice.h"
+#include "settings/historystore.h"
+#include "ui/mainwindow.h"
+#include "ui/window/windowsizing.h"
+#include "playlist/metadataprobe.h"
+#include "ui/actions/playeractions.h"
+#include "playlist/playlistcontroller.h"
+#include "ui/playlist/playlisthost.h"
+#include "app/sessioncontroller.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>

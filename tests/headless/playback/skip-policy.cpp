@@ -1,5 +1,5 @@
 #include "checks.h"
-#include "skippolicy.h"
+#include "playback/skippolicy.h"
 #include <limits>
 
 void runChecks(const QDir &)

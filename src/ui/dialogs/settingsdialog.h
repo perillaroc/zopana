@@ -1,7 +1,6 @@
 #pragma once
-#include "settingsstore.h"
+#include "settings/preferences.h"
 #include <QDialog>
-#include <QSet>
 #include <array>
 #include <functional>
 class PlayerActions;
@@ -16,19 +15,6 @@ class QSpinBox;
 class QStackedWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
-
-struct SettingsEdits {
-    QSet<QString> shortcuts;
-    bool captureDirectory = false, audioLanguages = false, subtitleLanguages = false;
-    bool recordHistory = false, resumePolicy = false;
-    bool relatedVideoMode = false;
-    bool seekSmallSeconds = false, seekMediumSeconds = false, seekLargeSeconds = false;
-    bool skipEnabled = false, introEnabled = false, outroEnabled = false;
-    bool introSeconds = false, outroSeconds = false;
-    bool userRotationDeg = false, resetViewOnOpen = false;
-    bool sizePolicy = false, lastVideoScale = false;
-    bool resetAll = false;
-};
 
 class SettingsDialog final : public QDialog
 {

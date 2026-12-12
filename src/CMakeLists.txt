@@ -13,33 +13,60 @@ add_custom_target(zopana_build_info
 )
 
 add_library(zopana_core STATIC
-    "${zopana_build_info_source}" ui/buildinfo.h
-    ui/aboutdialog.cpp ui/aboutdialog.h
-    ui/mainwindow.cpp ui/mainwindow.h ui/windowsizing.h
-    playback/player.cpp playback/player.h playback/skippolicy.h
-    video/viewgeometry.h
-    video/videowidget.cpp video/videowidget.h
-    ui/playeractions.cpp ui/playeractions.h
-    ui/playermenu.cpp ui/playermenu.h
-    ui/controlbar.cpp ui/controlbar.h
-    ui/controlwindow.cpp ui/controlwindow.h
-    ui/videosurface.cpp ui/videosurface.h
-    ui/theme.cpp ui/theme.h
-    ui/playbackdialogs.cpp ui/playbackdialogs.h
-    playlist/playlistmodel.cpp playlist/playlistmodel.h
-    playlist/playlistfile.cpp playlist/playlistfile.h
-    playlist/metadataprobe.cpp playlist/metadataprobe.h playlist/playlistmetadata.h playlist/playlistsort.h
-    playlist/playlistcontroller.cpp playlist/playlistcontroller.h playlist/repeatmode.h
-    playlist/playlistpanel.cpp playlist/playlistpanel.h
-    playlist/playlisthost.cpp playlist/playlisthost.h
-    playlist/folderscanner.cpp playlist/folderscanner.h playlist/relatedvideomode.h
-    playback/mediastate.h
-    ui/mediacontrols.cpp ui/mediacontrols.h
+    "${zopana_build_info_source}" buildinfo.h
+
+    app/playbacksession.cpp app/playbacksession.h
+    app/sessioncontroller.cpp app/sessioncontroller.h
+
     capture/captureservice.cpp capture/captureservice.h
-    settings/settingsstore.cpp settings/settingsstore.h
+
+    playback/mediastate.h
+    playback/player.cpp playback/player.h
+    playback/skippolicy.h
+
+    playlist/folderscanner.cpp playlist/folderscanner.h
+    playlist/mediafiles.cpp playlist/mediafiles.h
+    playlist/metadataprobe.cpp playlist/metadataprobe.h
+    playlist/playlistcontroller.cpp playlist/playlistcontroller.h
+    playlist/playlistfile.cpp playlist/playlistfile.h
+    playlist/playlistmetadata.h
+    playlist/playlistmodel.cpp playlist/playlistmodel.h
+    playlist/playlistsort.h
+    playlist/relatedvideomode.h
+    playlist/repeatmode.h
+
     settings/historystore.cpp settings/historystore.h
-    settings/sessioncontroller.cpp settings/sessioncontroller.h
-    settings/settingsdialog.cpp settings/settingsdialog.h
+    settings/preferences.cpp settings/preferences.h
+    settings/settingsstore.cpp settings/settingsstore.h
+
+    video/videowidget.cpp video/videowidget.h
+    video/viewgeometry.h
+
+    ui/mainwindow.cpp ui/mainwindow.h
+    ui/theme.cpp ui/theme.h
+
+    ui/actions/menubuilder.cpp ui/actions/menubuilder.h
+    ui/actions/playeractions.cpp ui/actions/playeractions.h
+    ui/actions/playermenu.cpp ui/actions/playermenu.h
+
+    ui/controls/controlbar.cpp ui/controls/controlbar.h
+    ui/controls/controlwindow.cpp ui/controls/controlwindow.h
+    ui/controls/mediacontrols.cpp ui/controls/mediacontrols.h
+
+    ui/dialogs/aboutdialog.cpp ui/dialogs/aboutdialog.h
+    ui/dialogs/playbackdialogs.cpp ui/dialogs/playbackdialogs.h
+    ui/dialogs/settingsdialog.cpp ui/dialogs/settingsdialog.h
+
+    ui/playlist/playlistcontrols.cpp ui/playlist/playlistcontrols.h
+    ui/playlist/playlisthost.cpp ui/playlist/playlisthost.h
+    ui/playlist/playlistpanel.cpp ui/playlist/playlistpanel.h
+
+    ui/window/fullscreencontroller.cpp ui/window/fullscreencontroller.h
+    ui/window/videosurface.cpp ui/window/videosurface.h
+    ui/window/windowsizecontroller.cpp ui/window/windowsizecontroller.h
+    ui/window/windowsizing.h
+    ui/window/windowwidgets.h
+
     ../resources/player.qrc
 )
 add_dependencies(zopana_core zopana_build_info)
@@ -47,11 +74,7 @@ set_target_properties(zopana_core PROPERTIES AUTOMOC ON AUTORCC ON)
 target_compile_features(zopana_core PUBLIC cxx_std_20)
 target_compile_options(zopana_core PRIVATE /utf-8)
 target_compile_definitions(zopana_core PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(zopana_core PUBLIC
-    "${CMAKE_CURRENT_SOURCE_DIR}/playback" "${CMAKE_CURRENT_SOURCE_DIR}/video"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui" "${CMAKE_CURRENT_SOURCE_DIR}/playlist" "${CMAKE_CURRENT_SOURCE_DIR}/capture"
-    "${CMAKE_CURRENT_SOURCE_DIR}/settings"
-)
+target_include_directories(zopana_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zopana_core PUBLIC Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg Qt6::Concurrent mpv::mpv)
 
 set(libmpv_license "${MPV_ROOT}/LICENSE.LGPL")

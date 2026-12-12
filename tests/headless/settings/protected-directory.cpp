@@ -1,5 +1,5 @@
 #include "checks.h"
-#include "settingsstore.h"
+#include "settings/settingsstore.h"
 #include <QFile>
 
 QByteArray readFile(const QString &path)

@@ -8,14 +8,6 @@
 
 class QRandomGenerator;
 
-namespace MediaFiles {
-const QStringList &mediaExtensions();
-bool media(const QString &path);
-bool video(const QString &path);
-bool subtitle(const QString &path);
-QString key(const QString &path);
-}
-
 class PlaylistModel final : public QAbstractListModel
 {
     Q_OBJECT
@@ -28,7 +20,7 @@ public:
         PlaylistMetadata metadata;
         std::optional<double> playbackDuration;
     };
-    enum Role { IdRole = Qt::UserRole + 1, PathRole, StatusRole, TitleRole, PlaybackDurationRole };
+    enum Role { IdRole = Qt::UserRole + 1, PathRole, StatusRole, TitleRole, PlaybackDurationRole, CurrentRole };
     explicit PlaylistModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(items_.size()); }
     QVariant data(const QModelIndex &index, int role) const override;

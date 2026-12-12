@@ -1,39 +1,16 @@
 #include "playlistmodel.h"
+#include "mediafiles.h"
+#include <QLocale>
 #include <QFileInfo>
 #include <QMimeData>
-#include <QFont>
-#include <QBrush>
-#include <QApplication>
 #include <QCollator>
 #include <QDateTime>
-#include <QPalette>
 #include <QRandomGenerator>
 #include <QSet>
 #include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <tuple>
-
-namespace MediaFiles {
-static const QStringList &videoExtensions()
-{
-    static const QStringList extensions{"mkv","mp4","mov","avi","webm","m4v","ts","m2ts","mpeg","mpg","wmv","flv"};
-    return extensions;
-}
-const QStringList &mediaExtensions()
-{
-    static const QStringList extensions = videoExtensions() + QStringList{"m4a","mp3","flac","wav","ogg","opus","aac","wma"};
-    return extensions;
-}
-bool media(const QString &path) { return mediaExtensions().contains(QFileInfo(path).suffix().toLower()); }
-bool video(const QString &path) { return videoExtensions().contains(QFileInfo(path).suffix().toLower()); }
-bool subtitle(const QString &path) { return QStringList{"srt","ass","ssa","vtt"}.contains(QFileInfo(path).suffix().toLower()); }
-QString key(const QString &path)
-{
-    const QFileInfo file(path); const QString canonical = file.canonicalFilePath();
-    return (canonical.isEmpty() ? file.absoluteFilePath() : canonical).toCaseFolded();
-}
-}
 
 namespace {
 QString details(const PlaylistModel::Item &item, bool reading)
@@ -77,8 +54,7 @@ QVariant PlaylistModel::data(const QModelIndex &index, int role) const
         return item.path + '\n' + details(item, item.id == readingMetadata_) + (item.error.isEmpty() ? QString() : '\n' + item.error);
     case Qt::AccessibleTextRole: return item.name + " " + item.status;
     case Qt::AccessibleDescriptionRole: return details(item, item.id == readingMetadata_);
-    case Qt::FontRole: { QFont font = qApp->font(); font.setBold(item.id == current_); return font; }
-    case Qt::ForegroundRole: if (item.id == current_) return QBrush(qApp->palette().color(QPalette::Highlight)); return {};
+    case CurrentRole: return item.id == current_;
     case IdRole: return QVariant::fromValue(item.id);
     case PathRole: return item.path;
     case StatusRole: return item.status;

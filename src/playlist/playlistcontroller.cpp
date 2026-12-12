@@ -1,4 +1,5 @@
 #include "playlistcontroller.h"
+#include "mediafiles.h"
 #include "playlistfile.h"
 #include <QFile>
 #include <QFileInfo>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mediastate.h"
+#include "playback/mediastate.h"
 
 #include <QWidget>
 

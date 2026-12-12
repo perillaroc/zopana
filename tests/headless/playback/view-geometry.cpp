@@ -1,6 +1,6 @@
 #include "checks.h"
-#include "viewgeometry.h"
-#include "windowsizing.h"
+#include "video/viewgeometry.h"
+#include "ui/window/windowsizing.h"
 
 void runChecks(const QDir &)
 {
@@ -42,4 +42,12 @@ void runChecks(const QDir &)
     const auto large = solveVideoWindow({3840,2160},2,0,QRect(0,0,1920,1040),QRect(100,100,1100,720),
         {},QSize(640,400),130,325,900);
     check(large.docked && QRect(0,0,1920,1040).contains(large.client), "fit includes the dock where the 4K sample can support it");
+
+    const QList<QRect> screens{QRect(0, 0, 1920, 1040), QRect(-1600, 0, 1600, 900)};
+    const auto left = visibleWindowGeometry(QRect(-1500, 120, 900, 600), screens, {640, 400});
+    check(left.left() < 0 && screens[1].contains(left), "negative-coordinate display stays on its screen");
+    const auto removed = visibleWindowGeometry(QRect(6000, -3000, 4000, 3000), {screens[0]}, {640, 400});
+    check(screens[0].contains(removed) && removed.top() >= 32, "removed screen and oversized window clamp visibly");
+    const auto missing = visibleWindowGeometry({}, screens, {640, 400});
+    check(missing.isValid() && screens[0].contains(missing), "invalid geometry receives visible default");
 }

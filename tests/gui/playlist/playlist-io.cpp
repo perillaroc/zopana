@@ -1,11 +1,11 @@
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "playlistcontroller.h"
-#include "playlistfile.h"
-#include "playlisthost.h"
-#include "playlistpanel.h"
-#include "sessioncontroller.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "playlist/playlistcontroller.h"
+#include "playlist/playlistfile.h"
+#include "ui/playlist/playlisthost.h"
+#include "ui/playlist/playlistpanel.h"
+#include "app/sessioncontroller.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -249,6 +249,11 @@ struct Probe {
         pause(ids[0]);
         host.setVisible(true);
         const auto first = paintRow(*view, 0);
+        const auto playingRow = view->model()->index(0, 0);
+        check(playingRow.data(Qt::FontRole).value<QFont>().bold()
+            && playingRow.data(Qt::ForegroundRole).value<QBrush>().color() == qApp->palette().color(QPalette::Highlight)
+            && !view->model()->index(1, 0).data(Qt::FontRole).value<QFont>().bold(),
+            "the view highlights only the current playlist item");
         check(first.label.startsWith(QStringLiteral("01.  ▶ E1.mp4")) && first.duration == "00:00:16"
             && !view->model()->index(0, 0).data(Qt::ToolTipRole).toString().contains(QStringLiteral("时长：未读取")),
             "playback supplies the row duration and tooltip beside a separate numbered prefix");

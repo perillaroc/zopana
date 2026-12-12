@@ -1,7 +1,7 @@
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "theme.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "ui/theme.h"
+#include "video/videowidget.h"
 
 #include <QAction>
 #include <QApplication>

@@ -1,10 +1,31 @@
 #pragma once
 
+#include <QList>
 #include <QRect>
 #include <QMargins>
 #include <QtMath>
 
-enum class WindowSizePolicy { LastGeometry, VideoScale, FitWorkArea };
+inline QRect visibleWindowGeometry(QRect requested, const QList<QRect> &screens, QSize minimum)
+{
+    if (screens.isEmpty()) return requested;
+    QRect area = screens.first();
+    int best = 0;
+    for (const auto &screen : screens) {
+        const auto overlap = screen.intersected(requested);
+        const int size = overlap.width() * overlap.height();
+        if (size > best) {
+            best = size;
+            area = screen;
+        }
+    }
+    area.setTop(area.top() + qMin(32, area.height() / 10));
+    if (!requested.isValid())
+        requested = QRect(area.center() - QPoint(minimum.width() / 2, minimum.height() / 2), minimum);
+    requested.setSize(requested.size().expandedTo(minimum).boundedTo(area.size().expandedTo(minimum)));
+    requested.moveLeft(qBound(area.left(), requested.left(), qMax(area.left(), area.right() - requested.width() + 1)));
+    requested.moveTop(qBound(area.top(), requested.top(), qMax(area.top(), area.bottom() - requested.height() + 1)));
+    return requested;
+}
 
 struct VideoWindowSize {
     QRect client;

@@ -1,7 +1,7 @@
 // Runs the production MainWindow/core against only the deployed runtime DLLs.
-#include "mainwindow.h"
-#include "player.h"
-#include "videowidget.h"
+#include "ui/mainwindow.h"
+#include "playback/player.h"
+#include "video/videowidget.h"
 #include <QAction>
 #include <QApplication>
 #include <QDir>

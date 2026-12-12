@@ -1,7 +1,7 @@
 #include "checks.h"
 #include "sessionreport.h"
-#include "settingsstore.h"
-#include "historystore.h"
+#include "settings/settingsstore.h"
+#include "settings/historystore.h"
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -17,10 +17,6 @@ void runChecks(const QDir &output)
     const auto loaded=settings.load(); r.check("invalid values fall back while valid fields survive",loaded.volume==100 && loaded.resumePolicy==0 && loaded.muted && loaded.detached && loaded.standardMode && loaded.mainGeometry==p.mainGeometry && loaded.captureDirectory==p.captureDirectory);
     r.require("save compatible settings",settings.save(loaded)); { QSettings raw(settings.fileName(),QSettings::IniFormat); r.check("unknown INI fields and future schema survive",raw.value("future/keep").toString()=="retained" && raw.value("schemaVersion").toInt()==9 && loaded.shortcuts.contains("future.command")); }
     write(root+"/partial/settings.ini","[audio]\nvolume=42\n[broken\ninvalid\n[input]\nstandardMode=true\n"); SettingsStore partial(root+"/partial"); const auto partialValues=partial.load(); r.check("partially corrupt INI preserves readable values",partialValues.volume==42 && !partial.error().isEmpty()); r.check("partially corrupt INI can be rewritten",partial.save(partialValues));
-    const QList<QRect> screens{QRect(0,0,1920,1040),QRect(-1600,0,1600,900)};
-    const auto left=SettingsStore::visibleGeometry(QRect(-1500,120,900,600),screens,{640,400}); r.check("negative-coordinate display stays on its screen",left.left()<0 && screens[1].contains(left));
-    const auto removed=SettingsStore::visibleGeometry(QRect(6000,-3000,4000,3000),{screens[0]},{640,400}); r.check("removed screen and oversized window clamp visibly",screens[0].contains(removed) && removed.top()>=32);
-    const auto missing=SettingsStore::visibleGeometry({},screens,{640,400}); r.check("invalid geometry receives visible default",missing.isValid() && screens[0].contains(missing));
     HistoryStore history(root+"/history"); QSignalSpy saved(&history,&HistoryStore::saved);
     for(int i=0;i<60;++i) { const auto path=root+QString("/media/episode-%1.bin").arg(i); write(path,"immutable test media"); history.remember(path,45,137); }
     history.waitForSaved(); r.check("recent history caps at fifty and writes coalesce",history.entries().size()==50 && saved.count()<=2 && !saved.isEmpty());

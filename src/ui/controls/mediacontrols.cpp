@@ -1,11 +1,12 @@
 #include "mediacontrols.h"
-#include "player.h"
-#include "playeractions.h"
-#include "videowidget.h"
-#include "videosurface.h"
+#include "playback/player.h"
+#include "ui/actions/menubuilder.h"
+#include "ui/actions/playeractions.h"
+#include "video/videowidget.h"
+#include "ui/window/videosurface.h"
 #include "controlbar.h"
-#include "captureservice.h"
-#include "playbackdialogs.h"
+#include "capture/captureservice.h"
+#include "ui/dialogs/playbackdialogs.h"
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -39,7 +40,8 @@ const std::pair<PlayerActions::Id,double> rates[] = {{PlayerActions::RateHalf,.5
 QString known(const QVariant &value) { return !value.isValid() || value.toString().isEmpty() ? QStringLiteral("未知") : value.toString(); }
 }
 
-MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget &video, VideoSurface &surface, ControlBar &bar, QMainWindow &window)
+MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget &video, VideoSurface &surface,
+                             ControlBar &bar, QMainWindow &window, const PlayerMenus &menus)
     : QObject(&window), player_(player), actions_(actions), video_(video), surface_(surface), bar_(bar), window_(window)
 {
     setObjectName("mediaControls"); captures_ = new CaptureService(player,video,this);
@@ -122,19 +124,19 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         if (captures_->canCaptureViewport() != captureReady_) updateVideoActions();
     });
     using Id = PlayerActions::Id;
-    audioTracks_ = window.findChild<QMenu *>("audioTracksMenu");
-    subtitleTracks_ = window.findChild<QMenu *>("subtitleTracksMenu");
+    audioTracks_ = &menus.audioTracks;
+    subtitleTracks_ = &menus.subtitleTracks;
     audioTrackActions_ = new QActionGroup(audioTracks_);
     subtitleTrackActions_ = new QActionGroup(subtitleTracks_);
-    auto *audioDelay = window.findChild<QMenu *>("audioDelayMenu");
+    auto *audioDelay = &menus.audioDelay;
     audioDelay_ = numberControl(audioDelay, "audio-delay", "audioDelaySpin", -3600, 3600,
         QStringLiteral("秒数，正值表示音频较晚"));
     actions_.addMenuActions(*audioDelay, {Id::AudioDelayLess, Id::AudioDelayMore, Id::AudioDelayReset});
-    auto *subtitleDelay = window.findChild<QMenu *>("subtitleDelayMenu");
+    auto *subtitleDelay = &menus.subtitleDelay;
     subDelay_ = numberControl(subtitleDelay, "sub-delay", "subDelaySpin", -3600, 3600,
         QStringLiteral("秒数，正值表示字幕较晚"));
     actions_.addMenuActions(*subtitleDelay, {Id::SubDelayLess, Id::SubDelayMore, Id::SubDelayReset});
-    auto *subtitleScale = window.findChild<QMenu *>("subtitleScaleMenu");
+    auto *subtitleScale = &menus.subtitleScale;
     subScale_ = numberControl(subtitleScale, "sub-scale", "subScaleSpin", .5, 2,
         QStringLiteral("字体比例，ASS 保留自带样式"));
     actions_.addMenuActions(*subtitleScale, {Id::SubScaleUp, Id::SubScaleDown, Id::SubScaleReset});
@@ -144,8 +146,8 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         connect(availability, &QAction::changed, menu, sync);
         sync();
     }
-    rateMenu_ = window.findChild<QMenu *>("rateMenu");
-    chaptersMenu_ = window.findChild<QMenu *>("chaptersMenu");
+    rateMenu_ = &menus.rate;
+    chaptersMenu_ = &menus.chapters;
     chapterEntries_ = new QActionGroup(chaptersMenu_);
     auto *previousChapter = action(PlayerActions::PreviousChapter);
     auto *nextChapter = action(PlayerActions::NextChapter);
@@ -331,6 +333,11 @@ void MediaControls::loadSubtitle()
     const auto path = QFileDialog::getOpenFileName(owner(window_),QStringLiteral("加载外挂字幕"),{},QStringLiteral("字幕 (*.srt *.ass *.ssa *.vtt);;所有文件 (*)"));
     if (!path.isEmpty()) player_.addSubtitle(path);
 }
+void MediaControls::setCaptureDirectory(const QString &directory)
+{
+    captures_->setDirectory(directory);
+}
+
 void MediaControls::setAlwaysOnTop(bool enabled)
 {
     actions_.get(PlayerActions::AlwaysOnTop)->setChecked(enabled);

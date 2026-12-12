@@ -1,9 +1,9 @@
-#include "mainwindow.h"
-#include "player.h"
-#include "settingsstore.h"
-#include "historystore.h"
-#include "sessioncontroller.h"
-#include "metadataprobe.h"
+#include "ui/mainwindow.h"
+#include "playback/player.h"
+#include "settings/settingsstore.h"
+#include "settings/historystore.h"
+#include "app/sessioncontroller.h"
+#include "playlist/metadataprobe.h"
 
 #include <QApplication>
 #include <QDir>

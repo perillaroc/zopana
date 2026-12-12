@@ -1,0 +1,61 @@
+#pragma once
+#include "playlist/playlistsort.h"
+#include "playlist/relatedvideomode.h"
+#include "playlist/repeatmode.h"
+#include <QSet>
+#include <QRect>
+#include <QString>
+#include <QVariantMap>
+
+enum class WindowSizePolicy { LastGeometry, VideoScale, FitWorkArea };
+enum class SettingsPage { SeekSteps, SkipPlayback, History, RelatedVideos, Framing, WindowSize, Capture, Languages, Shortcuts };
+
+struct Preferences {
+    static Preferences defaults();
+    static constexpr int minSeekStepSeconds = 1, maxSeekStepSeconds = 3600;
+    static constexpr int maxSkipSeconds = 86400;
+
+    QString captureDirectory, audioLanguages, subtitleLanguages;
+    bool recordHistory = false;
+    int resumePolicy = 0; // Ask, always resume, start over.
+    double subtitleScale = 1, volume = 100;
+    bool muted = false, standardMode = false;
+    double speed = 1;
+    bool pitchCorrection = true, subtitleVisible = true;
+    double audioDelay = 0, subtitleDelay = 0;
+    int seekSmallSeconds = 5, seekMediumSeconds = 30, seekLargeSeconds = 60;
+    bool skipEnabled = false, introEnabled = false, outroEnabled = false;
+    int introSeconds = 0, outroSeconds = 0;
+    RepeatMode repeatMode = RepeatMode::None;
+    bool shuffleEnabled = false;
+    RelatedVideoMode relatedVideoMode = RelatedVideoMode::SimilarNames;
+    SortField sortField = SortField::FileName;
+    SortDirection sortDirection = SortDirection::Ascending;
+    int userRotationDeg = 0;
+    bool autoRotateLandscape = false;
+    bool resetViewOnOpen = false;
+    WindowSizePolicy sizePolicy = WindowSizePolicy::LastGeometry;
+    double lastVideoScale = 1;
+    QRect mainGeometry, playlistGeometry;
+    bool maximized = false, alwaysOnTop = false, detached = false, playlistVisible = false;
+    int dockWidth = 320;
+    SettingsPage settingsPage = SettingsPage::SeekSteps;
+    QVariantMap shortcuts;
+
+    bool operator==(const Preferences &) const = default;
+};
+
+struct SettingsEdits {
+    Preferences merge(const Preferences &current, const Preferences &draft) const;
+
+    QSet<QString> shortcuts;
+    bool captureDirectory = false, audioLanguages = false, subtitleLanguages = false;
+    bool recordHistory = false, resumePolicy = false;
+    bool relatedVideoMode = false;
+    bool seekSmallSeconds = false, seekMediumSeconds = false, seekLargeSeconds = false;
+    bool skipEnabled = false, introEnabled = false, outroEnabled = false;
+    bool introSeconds = false, outroSeconds = false;
+    bool userRotationDeg = false, resetViewOnOpen = false;
+    bool sizePolicy = false, lastVideoScale = false;
+    bool resetAll = false;
+};

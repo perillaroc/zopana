@@ -1,5 +1,5 @@
 #include "historystore.h"
-#include "mediastate.h"
+#include "playback/mediastate.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>

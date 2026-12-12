@@ -1,13 +1,13 @@
 #include "playlistrows.h"
-#include "historystore.h"
-#include "mainwindow.h"
-#include "playeractions.h"
-#include "playlistcontroller.h"
-#include "playlisthost.h"
-#include "playlistpanel.h"
-#include "sessioncontroller.h"
-#include "settingsstore.h"
-#include "videowidget.h"
+#include "settings/historystore.h"
+#include "ui/mainwindow.h"
+#include "ui/actions/playeractions.h"
+#include "playlist/playlistcontroller.h"
+#include "ui/playlist/playlisthost.h"
+#include "ui/playlist/playlistpanel.h"
+#include "app/sessioncontroller.h"
+#include "settings/settingsstore.h"
+#include "video/videowidget.h"
 
 #include <QAbstractItemModelTester>
 #include <QAction>
@@ -193,6 +193,10 @@ struct Suite {
 
 void Suite::interfaces()
 {
+    // Background windows suppress popups. Renderer readiness alone does not imply activation.
+    ready([&] {
+        return QApplication::applicationState() == Qt::ApplicationActive && QApplication::activeWindow() == &window;
+    }, "main window is active before opening the sort menu");
     host.setVisible(true, false);
     auto *button = panel.findChild<QToolButton *>("playlistSortButton");
     auto *progress = panel.findChild<QProgressBar *>("playlistSortProgress");
