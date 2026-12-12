@@ -82,7 +82,7 @@ constexpr Definition definitions[] = {
     {"tracks.languageSettings", "优先语言设置…", ""},
     {"window.opacity.up", "增加窗口不透明度", ""},
     {"window.opacity.down", "减少窗口不透明度", ""},
-    {"window.opacity.toggle", "切换完全不透明", "opacity"}
+    {"window.opacity.toggle", "切换完全不透明", ""}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},

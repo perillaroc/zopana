@@ -29,7 +29,6 @@ struct OpacityChecks {
     MainWindow::SessionUi ui = window.sessionUi();
     QWidget *top = window.findChild<QWidget *>("playerTopBar");
     QSlider *slider = window.findChild<QSlider *>("opacitySlider");
-    QToolButton *button = window.findChild<QToolButton *>("opacityButton");
     QLabel *osd = ui.surface.findChild<QLabel *>("playerOsd");
     CaptureService *captures = window.findChild<CaptureService *>();
 
@@ -49,26 +48,28 @@ struct OpacityChecks {
 
     void pointer()
     {
-        r.require("opacity controls on the top bar", top && slider && button && osd && slider->parentWidget() == top
-            && !button->icon().isNull() && !slider->accessibleName().isEmpty() && matches(100));
+        r.require("opacity slider on the top bar", top && slider && osd && slider->parentWidget() == top
+            && !slider->accessibleName().isEmpty() && matches(100));
+        r.check("no opacity toggle button beside the slider", !top->findChild<QToolButton *>("opacityButton"));
         r.check("no permanent percentage beside the slider", !top->findChild<QLabel *>("opacityLabel"));
-        QTest::mouseClick(button, Qt::LeftButton);
+        invoke(PlayerActions::OpacityToggle);
         r.check("first toggle is available while idle", matches(70));
-        slider->setValue(60);
+        // Leave the middle of the short track clear of the handle.
+        slider->setValue(50);
         const auto right = QPoint(slider->width() - 1, slider->height() / 2);
-        const auto center = slider->rect().center();
+        const auto center = QPoint(slider->width() / 2, slider->height() / 2);
         const auto requestTip = [&] {
             QHelpEvent help(QEvent::ToolTip, center, slider->mapToGlobal(center));
             QApplication::sendEvent(slider, &help);
         };
         requestTip();
         r.check("hover shows the current value before dragging", until([] {
-            return QToolTip::isVisible() && QToolTip::text().contains("60%");
+            return QToolTip::isVisible() && QToolTip::text().contains("50%");
         }, 1000));
         QSignalSpy committed(&window, &MainWindow::opacityChanged);
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, center);
         r.check("absolute track click previews without committing", slider->isSliderDown()
-            && qAbs(qRound(window.windowOpacity() * 100) - 65) <= 1 && committed.isEmpty() && window.opacity().percent == 60);
+            && qAbs(qRound(window.windowOpacity() * 100) - 65) <= 1 && committed.isEmpty() && window.opacity().percent == 50);
         r.check("press replaces the hover tip with a preview over the video", until([&] {
             return !QToolTip::isVisible() && showsOpacity(slider->sliderPosition());
         }, 750));
@@ -77,15 +78,15 @@ struct OpacityChecks {
         r.check("hover events during a drag cannot reopen the tooltip", !QToolTip::isVisible());
         QTest::mouseMove(slider, right);
         r.check("drag updates the on-screen percentage before release", showsOpacity(100) && !QToolTip::isVisible()
-            && committed.isEmpty() && window.opacity().percent == 60);
+            && committed.isEmpty() && window.opacity().percent == 50);
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, right);
         r.check("only the release commits a drag to opaque", matches(100) && committed.size() == 1 && showsOpacity(100));
-        QTest::mouseClick(button, Qt::LeftButton);
-        r.check("the drag did not replace the previous translucent value", matches(60));
+        invoke(PlayerActions::OpacityToggle);
+        r.check("the drag did not replace the previous translucent value", matches(50));
         QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, center);
         QTest::mouseDClick(slider, Qt::LeftButton, Qt::NoModifier, center);
         r.check("double click restores opacity without maximizing or losing memory",
-                matches(100) && showsOpacity(100) && window.opacity().lastTranslucent == 60 && !window.isFullScreen());
+                matches(100) && showsOpacity(100) && window.opacity().lastTranslucent == 50 && !window.isFullScreen());
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, center);
         QEvent ungrab(QEvent::UngrabMouse);
         QApplication::sendEvent(slider, &ungrab);
@@ -113,7 +114,16 @@ struct OpacityChecks {
              {"textHeight", textHeight}, {"singleLineHeight", singleLineHeight}});
         QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, thumb.center());
         r.check("pressing the narrow handle without moving preserves the exact percentage", matches(61));
-        QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, {1, slider->height() / 2});
+        const QPoint leftEdge(1, slider->height() / 2);
+        const QPoint rightEdge(slider->width() - 1, slider->height() / 2);
+        QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, thumb.center());
+        QTest::mouseMove(slider, leftEdge);
+        r.check("the 30 DIP track previews minimum opacity", slider->width() == 30 && showsOpacity(30));
+        QTest::mouseMove(slider, rightEdge);
+        r.check("the 30 DIP track previews full opacity", showsOpacity(100));
+        QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier, rightEdge);
+        r.check("the narrow track reaches full opacity", matches(100));
+        QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, leftEdge);
         r.check("narrow track reaches 30 percent and shows its value on hover", matches(30) && slider->toolTip().contains("30%"));
         slider->setValue(100);
         window.resize(size);
@@ -135,14 +145,15 @@ struct OpacityChecks {
                 && window.findChild<QLabel *>("rateLabel")->isVisible();
         }));
         const auto original = window.geometry();
-        for (int boundary : {208, 255, 272, 300, 340, 376, 424, 468, 540, 552, 640, 720, 1120}) {
+        for (int boundary : {208, 240, 248, 255, 272, 300, 340, 376, 424, 468, 540, 552, 560, 640, 720, 1120}) {
             for (int delta : {-1, 0, 1}) {
                 const int width = boundary + delta;
                 if (width < window.minimumWidth()) continue;
                 window.resize(width, width == 208 ? 128 : 260);
                 QTest::qWait(25);
                 bool fits = top->width() == width && top->height() == 38 && slider->isVisible()
-                    && slider->width() >= 48 && ui.video.height() > 0;
+                    && slider->width() >= 30 && slider->width() <= 70 && ui.video.height() > 0;
+                if (width >= 560) fits &= slider->width() == 70;
                 QRegion occupied;
                 for (auto *child : top->findChildren<QWidget *>(Qt::FindDirectChildrenOnly)) {
                     if (!child->isVisible() || child->size().isEmpty()) continue;
@@ -157,7 +168,7 @@ struct OpacityChecks {
         const bool contrast = theme->highContrast();
         theme->apply(true);
         QTest::qWait(80);
-        r.check("high contrast retains the icon and slider", !button->icon().isNull() && slider->isVisible());
+        r.check("high contrast retains the opacity slider", slider->isVisible() && slider->isEnabled());
         theme->apply(contrast);
         QTest::qWait(120);
         const auto hwnd = reinterpret_cast<HWND>(window.winId());

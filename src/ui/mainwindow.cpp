@@ -375,8 +375,6 @@ PlayerMenu *MainWindow::setupTopBar()
     rateLabel_->setObjectName("rateLabel");
     for (auto *label : {zoomLabel_, rateLabel_}) { row->addWidget(label); label->hide(); }
 
-    opacityButton_ = actionButton("opacityButton", PlayerActions::OpacityToggle, Qt::ToolButtonIconOnly);
-    opacityButton_->setFixedWidth(32);
     opacitySlider_ = new OpacitySlider(topBar_);
     row->addWidget(opacitySlider_);
     connect(opacitySlider_, &OpacitySlider::previewChanged, this, [this](int percent) {
@@ -422,8 +420,7 @@ void MainWindow::updateTopBarLayout()
     modeButton_->setToolButtonStyle(width >= 552 ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
     showButton(modeButton_, width >= 300);
     showButton(fullscreenButton_, width >= 340);
-    showButton(opacityButton_, width >= 255);
-    opacitySlider_->setFixedWidth(qBound(48, width / 6, 112));
+    opacitySlider_->setFixedWidth(qBound(30, width / 8, 70));
     updateFraming();
     updateRateLabel();
 }

@@ -89,7 +89,6 @@ private:
     QLabel *title_ = nullptr, *zoomLabel_ = nullptr, *rateLabel_ = nullptr;
     QToolButton *menuButton_ = nullptr, *minimize_ = nullptr, *maximize_ = nullptr, *close_ = nullptr;
     QToolButton *modeButton_ = nullptr, *fullscreenButton_ = nullptr, *fitButton_ = nullptr;
-    QToolButton *opacityButton_ = nullptr;
     OpacitySlider *opacitySlider_ = nullptr;
     PlayerActions *actions_ = nullptr;
     QMenu *rotationMenu_ = nullptr;

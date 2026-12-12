@@ -48,13 +48,13 @@ Extra rotation is restored after a restart. Before you open media, the player us
 
 ### Window opacity {#window-opacity}
 
-Drag the **◐** slider in the top bar or click its track to change the opacity of the entire player. Move left to see through the window at **30%**, or right to make it fully opaque at **100%**. In fullscreen, move the pointer to the top edge to reveal the slider.
+Drag the slider on the right side of the top bar or click its track to change the opacity of the entire player. Move left to see through the window at **30%**, or right to make it fully opaque at **100%**. In fullscreen, move the pointer to the top edge to reveal the slider.
 
 Hover over the slider to check the current value. As you drag, the percentage appears in the upper-left corner of the video and disappears shortly after you release the slider.
 
 | Action | Result |
 | --- | --- |
-| Click **◐** or press **Ctrl+Alt+0** | Switch between 100% and the last translucent setting. The first toggle uses 70%. |
+| Press **Ctrl+Alt+0** | Switch between 100% and the last translucent setting. The first toggle uses 70%. |
 | Double-click the slider | Restore 100% and keep the last translucent setting. |
 | Scroll over the slider or press **Ctrl+Alt+PageUp** / **Ctrl+Alt+PageDown** | Increase or decrease opacity by 5 percentage points. |
 | Press **Tab** to focus the slider, then press **← / →** | Decrease or increase opacity by 1 percentage point. |

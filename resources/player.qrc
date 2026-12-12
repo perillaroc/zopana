@@ -5,7 +5,6 @@
 <file alias="licenses/lgpl-3.0.txt">../packaging/notices/LGPL-3.0-only.txt</file>
 <file alias="licenses/gpl-3.0.txt">../packaging/notices/GPL-3.0-only.txt</file>
 <file>icons/lucide/ellipsis.svg</file>
-<file alias="icons/lucide/opacity.svg">icons/opacity.svg</file>
 <file>icons/lucide/file-text.svg</file>
 <file>icons/lucide/folder-open.svg</file>
 <file>icons/lucide/info.svg</file>
