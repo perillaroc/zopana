@@ -192,8 +192,7 @@ public:
         clickMenu(play, shuffle);
         state(RepeatMode::All, true);
         expectOsd(QStringLiteral("随机播放：开"));
-        video_->setFocus();
-        QTest::keyClick(video_, Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier);
+        key(Qt::ControlModifier | Qt::ShiftModifier);
         state(RepeatMode::All, false);
         expectOsd(QStringLiteral("随机播放：关"));
         screenshot(panel, "docked");
@@ -497,8 +496,11 @@ private:
     {
         auto *widget = target ? target : video_;
         widget->setFocus(Qt::TabFocusReason);
-        require(until([&] { return window_.isActiveWindow() && widget->hasFocus(); }),
-                "shortcut target has keyboard focus");
+        // On Windows a widget can report focus before Qt activates the application.
+        require(until([&] {
+            return QApplication::applicationState() == Qt::ApplicationActive
+                && QApplication::activeWindow() == &window_ && widget->hasFocus();
+        }), "main window active and shortcut target focused");
         QTest::keyClick(widget, Qt::Key_R, modifiers);
     }
 

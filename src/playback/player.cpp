@@ -730,8 +730,10 @@ void Player::handleReply(const mpv_event &event)
                 }
                 else if (samePropertyValue(properties_.value(request.subject),request.value)) targets_.remove(request.subject);
             }
-            if (request.subject == "aid" && !propertyInFlight_.contains("aid") && targets_.contains("video-rotate"))
-                setPropertyTarget("video-rotate", targets_.value("video-rotate"));
+            if (request.subject == "aid" && !propertyInFlight_.contains("aid")) {
+                const bool switched = current && event.error >= 0 && request.value.toLongLong() > 0;
+                setAudioClockPending(switched && state_ == State::Loaded && (paused_ || pauseTarget_));
+            }
             if (request.subject == "video-rotate") confirmVideoOutput();
         }
         if (request.command == Command::Subtitle && current && event.error >= 0) {
@@ -796,6 +798,12 @@ void Player::propertyChanged(const mpv_event &event)
 {
     const auto &property = *static_cast<mpv_event_property *>(event.data);
     const QByteArrayView name(property.name);
+    if (name == "audio-pts") {
+        if (audioClockObservation_ && event.reply_userdata == audioClockObservation_
+            && property.format == MPV_FORMAT_DOUBLE && property.data)
+            setAudioClockPending(false);
+        return;
+    }
     if (name == "chapter-list") {
         if (engineLoaded_ && event.reply_userdata == observationId_) {
             const auto value = property.format == MPV_FORMAT_NODE && property.data ? nodeValue(*static_cast<mpv_node *>(property.data)) : QVariant();
@@ -888,6 +896,7 @@ void Player::propertyChanged(const mpv_event &event)
 
 void Player::resetFileDetails(bool recovery)
 {
+    if (audioClockObservation_) setAudioClockPending(false);
     framePending_ = false;
     videoOutputObserved_ = false;
     tracks_.clear(); videoSize_ = {}; videoRotation_ = 0; properties_.remove("track-list");
@@ -993,6 +1002,28 @@ void Player::setMediaProperty(const QString &name, const QVariant &value)
     setPropertyTarget(name, target);
 }
 
+void Player::setAudioClockPending(bool pending)
+{
+    if (audioClockObservation_)
+        mpv_unobserve_property(handle_, std::exchange(audioClockObservation_, 0));
+
+    // The aid reply can precede audio startup. Rotating a paused frame then
+    // makes mpv's refresh seek race the track switch and leave the old frame.
+    if (pending) {
+        const auto id = nextObservation_++;
+        if (mpv_observe_property(handle_, id, "audio-pts", MPV_FORMAT_DOUBLE) >= 0) {
+            audioClockObservation_ = id;
+            // A silent or exhausted track may never provide a timestamp.
+            QTimer::singleShot(500, this, [this, id] {
+                if (audioClockObservation_ == id) setAudioClockPending(false);
+            });
+            return;
+        }
+    }
+    if (targets_.contains("video-rotate"))
+        setPropertyTarget("video-rotate", targets_.value("video-rotate"));
+}
+
 void Player::setPropertyTarget(const QString &name, QVariant target)
 {
     const bool global = globalProperty(name);
@@ -1001,8 +1032,7 @@ void Player::setPropertyTarget(const QString &name, QVariant target)
     if (name == "video-rotate" && previous.toInt() == target.toInt() && !targets_.contains(name)) return;
     targets_[name] = target;
     if (name == "video-rotate" && previous.toInt() != target.toInt()) invalidateVideoOutput(target.toInt());
-    // An audio track switch can reposition the demuxer. Let it settle before mpv refreshes a paused frame.
-    const bool switchingAudio = name == "video-rotate" && propertyInFlight_.contains("aid");
+    const bool switchingAudio = name == "video-rotate" && (propertyInFlight_.contains("aid") || audioClockObservation_);
     if (!propertyInFlight_.contains(name) && !recovering_ && !switchingAudio) {
         if (issueProperty(name,target)) propertyInFlight_.insert(name);
         else {

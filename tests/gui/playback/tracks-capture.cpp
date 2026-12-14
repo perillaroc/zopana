@@ -409,13 +409,17 @@ public:
         engine.setMediaProperty("sub-delay",.2); engine.setMediaProperty("audio-delay",.1); engine.setMediaProperty("sub-visibility",false);
         engine.setMediaProperty("ab-loop-a",2.0); engine.setMediaProperty("ab-loop-b",4.0);
         engine.setMediaProperty("video-rotate",90);
-        const bool rotated = until([&] {
-            return engine.videoRotation() == 90 && engine.videoTransformReady() && view->canCaptureTransform(engine.videoTransformVersion());
-        });
+        const auto visibleRotation = [&](int angle) {
+            return engine.videoRotation() == angle && engine.videoTransformReady()
+                && view->canCaptureTransform(engine.videoTransformVersion());
+        };
+        const bool rotated = until([&] { return visibleRotation(90); });
         if (!rotated) {
-            std::fprintf(stderr, "Recovery setup: audio=%lld, rotation target=%d, mpv rotation=%d, display=%d, ready=%d, captured=%d\n",
+            int64_t outputAngle = -1;
+            mpv_get_property(engine.handle(), "video-out-params/rotate", MPV_FORMAT_INT64, &outputAngle);
+            std::fprintf(stderr, "Recovery setup: audio=%lld, rotation target=%d, mpv rotation=%d, output=%lld, display=%d, ready=%d, captured=%d\n",
                 engine.mediaProperty("aid").toLongLong(), engine.propertyTarget("video-rotate").toInt(),
-                engine.mediaProperty("video-rotate").toInt(), engine.videoRotation(), engine.videoTransformReady(),
+                engine.mediaProperty("video-rotate").toInt(), static_cast<long long>(outputAngle), engine.videoRotation(), engine.videoTransformReady(),
                 view->canCaptureTransform(engine.videoTransformVersion()));
         }
         require("rotation is visible before destroying the renderer", rotated);
@@ -433,7 +437,7 @@ public:
         check("recovery matches fingerprint after numeric track IDs change",selectedExternal && engine.mediaProperty("sid").toLongLong()!=selected && engine.tracks().size()==7 && engine.loopActive());
         check("recovery retains paused position inside AB",std::abs(position-2.4)<.05);
         require("recreated OpenGL view confirms the restored angle and original content point", until([&] {
-            return engine.videoRotation() == 90 && engine.videoTransformReady() && view->canCaptureTransform(engine.videoTransformVersion())
+            return visibleRotation(90)
                 && view->zoomScale() == 2 && (view->viewFocus() - focus).manhattanLength() < .00001;
         }));
         const auto missing=output+"/recovery-missing.srt"; QFile::remove(missing); require("copy temporary subtitle",QFile::copy(fixtures+"/external.srt",missing));
@@ -442,6 +446,26 @@ public:
         engine.setRendererReady(false); delete view; view=nullptr; make();
         require("recovery completes with missing selected subtitle",until([&] { return restored.count()==2 && engine.state()==Player::State::Loaded; }));
         check("missing subtitle warns and falls back to disabled",!notices.isEmpty() && engine.mediaProperty("sid").toString()=="no" && engine.tracks().size()==7,{{"sid",QJsonValue::fromVariant(engine.mediaProperty("sid"))},{"tracks",engine.tracks().size()},{"notices",notices.count()}});
+        const auto pausedLoop = [&] {
+            return engine.paused() && engine.loopActive() && std::abs(position - 2.4) < .05;
+        };
+        require("second recovery restores the paused loop and second audio track", until([&] {
+            return engine.mediaProperty("aid").toLongLong() == 2 && visibleRotation(90) && pausedLoop();
+        }));
+        QSignalSpy commands(&engine, &Player::requestSubmitted);
+        engine.selectTrack("audio", 1, engine.generation());
+        engine.setMediaProperty("video-rotate", 180);
+        engine.setMediaProperty("video-rotate", 270);
+        const bool switched = until([&] {
+            return engine.mediaProperty("aid").toLongLong() == 1 && visibleRotation(270) && pausedLoop();
+        });
+        int rotations = 0;
+        for (const auto &request : commands)
+            if (request.at(3).toString() == "set video-rotate") ++rotations;
+        check("track switch submits one rotation", rotations == 1, {{"commands", rotations}});
+        check("latest rotation is visible on the first audio track without leaving the paused loop", switched,
+              {{"audio", engine.mediaProperty("aid").toInt()}, {"rotation", engine.videoRotation()},
+               {"paused", engine.paused()}, {"loop", engine.loopActive()}, {"position", position}});
         engine.shutdown(); delete view; view=nullptr; host.close();
     }
     bool save()

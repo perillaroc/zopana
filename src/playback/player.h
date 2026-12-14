@@ -155,6 +155,7 @@ private:
     };
     bool submitControl(Command command, const char **args, const QString &subject = {}, const QVariant &value = {});
     void applyVolume();
+    void setAudioClockPending(bool pending);
     void setPropertyTarget(const QString &name, QVariant target);
     bool issueProperty(const QString &name, const QVariant &value, Command command = Command::Property);
     bool readProperty(const QString &name, Command command = Command::ReadProperty);
@@ -194,6 +195,7 @@ private:
     std::optional<PlaybackIdentity> completedPlayback_;
     uint64_t generation_ = 0, nextRequest_ = 1;
     quint64 renderEpoch_ = 1, observationId_ = 0, nextObservation_ = 1;
+    quint64 audioClockObservation_ = 0;
     quint64 itemId_ = 0;
     QHash<uint64_t, Request> requests_;
     QTimer seekTimer_, seekTimeout_;
