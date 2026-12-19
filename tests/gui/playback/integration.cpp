@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "capture/captureservice.h"
 #include "settings/historystore.h"
 #include "ui/mainwindow.h"
@@ -91,7 +92,7 @@ class Suite
 public:
     Suite(QDir fixtures, QDir output, QString profile, Report &report)
         : fixtures(fixtures), output(output), profile(profile), report(report),
-          settings(profile + "/config"), history(profile + "/data"), window(initialize(player)), session(player, window, settings, history),
+          settings(profile + "/config"), history(profile + "/data"), window(initialize(player)), session(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese),
           queue(*window.findChild<PlaylistController *>()), actions(*window.findChild<Actions *>()),
           host(*window.findChild<PlaylistHost *>()), video(*window.findChild<VideoWidget *>())
     {
@@ -479,6 +480,7 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && QByteArrayView(argv[1]) == MetadataProbe::workerArgument) return MetadataProbe::runWorker();
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     SettingsStore::setApplicationIdentity();
     app.setQuitOnLastWindowClosed(false);
     const auto args = app.arguments();

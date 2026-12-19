@@ -1,4 +1,5 @@
 #include "sessioncontroller.h"
+#include "uilanguage.h"
 #include "ui/dialogs/settingsdialog.h"
 #include "playback/player.h"
 #include "ui/mainwindow.h"
@@ -18,9 +19,10 @@
 #include <QScreen>
 #include <utility>
 
-SessionController::SessionController(Player &player, MainWindow &window, SettingsStore &settings, HistoryStore &history)
+SessionController::SessionController(Player &player, MainWindow &window, SettingsStore &settings, HistoryStore &history,
+                                     Preferences preferences, UiLanguage activeLanguage)
     : QObject(&window), player_(player), window_(window), ui_(window.sessionUi()), settings_(settings), history_(history),
-      preferences_(settings.load()), savedPreferences_(preferences_),
+      activeLanguage_(activeLanguage), preferences_(std::move(preferences)), savedPreferences_(preferences_),
       playback_(player_, history_, preferences_, ui_.playlist, ui_.video, ui_.surface, ui_.controls)
 {
     setObjectName("sessionController");
@@ -334,7 +336,7 @@ void SessionController::showSettingsPage(SettingsPage page)
     }
     scheduleSave();
     SettingsDialog dialog(
-        preferences_, ui_.actions,
+        preferences_, activeLanguage_, ui_.actions,
         [this](const auto &draft, const auto &edits) {
             auto current = preferences_;
             if (!edits.resetAll) captureRuntime(current);
@@ -343,8 +345,11 @@ void SessionController::showSettingsPage(SettingsPage page)
         [this] { clearHistory(); }, QApplication::activeWindow() ? QApplication::activeWindow() : &window_);
     dialog.showPage(page);
     settingsDialog_ = &dialog;
+    const auto previousLanguage = preferences_.uiLanguage;
     dialog.exec();
     settingsDialog_.clear();
+    if (previousLanguage != preferences_.uiLanguage && UiTranslations::resolve(preferences_.uiLanguage) != activeLanguage_)
+        ui_.surface.showOsd("language", tr("The interface language will change the next time you start zopana."), 4000);
     if (preferences_.settingsPage != dialog.page()) {
         preferences_.settingsPage = dialog.page();
         scheduleSave();

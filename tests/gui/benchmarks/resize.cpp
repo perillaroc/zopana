@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "app/sessioncontroller.h"
 #include "playback/player.h"
 #include "settings/historystore.h"
@@ -144,6 +145,7 @@ void printPlayback(Player &player)
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     SettingsStore::setApplicationIdentity();
     const auto args = app.arguments();
     if (args.size() < 2 || args.size() > 4 || (args.size() == 4 && args[3] != "--paused")) {
@@ -157,7 +159,7 @@ int main(int argc, char **argv)
     Player player;
     if (!player.initialize()) return 2;
     MainWindow window(player);
-    SessionController session(player, window, settings, history);
+    SessionController session(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese);
     player.setMuted(true);
     window.show();
     if (!window.videoContextValid()) return 2;

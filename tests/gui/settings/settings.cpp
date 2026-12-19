@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "settingsini.h"
 #include "capture/captureservice.h"
 #include "ui/mainwindow.h"
@@ -76,7 +77,7 @@ struct Session {
     }
 
     Session(const QString &root)
-        : settings(root + "/config"), history(root + "/data"), window(initialize(player)), controller(player, window, settings, history)
+        : settings(root + "/config"), history(root + "/data"), window(initialize(player)), controller(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese)
     {
         window.show();
         auto *video = window.findChild<VideoWidget *>();
@@ -150,7 +151,8 @@ void ui(const QDir &output, const QString &mediaPath)
         auto *playback = tree->topLevelItem(0);
         auto *video = tree->topLevelItem(1);
         require(dialog.page() == SettingsPage::SeekSteps && playback->isExpanded() && !video->isExpanded()
-            && tree->currentItem() == playback->child(0) && tree->topLevelItemCount() == 4,
+            && tree->currentItem() == playback->child(0) && tree->topLevelItemCount() == 5
+            && tree->topLevelItem(4)->data(0, Qt::UserRole).toInt() == int(SettingsPage::InterfaceLanguage),
             "settings first opens the seek page with only the playback category expanded");
 
         const auto colorAt = [](const QImage &image, QPoint position) {
@@ -226,6 +228,26 @@ void ui(const QDir &output, const QString &mediaPath)
         && captureDefaults.shortcuts.value("play.toggle").toStringList() == QStringList{"Ctrl+O"} && readFile(s.history.fileName()) == recorded,
         "capture page reset affects only the capture directory");
 
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) {
+        dialog.showPage(SettingsPage::InterfaceLanguage);
+        auto *language = dialog.findChild<QComboBox *>("interfaceLanguageCombo");
+        require(language && language->currentData().toInt() == int(UiLanguage::System), "legacy settings follow the system");
+        language->setCurrentIndex(language->findData(int(UiLanguage::English)));
+    });
+    require(s.settings.load().uiLanguage == UiLanguage::System, "cancel discards the language draft");
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
+        dialog.showPage(SettingsPage::InterfaceLanguage);
+        auto *language = dialog.findChild<QComboBox *>("interfaceLanguageCombo");
+        language->setCurrentIndex(language->findData(int(UiLanguage::English)));
+        buttons.button(QDialogButtonBox::Apply)->click();
+        require(s.settings.load().uiLanguage == UiLanguage::English && s.settings.load().audioLanguages == "eng"
+            && dialog.findChild<QLabel *>("settingsMessage")->text().contains(QStringLiteral("下次启动"))
+            && s.actions->get(PlayerActions::Open)->text() == QStringLiteral("打开文件…"),
+            "language changes on next launch without changing media preferences");
+        buttons.button(QDialogButtonBox::RestoreDefaults)->click();
+        buttons.button(QDialogButtonBox::Apply)->click();
+        require(s.settings.load().uiLanguage == UiLanguage::System, "reset the language page");
+    });
     s.edit([&](SettingsDialog &dialog, QDialogButtonBox &) {
         require(dialog.page() == SettingsPage::Languages, "preferred language command opens its page");
     }, PlayerActions::LanguageSettings);
@@ -341,7 +363,11 @@ void ui(const QDir &output, const QString &mediaPath)
     require(QFile::setPermissions(s.settings.fileName(), QFile::ReadOwner), "make owned settings INI read-only");
     s.edit([&](QDialog &dialog, QDialogButtonBox &buttons) {
         dialog.findChild<QLineEdit *>("captureDirectoryEdit")->setText(capturePath);
+        auto *language = dialog.findChild<QComboBox *>("interfaceLanguageCombo");
+        language->setCurrentIndex(language->findData(int(UiLanguage::English)));
         buttons.button(QDialogButtonBox::Apply)->click();
+        require(s.controller.preferences().uiLanguage == UiLanguage::System
+            && language->currentData().toInt() == int(UiLanguage::English), "save failure keeps the language draft only");
         require(dialog.findChild<QLabel *>("settingsMessage")->text().contains(QStringLiteral("保存失败")), "settings dialog reports failed save");
     });
     require(readFile(s.settings.fileName()) == beforeClear && s.window.findChild<CaptureService *>()->directory() == reset.captureDirectory,
@@ -392,6 +418,7 @@ void crashRead(const QDir &output)
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     SettingsStore::setApplicationIdentity();
     std::setlocale(LC_NUMERIC, "C");
     const auto args = app.arguments();

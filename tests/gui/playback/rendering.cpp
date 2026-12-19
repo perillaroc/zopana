@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "playback/player.h"
 #include "video/videowidget.h"
@@ -166,7 +167,7 @@ public:
             if (production) {
                 settings = std::make_unique<SettingsStore>(output + "/profile/config");
                 history = std::make_unique<HistoryStore>(output + "/profile/data");
-                session = std::make_unique<SessionController>(player, *main, *settings, *history);
+                session = std::make_unique<SessionController>(player, *main, *settings, *history, settings->load(), UiLanguage::SimplifiedChinese);
             }
             window = std::move(main);
             window->resize(960, 640); // Keep the B04 comparison size across UI milestones.
@@ -627,6 +628,7 @@ int main(int argc, char **argv)
     QElapsedTimer startup;
     startup.start();
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     if (app.arguments().value(1) == "--native-dpr") {
         std::printf("%.6f\n", app.primaryScreen()->devicePixelRatio());
         return 0;

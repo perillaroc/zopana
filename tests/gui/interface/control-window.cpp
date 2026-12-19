@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "capture/captureservice.h"
 #include "ui/controls/controlwindow.h"
 #include "ui/mainwindow.h"
@@ -79,7 +80,7 @@ class Suite
 public:
     Suite(const QString &fixtures, const QString &output)
         : fixtures_(fixtures), output_(output), settings_(output + "/config"), history_(output + "/data"),
-          window_(initialize(player_)), session_(player_, window_, settings_, history_)
+          window_(initialize(player_)), session_(player_, window_, settings_, history_, settings_.load(), UiLanguage::SimplifiedChinese)
     {
         window_.show();
         activate(&window_);
@@ -950,6 +951,7 @@ int main(int argc, char **argv)
 {
     std::setlocale(LC_NUMERIC, "C");
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana control window probe");
     const auto arguments = app.arguments();
     const auto mode = arguments.value(3);

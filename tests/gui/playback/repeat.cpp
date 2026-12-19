@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
 #include "playlist/playlistcontroller.h"
@@ -599,6 +600,7 @@ private:
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana repeat probe");
     const auto args = app.arguments();
     if (args.size() != 3 && args.size() != 4) return 2;

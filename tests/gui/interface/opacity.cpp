@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "sessionreport.h"
 #include "capture/captureservice.h"
 #include "ui/actions/playeractions.h"
@@ -303,6 +304,7 @@ struct OpacityChecks {
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     if (app.arguments().size() != 3) return 2;
     Report report(app.arguments().at(2));
     Player player;

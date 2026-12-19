@@ -15,11 +15,11 @@ if(NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
     message(FATAL_ERROR "The libmpv SDK requires an MSVC x64 build. Use the VS 2022 x64 Developer PowerShell.")
 endif()
 
-find_package(Qt6 CONFIG QUIET COMPONENTS Widgets OpenGL OpenGLWidgets Svg Concurrent)
+find_package(Qt6 CONFIG QUIET COMPONENTS Widgets OpenGL OpenGLWidgets Svg Concurrent LinguistTools)
 if(NOT Qt6_FOUND)
     message(FATAL_ERROR
         "Set CMAKE_PREFIX_PATH to a Qt 6 MSVC x64 kit containing Qt6Config.cmake "
-        "and the Widgets, OpenGL, OpenGLWidgets, Svg and Concurrent packages under lib/cmake. "
+        "and the Widgets, OpenGL, OpenGLWidgets, Svg, Concurrent and LinguistTools packages under lib/cmake. "
         "${Qt6_NOT_FOUND_MESSAGE}")
 endif()
 
@@ -50,6 +50,26 @@ set_source_files_properties("${zopana_resource}" PROPERTIES
 )
 target_compile_features(zopana PRIVATE cxx_std_20)
 target_link_libraries(zopana PRIVATE zopana_core)
+
+set(QT_I18N_SOURCE_LANGUAGE en)
+qt6_add_translations(
+    TARGETS zopana_core
+    SOURCE_TARGETS zopana_core zopana
+    TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/translations/zopana_zh_CN.ts"
+    PLURALS_TS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/translations/zopana_en.ts"
+    QM_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/src"
+    RESOURCE_PREFIX "/i18n"
+    LUPDATE_OPTIONS -locations none
+    LRELEASE_OPTIONS -fail-on-unfinished -fail-on-invalid
+)
+set(qt_translations_dir "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}")
+if(NOT EXISTS "${qt_translations_dir}/qtbase_zh_CN.qm")
+    message(FATAL_ERROR "Install Qt translations (qttranslations) for the selected Qt kit.")
+endif()
+qt6_add_resources(zopana_core "zopana_qt_translations"
+    PREFIX "/i18n" BASE "${qt_translations_dir}"
+    FILES "${qt_translations_dir}/qtbase_zh_CN.qm"
+)
 
 add_custom_command(TARGET zopana POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:mpv::mpv>" "$<TARGET_FILE_DIR:zopana>"

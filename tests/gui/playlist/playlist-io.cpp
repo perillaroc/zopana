@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
 #include "playlist/playlistcontroller.h"
@@ -121,7 +122,7 @@ struct Probe {
     HistoryStore history{output.filePath("data")};
     Player player;
     MainWindow main{initialize(player)};
-    SessionController session{player, main, settings, history};
+    SessionController session{player, main, settings, history, settings.load(), UiLanguage::SimplifiedChinese};
     PlaylistController &queue = *main.findChild<PlaylistController *>();
     PlaylistModel &model = queue.model();
     PlaylistPanel &panel = *main.findChild<PlaylistPanel *>();
@@ -618,6 +619,7 @@ int main(int argc, char **argv)
     }
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana playlist probe");
     const auto args = app.arguments();
     if (args.size() != 4 || (args[1] != "write" && args[1] != "read")) return 2;

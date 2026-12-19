@@ -17,7 +17,8 @@ class SessionController final : public QObject
 {
     Q_OBJECT
 public:
-    SessionController(Player &player, MainWindow &window, SettingsStore &settings, HistoryStore &history);
+    SessionController(Player &player, MainWindow &window, SettingsStore &settings, HistoryStore &history,
+                      Preferences preferences, UiLanguage activeLanguage);
     ~SessionController() override;
     const Preferences &preferences() const { return preferences_; }
     bool applyPreferences(Preferences preferences);
@@ -55,6 +56,7 @@ private:
     const MainWindow::SessionUi ui_;
     SettingsStore &settings_;
     HistoryStore &history_;
+    const UiLanguage activeLanguage_;
     Preferences preferences_;
     Preferences savedPreferences_;
     std::optional<Preferences> writingPreferences_;

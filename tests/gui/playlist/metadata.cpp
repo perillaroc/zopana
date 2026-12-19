@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "playback/mediastate.h"
 
 #include <QApplication>
@@ -186,6 +187,7 @@ int main(int argc, char **argv)
     }
 
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana metadata probe");
     const auto args = app.arguments();
     if (args.size() != 3) return 2;

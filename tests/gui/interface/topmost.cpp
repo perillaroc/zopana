@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "sessionreport.h"
 #include "app/sessioncontroller.h"
 #include "ui/actions/playeractions.h"
@@ -114,6 +115,7 @@ void exercise(Report &r, MainWindow &window, Player &player, const QString &fixt
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     if (app.arguments().size() != 3) return 2;
     Report report(app.arguments().at(2));
     SettingsStore settings(report.output + "/config");
@@ -121,7 +123,7 @@ int main(int argc, char **argv)
     Player player;
     if (!player.initialize()) return 2;
     MainWindow window(player);
-    SessionController session(player, window, settings, history);
+    SessionController session(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese);
     window.show();
     window.raise();
     window.activateWindow();

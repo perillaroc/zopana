@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "capture/captureservice.h"
 #include "ui/mainwindow.h"
 #include "ui/window/windowsizing.h"
@@ -145,7 +146,7 @@ class Probe
 public:
     Probe(QDir fixtures, QDir output, QJsonObject &report)
         : window_(initialize(player_)), settings_(output.filePath("config")), history_(output.filePath("data")),
-          session_(player_, window_, settings_, history_), observer_(mpv_create_client(player_.handle(),"rotation-probe"),mpv_destroy),
+          session_(player_, window_, settings_, history_, settings_.load(), UiLanguage::SimplifiedChinese), observer_(mpv_create_client(player_.handle(),"rotation-probe"),mpv_destroy),
           fixtures_(std::move(fixtures)), output_(std::move(output)), report_(report)
     {
         require(observer_ != nullptr, "event observer created");
@@ -967,6 +968,7 @@ private:
 int main(int argc, char **argv)
 {
     QApplication app(argc,argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana rotation probe");
     std::setlocale(LC_NUMERIC,"C");
     const auto args = app.arguments();

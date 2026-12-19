@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "sessionreport.h"
 #include "ui/mainwindow.h"
 #include "ui/window/topmostcontroller.h"
@@ -54,7 +55,7 @@ public:
     PlayerActions *actions;
     VideoWidget *video;
     QString fixtures,longFile;
-    Suite(QString media,QString out):Report(out),temporary(output+"/session-XXXXXX"),settings(temporary.path()+"/config"),history(temporary.path()+"/data"),window(initialize()),session(player,window,settings,history),fixtures(QDir::fromNativeSeparators(QFileInfo(media).absoluteFilePath()))
+    Suite(QString media,QString out):Report(out),temporary(output+"/session-XXXXXX"),settings(temporary.path()+"/config"),history(temporary.path()+"/data"),window(initialize()),session(player,window,settings,history, settings.load(), UiLanguage::SimplifiedChinese),fixtures(QDir::fromNativeSeparators(QFileInfo(media).absoluteFilePath()))
     {
         video=window.findChild<VideoWidget *>(); actions=window.findChild<PlayerActions *>(); longFile=QDir(fixtures).absoluteFilePath("../zopana-ui-m2-v1/long-grid.mp4"); player.setVolume(0); window.show(); window.raise(); window.activateWindow(); require("main window active",QTest::qWaitForWindowActive(&window)); require("renderer ready",until([&] { return video->rendererReady(); })); dpr=video->devicePixelRatioF(); video->setFocus();
     }
@@ -164,7 +165,7 @@ void roundtrip(Report &r,const QString &fixtures,bool reading,bool closeInFullsc
     const QSize normalSize(1000,650);
     SettingsStore settings(r.output+"/persist/config"); HistoryStore history(r.output+"/persist/data");
     if(!reading) { auto p=Preferences::defaults(); p.recordHistory=true; p.volume=37; p.muted=true; p.standardMode=true; p.subtitleScale=1.3; p.mainGeometry=QRect(QPoint(60,80),normalSize); p.playlistGeometry=QRect(1100,120,320,480); p.detached=true; p.playlistVisible=true; p.dockWidth=360; p.shortcuts["play.toggle"]=QStringList{"Ctrl+P"}; r.require("seed restart preferences",settings.save(p)); }
-    Player player; r.require("restart engine initialized",player.initialize()); MainWindow window(player); SessionController session(player,window,settings,history); window.show(); window.raise(); window.activateWindow(); auto *video=window.findChild<VideoWidget *>(); r.require("restart window ready",QTest::qWaitForWindowActive(&window) && until([&] { return video->rendererReady(); })); r.dpr=video->devicePixelRatioF(); auto *host=window.findChild<PlaylistHost *>(); auto *actions=window.findChild<PlayerActions *>();
+    Player player; r.require("restart engine initialized",player.initialize()); MainWindow window(player); SessionController session(player,window,settings,history, settings.load(), UiLanguage::SimplifiedChinese); window.show(); window.raise(); window.activateWindow(); auto *video=window.findChild<VideoWidget *>(); r.require("restart window ready",QTest::qWaitForWindowActive(&window) && until([&] { return video->rendererReady(); })); r.dpr=video->devicePixelRatioF(); auto *host=window.findChild<PlaylistHost *>(); auto *actions=window.findChild<PlayerActions *>();
     auto *maximize=window.findChild<QToolButton *>("windowMaximizeButton");
     if(reading) {
         r.check("restart restores fullscreen-only mode without pinning the maximized window",
@@ -237,7 +238,7 @@ void crashCheckpoint(Report &r,const QString &fixtures,bool reading)
     const auto path=QDir(fixtures).absoluteFilePath("../zopana-ui-m2-v1/long-grid.mp4"); SettingsStore settings(r.output+"/persist/config"); HistoryStore history(r.output+"/persist/data");
     if(reading) { const auto entry=history.find(path); r.check("abrupt exit recovers last periodic checkpoint",entry && entry->resumable() && entry->position>=45 && entry->position<60); return; }
     auto p=settings.load(); p.recordHistory=true; r.require("enable history for checkpoint test",settings.save(p));
-    history.clear(); history.waitForSaved(); Player player; r.require("checkpoint engine initialized",player.initialize()); MainWindow window(player); SessionController session(player,window,settings,history); player.setVolume(0); window.show(); auto *video=window.findChild<VideoWidget *>();
+    history.clear(); history.waitForSaved(); Player player; r.require("checkpoint engine initialized",player.initialize()); MainWindow window(player); SessionController session(player,window,settings,history, settings.load(), UiLanguage::SimplifiedChinese); player.setVolume(0); window.show(); auto *video=window.findChild<VideoWidget *>();
     r.require("checkpoint renderer ready",until([&] { return video->rendererReady(); })); player.openFile(path); r.require("checkpoint media loaded",until([&] { return player.state()==Player::State::Loaded && player.lastPosition()>0; }));
     player.seek(45); r.require("checkpoint seek reached",until([&] { return player.position()>=45 && player.position()<47; }));
     r.require("five second timer records progress",until([&] { const auto entry=history.find(path); return entry && entry->position>=45; },7000));
@@ -250,7 +251,9 @@ void crashCheckpoint(Report &r,const QString &fixtures,bool reading)
 }
 int main(int argc,char **argv)
 {
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs); QApplication app(argc,argv); SettingsStore::setApplicationIdentity(); app.setQuitOnLastWindowClosed(false);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs); QApplication app(argc,argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
+    SettingsStore::setApplicationIdentity(); app.setQuitOnLastWindowClosed(false);
     if(app.arguments().size()!=4) return 2; const auto mode=app.arguments()[1],fixtures=app.arguments()[2],output=app.arguments()[3];
     if(mode=="ui" || mode=="bindings") { try { Suite suite(fixtures,output); try { if(mode=="ui") suite.run(); else { suite.dialog(); suite.open(suite.fixtures+QString::fromUtf8("/网格 multi.mkv")); suite.bindings(); } } catch(const std::exception &e) { suite.check("aborted",false,{{"reason",e.what()}}); } return suite.save()?0:1; } catch(const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 2; } }
     Report report(output); try { if(mode=="write" || mode=="write-fullscreen" || mode=="read") roundtrip(report,QDir::fromNativeSeparators(QFileInfo(fixtures).absoluteFilePath()),mode=="read",mode=="write-fullscreen"); else if(mode=="crash-write" || mode=="crash-read") crashCheckpoint(report,QDir::fromNativeSeparators(QFileInfo(fixtures).absoluteFilePath()),mode=="crash-read"); else return 2; } catch(const std::exception &e) { report.check("aborted",false,{{"reason",e.what()}}); } return report.save()?0:1;

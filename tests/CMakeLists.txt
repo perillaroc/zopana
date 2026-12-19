@@ -31,6 +31,7 @@ function(headless_check name source)
     set_tests_properties("headless.${name}" PROPERTIES LABELS headless)
 endfunction()
 
+headless_check(i18n.language i18n/language.cpp)
 headless_check(settings.migration settings/migration.cpp)
 headless_check(settings.storage settings/storage.cpp)
 headless_check(settings.preferences settings/preferences.cpp)
@@ -75,6 +76,8 @@ test_program(zopana_playlist_sort gui/playlist/sort.cpp)
 test_program(zopana_playlist_io gui/playlist/playlist-io.cpp)
 test_program(zopana_playback_release gui/playback/integration.cpp)
 
+add_test(NAME headless.i18n.catalogs COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless/i18n/catalogs.py")
+set_tests_properties(headless.i18n.catalogs PROPERTIES LABELS headless)
 add_test(NAME headless.interface.assets COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless/interface/assets.py")
 add_test(NAME headless.playlist.metadata_worker COMMAND "${CMAKE_COMMAND}" -E env "PATH=${qt_bin};$ENV{PATH}"
     "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless/playlist/metadata-worker.py" "$<TARGET_FILE:zopana>")

@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "playlistrows.h"
 #include "settings/historystore.h"
 #include "ui/mainwindow.h"
@@ -140,7 +141,7 @@ struct Suite {
     HistoryStore history{output.filePath("data")};
     Player player;
     MainWindow window{initialize(player)};
-    SessionController session{player, window, settings, history};
+    SessionController session{player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese};
     PlaylistController &queue = *window.findChild<PlaylistController *>();
     PlaylistModel &model = queue.model();
     PlaylistHost &host = *window.findChild<PlaylistHost *>();
@@ -664,6 +665,7 @@ int main(int argc, char **argv)
         return MetadataProbe::runWorker();
     }
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     const auto args = app.arguments();
     if (args.size() != 4) return 2;
     const auto mode = args[1];

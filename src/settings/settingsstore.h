@@ -14,11 +14,11 @@ public:
     QFuture<QString> saveInBackground(const Preferences &preferences) const;
     bool finishSave(QString error);
     QString fileName() const { return directory_ + "/settings.ini"; }
-    QString error() const { return error_; }
+    QString error() const;
     bool needsWrite() const { return needsWrite_; }
 private:
     QString write(const Preferences &preferences) const;
     QString directory_, error_;
     std::function<void()> beforeWrite_;
-    bool needsWrite_ = false;
+    bool needsWrite_ = false, readError_ = false;
 };

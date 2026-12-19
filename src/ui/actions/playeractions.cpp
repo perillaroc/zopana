@@ -18,7 +18,7 @@
 namespace {
 struct Definition { const char *id; const char *text; const char *icon; };
 constexpr Definition definitions[] = {
-    {"file.open", "打开文件…", "folder-open"}, {"file.retry", "重试当前文件", "refresh-cw"},
+    {"file.open", QT_TRANSLATE_NOOP("PlayerActions", "Open File…"), "folder-open"}, {"file.retry", "重试当前文件", "refresh-cw"},
     {"play.toggle", "播放", "play"}, {"view.reset", "恢复适窗", "scan"},
     {"window.fullscreen", "全屏", "maximize"}, {"window.escape", "返回或暂停并最小化", ""},
     {"view.mode.feature", "缩放拖动", "move"}, {"view.mode.standard", "常规播放", "mouse-pointer-2"},
@@ -138,7 +138,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     static_assert(std::size(definitions) == Count);
     for (int i = 0; i < Count; ++i) {
         const auto &definition = definitions[i];
-        auto *action = new QAction(QString::fromUtf8(definition.text), this);
+        auto *action = new QAction(tr(definition.text), this);
         action->setObjectName(QString::fromLatin1(definition.id));
         action->setProperty("iconName", definition.icon);
         const auto sortCommand = i >= SortFileNameAsc && i <= CancelSort;

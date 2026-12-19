@@ -3,6 +3,7 @@
 #include "settings/settingsstore.h"
 #include "settings/historystore.h"
 #include "app/sessioncontroller.h"
+#include "app/uilanguage.h"
 #include "playlist/metadataprobe.h"
 
 #include <QApplication>
@@ -35,13 +36,15 @@ int main(int argc, char **argv)
         profile.setPath(arguments[2]);
     }
     SettingsStore settings(isolated ? profile.filePath("config") : QString{});
+    const auto preferences = settings.load();
+    UiTranslations translations(preferences.uiLanguage);
     HistoryStore history(isolated ? profile.filePath("data") : QString{});
     Player player;
     if (!player.initialize())
         return EXIT_FAILURE;
 
     MainWindow window(player);
-    SessionController session(player,window,settings,history);
+    SessionController session(player, window, settings, history, preferences, translations.active());
     window.show();
     if (!window.videoContextValid()) {
         std::fputs("QOpenGLWidget failed to create its OpenGL context\n", stderr);

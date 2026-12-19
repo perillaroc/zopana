@@ -9,7 +9,8 @@
 
 enum class WindowSizePolicy { LastGeometry, VideoScale, FitWorkArea };
 enum class TopmostMode { Off, Always, Playing, Fullscreen };
-enum class SettingsPage { SeekSteps, SkipPlayback, History, RelatedVideos, Framing, WindowSize, Capture, Languages, Shortcuts };
+enum class UiLanguage { System, English, SimplifiedChinese };
+enum class SettingsPage { SeekSteps, SkipPlayback, History, RelatedVideos, Framing, WindowSize, Capture, Languages, Shortcuts, InterfaceLanguage, Count };
 
 struct WindowOpacity {
     static constexpr int minimum = 30;
@@ -30,6 +31,7 @@ struct Preferences {
     static constexpr int minSeekStepSeconds = 1, maxSeekStepSeconds = 3600;
     static constexpr int maxSkipSeconds = 86400;
 
+    UiLanguage uiLanguage = UiLanguage::System;
     QString captureDirectory, audioLanguages, subtitleLanguages;
     bool recordHistory = false;
     int resumePolicy = 0; // Ask, always resume, start over.
@@ -66,6 +68,7 @@ struct SettingsEdits {
     Preferences merge(const Preferences &current, const Preferences &draft) const;
 
     QSet<QString> shortcuts;
+    bool uiLanguage = false;
     bool captureDirectory = false, audioLanguages = false, subtitleLanguages = false;
     bool recordHistory = false, resumePolicy = false;
     bool relatedVideoMode = false;

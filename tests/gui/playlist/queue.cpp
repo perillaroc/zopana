@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "playlist/playlistcontroller.h"
 #include "ui/playlist/playlisthost.h"
@@ -573,7 +574,9 @@ public:
 }
 int main(int argc, char **argv)
 {
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs); QApplication app(argc,argv); app.setApplicationName("zopana"); app.setQuitOnLastWindowClosed(false);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs); QApplication app(argc,argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
+    app.setApplicationName("zopana"); app.setQuitOnLastWindowClosed(false);
     if (app.arguments().size() == 4 && app.arguments()[1] == "--lifecycle") {
         Suite suite(app.arguments()[2], app.arguments()[3]); app.setQuitOnLastWindowClosed(true);
         suite.host->setDetached(true); suite.host->setVisible(true);

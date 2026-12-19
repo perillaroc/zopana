@@ -33,7 +33,7 @@ jobs:
           $qtRoot = Join-Path $env:RUNNER_TEMP 'zopana-qt/6.11.3/msvc2022_64'
           $sevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
 
-          foreach ($module in 'qtbase', 'qtsvg', 'qttools', 'opengl32sw') {
+          foreach ($module in 'qtbase', 'qtsvg', 'qttools', 'qttranslations', 'opengl32sw') {
               $archive = @($archives -like "$module-*.7z")
               if ($archive.Count -ne 1) { throw "Expected one Qt archive for $module." }
               $url = "$feed/$packageName/$($package.Version)$($archive[0])"
@@ -91,6 +91,9 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0' }
           cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE:STRING=Release "-DCMAKE_PREFIX_PATH:PATH=$env:QT_ROOT_DIR" "-DMPV_ROOT:PATH=$mpv" "-DZOPANA_VERSION:STRING=$version" -DBUILD_TESTING=ON "-DZOPANA_TEST_ARCHIVE:FILEPATH=$dist/zopana-windows-x64.zip"
           if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
+          cmake --build $build --target update_translations
+          if ($LASTEXITCODE -ne 0) { throw 'Translation extraction failed.' }
+          if (git status --porcelain -- translations/) { throw 'Run update_translations and commit the updated catalogs.' }
           cmake --build $build --target tests_headless
           if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 

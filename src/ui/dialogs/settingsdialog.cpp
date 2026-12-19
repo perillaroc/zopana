@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "app/uilanguage.h"
 #include "ui/actions/playeractions.h"
 
 #include <QAction>
@@ -180,10 +181,10 @@ QStringList displayKeys(const QStringList &keys)
 }
 }
 
-SettingsDialog::SettingsDialog(const Preferences &preferences, PlayerActions &actions,
+SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage activeLanguage, PlayerActions &actions,
                                std::function<bool(const Preferences &, const SettingsEdits &)> apply,
                                std::function<void()> clear, QWidget *parent)
-    : QDialog(parent), draft_(preferences), actions_(actions), apply_(std::move(apply))
+    : QDialog(parent), activeLanguage_(activeLanguage), draft_(preferences), actions_(actions), apply_(std::move(apply))
 {
     setObjectName("settingsDialog");
     setWindowTitle(QStringLiteral("设置"));
@@ -484,6 +485,17 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, PlayerActions &ac
     connect(table_, &QTableWidget::currentCellChanged, this, &SettingsDialog::select);
     connect(filter_, &QLineEdit::textChanged, this, &SettingsDialog::populate);
 
+    auto *interfacePage = addPage(SettingsPage::InterfaceLanguage, nullptr, QStringLiteral("语言 / Language"),
+        tr("Changes take effect the next time you start zopana."), "interfaceLanguagePage");
+    uiLanguage_ = new QComboBox;
+    uiLanguage_->setObjectName("interfaceLanguageCombo");
+    uiLanguage_->addItem(tr("System default"), int(UiLanguage::System));
+    uiLanguage_->addItem(QStringLiteral("English"), int(UiLanguage::English));
+    uiLanguage_->addItem(QStringLiteral("简体中文"), int(UiLanguage::SimplifiedChinese));
+    uiLanguage_->setCurrentIndex(uiLanguage_->findData(int(draft_.uiLanguage)));
+    formLayout(interfacePage)->addRow(tr("Interface language"), uiLanguage_);
+    connect(uiLanguage_, &QComboBox::currentIndexChanged, this, [this] { edits_.uiLanguage = true; });
+
     auto *footer = new QVBoxLayout;
     footer->setContentsMargins(12, 4, 12, 10);
     footer->setSpacing(4);
@@ -620,6 +632,12 @@ void SettingsDialog::resetFields(SettingsPage page, const Preferences &defaults)
         sub_->setText(defaults.subtitleLanguages);
         edits_.audioLanguages = edits_.subtitleLanguages = true;
         break;
+    case SettingsPage::Count:
+        Q_UNREACHABLE();
+    case SettingsPage::InterfaceLanguage:
+        uiLanguage_->setCurrentIndex(uiLanguage_->findData(int(defaults.uiLanguage)));
+        edits_.uiLanguage = true;
+        break;
     case SettingsPage::Shortcuts:
         for (const auto &id : actions_.defaultBindings().keys()) {
             draft_.shortcuts.remove(id);
@@ -745,6 +763,7 @@ void SettingsDialog::apply(bool close)
             return;
         }
     }
+    draft_.uiLanguage = UiLanguage(uiLanguage_->currentData().toInt());
     draft_.captureDirectory = capture_->text().trimmed();
     draft_.audioLanguages = audio_->text().trimmed();
     draft_.subtitleLanguages = sub_->text().trimmed();
@@ -756,6 +775,7 @@ void SettingsDialog::apply(bool close)
     }
     edits_ = {};
     applyButton_->setEnabled(false);
-    message_->setText(QStringLiteral("设置已应用。"));
+    message_->setText(UiTranslations::resolve(draft_.uiLanguage) == activeLanguage_
+        ? tr("Settings applied.") : tr("The interface language will change the next time you start zopana."));
     if (close) accept();
 }

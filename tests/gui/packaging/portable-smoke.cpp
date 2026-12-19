@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 // Runs the production MainWindow/core against only the deployed runtime DLLs.
 #include "ui/mainwindow.h"
 #include "playback/player.h"
@@ -13,7 +14,9 @@
 
 int main(int argc, char **argv)
 {
-    QApplication app(argc, argv); app.setApplicationName("zopana");
+    QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
+    app.setApplicationName("zopana");
     if (app.arguments().size() != 3) return 2;
     Player player; if (!player.initialize()) return 3;
     MainWindow window(player);

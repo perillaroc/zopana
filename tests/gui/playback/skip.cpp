@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/controls/controlbar.h"
 #include "settings/historystore.h"
 #include "ui/mainwindow.h"
@@ -96,7 +97,7 @@ public:
         : media(std::move(media)), output(std::move(output)), report(report),
           settings(this->output.filePath((mode == "read" ? "ui" : mode) + "/config")),
           history(this->output.filePath((mode == "read" ? "ui" : mode) + "/data")),
-          window(initialize(player)), session(player, window, settings, history),
+          window(initialize(player)), session(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese),
           queue(*window.findChild<PlaylistController *>()), actions(*window.findChild<PlayerActions *>()),
           video(*window.findChild<VideoWidget *>()), osd(*window.findChild<QLabel *>("playerOsd"))
     {
@@ -651,6 +652,7 @@ int main(int argc, char **argv)
 {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setQuitOnLastWindowClosed(false);
     SettingsStore::setApplicationIdentity();
     const auto args = app.arguments();

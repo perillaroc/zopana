@@ -193,7 +193,7 @@ void completionCases(const QDir &fixtures, const QDir &output, QJsonObject &repo
     PlaybackFixture probe(report);
     auto &player = probe.player;
     auto &queue = probe.queue;
-    SessionController session(player, probe.window, settings, history);
+    SessionController session(player, probe.window, settings, history, settings.load(), UiLanguage::SimplifiedChinese);
     QList<Player::PlaybackIdentity> completions;
     bool reasonsValid = true;
     QObject::connect(&player, &Player::playbackCompleted, &session,
@@ -286,7 +286,7 @@ void completionCases(const QDir &fixtures, const QDir &output, QJsonObject &repo
     probe.require(blockedSettings.save(preferences), "write-failure profile saved");
     HistoryStore blockedHistory(blockedPath);
     {
-        SessionController blockedSession(player, probe.window, blockedSettings, blockedHistory);
+        SessionController blockedSession(player, probe.window, blockedSettings, blockedHistory, blockedSettings.load(), UiLanguage::SimplifiedChinese);
         QSignalSpy writeErrors(&blockedHistory, &HistoryStore::error);
         const auto queued = queue.addFiles(paths(fixtures, {"E1.mp4", "E2.mp4"}), true);
         probe.paused(queued.first());
@@ -303,7 +303,7 @@ void preferencesCase(const QString &mode, const QDir &fixtures, const QDir &outp
     SettingsStore settings(root.filePath("config"));
     HistoryStore history(root.filePath("data"));
     PlaybackFixture probe(report);
-    SessionController session(probe.player, probe.window, settings, history);
+    SessionController session(probe.player, probe.window, settings, history, settings.load(), UiLanguage::SimplifiedChinese);
     auto &queue = probe.queue;
     auto &actions = probe.actions;
     const auto state = [&](RepeatMode repeat, bool shuffle) {

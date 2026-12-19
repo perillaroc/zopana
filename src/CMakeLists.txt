@@ -15,6 +15,7 @@ add_custom_target(zopana_build_info
 add_library(zopana_core STATIC
     "${zopana_build_info_source}" buildinfo.h
 
+    app/uilanguage.cpp app/uilanguage.h
     app/playbacksession.cpp app/playbacksession.h
     app/sessioncontroller.cpp app/sessioncontroller.h
 

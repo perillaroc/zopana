@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "capture/captureservice.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
@@ -241,7 +242,7 @@ struct Probe
     Probe(const QString &fixtureDir, const QString &output, std::function<void()> beforeSettingsWrite = {})
         : fixtures(fixtureDir), evidence(output), streamFile(evidence.filePath("cfr.mkv")),
           settings(output + "/config", std::move(beforeSettingsWrite)), history(output + "/data"), main(initialize(player)),
-          session(player, main, settings, history)
+          session(player, main, settings, history, settings.load(), UiLanguage::SimplifiedChinese)
     {
         auto preferences = session.preferences();
         preferences.recordHistory = false;
@@ -935,6 +936,7 @@ struct Probe
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana");
     std::setlocale(LC_NUMERIC, "C");
     const auto args = app.arguments();

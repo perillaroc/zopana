@@ -107,7 +107,7 @@ bool PlaylistController::exportPlaylist(const QString &fileName)
         emit message(QStringLiteral("无法保存片单。%1").arg(error));
         return false;
     }
-    emit message(QStringLiteral("已导出 %1 个项目到本地片单。").arg(paths.size()));
+    emit message(tr("Exported %n item(s) to the local playlist.", nullptr, int(paths.size())));
     return true;
 }
 

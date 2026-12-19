@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
 #include "video/videowidget.h"
@@ -478,7 +479,9 @@ public:
 }
 int main(int argc,char **argv)
 {
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs); QApplication app(argc,argv); app.setApplicationName("zopana"); app.setQuitOnLastWindowClosed(false);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs); QApplication app(argc,argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
+    app.setApplicationName("zopana"); app.setQuitOnLastWindowClosed(false);
     if(app.arguments().size()==4 && app.arguments()[1]=="--engine-recovery") {
         RecoverySuite suite(app.arguments()[2],app.arguments()[3]); try { suite.run(); } catch(const std::exception &error) { suite.check("aborted",false,{{"reason",error.what()}}); } return suite.save()?0:1;
     }

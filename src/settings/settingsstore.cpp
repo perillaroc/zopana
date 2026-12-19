@@ -37,11 +37,15 @@ constexpr std::pair<TopmostMode, const char *> topmostModes[] = {
     {TopmostMode::Off, "off"}, {TopmostMode::Always, "always"},
     {TopmostMode::Playing, "playing"}, {TopmostMode::Fullscreen, "fullscreen"}
 };
+constexpr std::pair<UiLanguage, const char *> uiLanguages[] = {
+    {UiLanguage::System, "system"}, {UiLanguage::English, "en"}, {UiLanguage::SimplifiedChinese, "zh-CN"}
+};
 constexpr std::pair<SettingsPage, const char *> settingsPages[] = {
     {SettingsPage::SeekSteps, "seekSteps"}, {SettingsPage::SkipPlayback, "skipPlayback"},
     {SettingsPage::History, "history"}, {SettingsPage::RelatedVideos, "relatedVideos"}, {SettingsPage::Framing, "framing"},
     {SettingsPage::WindowSize, "windowSize"}, {SettingsPage::Capture, "capture"},
-    {SettingsPage::Languages, "languages"}, {SettingsPage::Shortcuts, "shortcuts"}
+    {SettingsPage::Languages, "languages"}, {SettingsPage::Shortcuts, "shortcuts"},
+    {SettingsPage::InterfaceLanguage, "interfaceLanguage"}
 };
 
 template<class Enum, size_t N>
@@ -120,12 +124,20 @@ Preferences SettingsStore::load()
     p.standardMode=flag("input/standardMode",false); p.maximized=flag("window/maximized",false);
     p.mainGeometry=s.value("window/normalGeometry").toRect(); p.playlistGeometry=s.value("playlist/normalGeometry").toRect();
     p.detached=flag("playlist/detached",false); p.playlistVisible=flag("playlist/visible",false); p.dockWidth=integer("playlist/dockWidth",p.dockWidth,260,2000);
+    p.uiLanguage = readEnum(s, "ui/language", p.uiLanguage, uiLanguages);
     p.settingsPage = readEnum(s, "settings/lastPage", p.settingsPage, settingsPages);
     s.beginGroup("shortcuts"); for(const auto &key:s.allKeys()) p.shortcuts[key]=s.value(key); s.endGroup();
     needsWrite_ = QFile::exists(fileName()) && (s.value("schemaVersion").toString().toLongLong() < schemaVersion
         || s.status() == QSettings::FormatError
         || std::ranges::any_of(legacyViewKeys, [&s](const char *key) { return s.contains(key); }));
-    error_=s.status()==QSettings::NoError ? QString() : QStringLiteral("部分设置无法读取，已采用有效值或默认值。"); return p;
+    readError_ = s.status() != QSettings::NoError;
+    error_.clear();
+    return p;
+}
+
+QString SettingsStore::error() const
+{
+    return readError_ ? QCoreApplication::translate("SettingsStore", "Some settings could not be read. Valid or default values were used.") : error_;
 }
 bool SettingsStore::save(const Preferences &p)
 {
@@ -137,6 +149,7 @@ QFuture<QString> SettingsStore::saveInBackground(const Preferences &p) const
 }
 bool SettingsStore::finishSave(QString error)
 {
+    readError_ = false;
     error_ = std::move(error);
     if (!error_.isEmpty()) return false;
     needsWrite_ = false;
@@ -189,6 +202,7 @@ QString SettingsStore::write(const Preferences &p) const
     s.setValue("window/lastTranslucentOpacity", p.opacity.lastTranslucent);
     s.setValue("window/normalGeometry",p.mainGeometry); s.setValue("window/maximized",p.maximized);
     s.setValue("playlist/normalGeometry",p.playlistGeometry); s.setValue("playlist/detached",p.detached); s.setValue("playlist/visible",p.playlistVisible); s.setValue("playlist/dockWidth",p.dockWidth);
+    writeEnum(s, "ui/language", p.uiLanguage, uiLanguages);
     writeEnum(s, "settings/lastPage", p.settingsPage, settingsPages);
     s.beginGroup("shortcuts");
     s.remove(""); // The loaded map also retains unknown future command IDs.

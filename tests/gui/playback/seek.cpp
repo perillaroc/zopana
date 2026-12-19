@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
 #include "playlist/playlistcontroller.h"
@@ -76,7 +77,7 @@ struct Probe {
 
     Probe(const QString &profile, const QString &fixtures)
         : settings(profile + "/config"), history(profile + "/data"), window(initialize(player)),
-          session(player, window, settings, history), media(fixtures), output(profile)
+          session(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese), media(fixtures), output(profile)
     {
         window.show();
         activate();
@@ -399,6 +400,7 @@ struct Probe {
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     SettingsStore::setApplicationIdentity();
     std::setlocale(LC_NUMERIC, "C");
     const auto args = app.arguments();

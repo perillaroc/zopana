@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "buildinfo.h"
 #include "ui/actions/playeractions.h"
@@ -154,7 +155,7 @@ class Probe
 public:
     explicit Probe(QString fixtures, QString output)
         : fixtures_(std::move(fixtures)), output_(std::move(output)), settings_(output_ + "/profile/config"),
-          history_(output_ + "/profile/data"), window_(initialize()), session_(player_, window_, settings_, history_)
+          history_(output_ + "/profile/data"), window_(initialize()), session_(player_, window_, settings_, history_, settings_.load(), UiLanguage::SimplifiedChinese)
     {
         video_ = window_.findChild<VideoWidget *>();
         host_ = window_.findChild<PlaylistHost *>();
@@ -640,6 +641,7 @@ private:
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
     SettingsStore::setApplicationIdentity();
     if (app.arguments().size() != 4) return 2;
     try {

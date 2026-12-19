@@ -1,3 +1,4 @@
+#include "app/uilanguage.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
 #include "ui/theme.h"
@@ -489,7 +490,9 @@ public:
 int main(int argc, char **argv)
 {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication app(argc, argv); app.setApplicationName("zopana"); app.setQuitOnLastWindowClosed(false);
+    QApplication app(argc, argv);
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
+    app.setApplicationName("zopana"); app.setQuitOnLastWindowClosed(false);
     if (app.arguments().size() != 3) return 2;
     try {
         Suite suite(app.arguments()[1], app.arguments()[2]);

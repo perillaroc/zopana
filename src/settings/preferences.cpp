@@ -19,6 +19,7 @@ Preferences SettingsEdits::merge(const Preferences &current, const Preferences &
         result.shortcuts = current.shortcuts;
     }
     if (captureDirectory) result.captureDirectory = draft.captureDirectory;
+    if (uiLanguage) result.uiLanguage = draft.uiLanguage;
     if (audioLanguages) result.audioLanguages = draft.audioLanguages;
     if (subtitleLanguages) result.subtitleLanguages = draft.subtitleLanguages;
     if (recordHistory) result.recordHistory = draft.recordHistory;
