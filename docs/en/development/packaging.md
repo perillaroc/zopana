@@ -9,6 +9,8 @@ $dist = Join-Path $PWD ('build\package-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 & .\packaging\package-windows.ps1 -BuildDir $build -QtRoot $qt -MpvRoot $mpv -OutputDir $dist
 ```
 
+The executable embeds the player catalogs and the Simplified Chinese Qt Base catalog. Keep `--no-translations` when deploying Qt. The archive includes a bilingual `README.txt` and the Qt Translations notice and SPDX inventory. `gui.packaging.languages` starts the extracted executable with separate English and Simplified Chinese profiles and checks the controls with a system-only PATH.
+
 The script uses `windeployqt` for Qt and its platform plugins, copies libmpv from the SDK, and copies the VC++ runtime from the Visual Studio x64 redistributable directory. It produces `zopana-windows-x64.zip` and `zopana-windows-x64.zip.sha256`. The packaged `README.txt` covers launch and controls, and `LICENSE` contains the Apache 2.0 license for zopana's own source code. `notices/manifest.json` records each other file's byte count and SHA-256. [Verify, extract, and run the ZIP](../quick-start.md)
 
 ## Create the offline installer
@@ -48,6 +50,6 @@ To validate the installer, use a standard account on clean Windows 11 x64. Insta
 
 ## Third-party dependencies and licenses
 
-The player uses icons from Lucide. Open **Help → About zopana → Third-party Licenses** (帮助 → 关于 zopana → 第三方许可) for the full ISC and Feather MIT texts. The package also includes them in `notices/lucide-LICENSE.txt`.
+The player uses icons from Lucide. Open **Help → About zopana → Third-Party Licenses** for the full ISC and Feather MIT texts. The package also includes them in `notices/lucide-LICENSE.txt`.
 
 `notices/SOURCES.txt` identifies the dependency versions, source code, and build origins. The same directory contains the libmpv SDK license, the Qt LGPLv3 and GPLv3 texts, and the two Qt component SPDX inventories. Before publishing, verify the distribution materials for the third-party components.

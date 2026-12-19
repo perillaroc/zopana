@@ -132,6 +132,7 @@ public:
         require(picture->actions().contains(copy) && copyButton->defaultAction() == copy
             && copy->shortcuts().isEmpty(), "the Picture menu and framing tab share Copy Current View");
         clipboard->setText(sentinel);
+        require(clipboard->text() == sentinel, "system clipboard accepts test text before any copy action");
         const auto requireUnavailable = [&](const char *message) {
             copy->trigger();
             copyButton->click();

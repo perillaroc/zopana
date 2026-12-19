@@ -25,6 +25,7 @@ The field names use the QSettings `group/key` format.
 | Repeat and shuffle | `playback/repeatMode`, `playback/shuffleEnabled` | `none`, `false`. Repeat accepts `none`, `one`, or `all`. |
 | Last playlist sort | `playlist/sortField`, `playlist/sortDirection` | `fileName`, `ascending`. The sort criteria are saved. Queue paths, row order, and metadata are in memory. |
 | Subtitle visibility and audio and subtitle delays | `tracks/subtitleVisible`, `tracks/audioDelay`, `tracks/subtitleDelay` | `true`, `0`, `0`. Delays are in seconds. |
+| Interface language | `ui/language` | `system` follows system preferences, `en` selects English, `zh-CN` selects Simplified Chinese. The selection takes effect at startup. |
 | Subtitle scale and track languages | `tracks/subtitleScale`, `tracks/audioLanguages`, `tracks/subtitleLanguages` | `1` (0.5–2) and two empty strings. Languages use comma-separated codes. |
 | Regular window geometry and maximized state | `window/normalGeometry`, `window/maximized` | Empty rectangle (positioned by the app), `false`. |
 | Main window Always on Top mode | `window/topmostMode` | Defaults to `off`. Other values are `always`, `playing`, and `fullscreen`. A missing or invalid mode falls back to the legacy `window/alwaysOnTop` flag. Only `always` writes `true` to that flag. |
@@ -35,6 +36,14 @@ The field names use the QSettings `group/key` format.
 | Shortcuts | `shortcuts/<action ID>` | Use the action's default when no override exists. |
 | Capture directory | `capture/directory` | The `zopana` subfolder under Windows Pictures. |
 | Playback history and resume policy | `history/enabled`, `history/resumePolicy` | `false`, `0` (ask). `1` always resumes and `2` starts from the beginning. |
+
+## Updating translations {#translations}
+
+Write interface strings in English. Use `tr()` in a QObject with `Q_OBJECT`, `QCoreApplication::translate()` with a stable context in free functions, and `QT_TRANSLATE_NOOP` for static tables. Keep identifiers and shortcut scopes independent of translated text. Use `%n` for item counts.
+
+Run `cmake --build $build --target update_translations` and edit the catalogs in Qt Linguist. `translations/zopana_zh_CN.ts` contains Simplified Chinese translations. `translations/zopana_en.ts` contains English plural forms only. Commit both catalogs with the changes. Build the player and run the `i18n` tests. CI checks that extraction leaves the catalogs unchanged.
+
+To add a language, register its preference key, matching rules, original name and resource in `UiTranslations`, `SettingsStore`, the settings dialog and CMake. Add the application catalog, check the Qt standard widget catalog and test both startup and switching.
 
 ## Source layout
 

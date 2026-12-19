@@ -8,7 +8,7 @@ zopana uses C++20, Qt Widgets, and libmpv. It builds on Windows with MSVC x64.
 | --- | --- | --- |
 | Compiler and SDK | Visual Studio 2022, MSVC v143 (`cl` 19.44.35226 x64), and Windows SDK 10.0.26100.0. Install the **Desktop development with C++** workload. | [Visual Studio 2022](https://visualstudio.microsoft.com/vs/older-downloads/) |
 | Build tools | CMake 4.0.2 and Ninja 1.12.1. | [CMake 4.0.2](https://github.com/Kitware/CMake/releases/tag/v4.0.2) · [Ninja 1.12.1](https://github.com/ninja-build/ninja/releases/tag/v1.12.1) |
-| Qt | Qt 6.11.3 `msvc2022_64` kit with Widgets, OpenGL, OpenGLWidgets, SVG, and Concurrent. | [Qt installer](https://www.qt.io/development/download-qt-installer-oss) |
+| Qt | Qt 6.11.3 `msvc2022_64` kit with Widgets, OpenGL, OpenGLWidgets, SVG, Concurrent, LinguistTools (including `lupdate` and `lrelease`) and Qt Translations (including `qtbase_zh_CN.qm`). | [Qt installer](https://www.qt.io/development/download-qt-installer-oss) |
 | Playback engine | libmpv 0.42.0 Windows x64 LGPL SDK, client API 2.6. | [mpv 0.42.0 release](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) |
 
 Run these commands in PowerShell with the Visual Studio 2022 **x64** developer environment loaded. You can open **x64 Native Tools Command Prompt for VS 2022** from the Start menu and run `powershell -NoProfile`.

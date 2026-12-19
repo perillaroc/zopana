@@ -8,7 +8,7 @@ zopana 使用 C++20、Qt Widgets 和 libmpv，在 Windows 上用 MSVC x64 构建
 | --- | --- | --- |
 | 编译器和 SDK | Visual Studio 2022，MSVC v143（`cl` 19.44.35226 x64），Windows SDK 10.0.26100.0。安装「使用 C++ 的桌面开发」工作负载。 | [Visual Studio 2022](https://visualstudio.microsoft.com/vs/older-downloads/) |
 | 构建工具 | CMake 4.0.2，Ninja 1.12.1 | [CMake 4.0.2](https://github.com/Kitware/CMake/releases/tag/v4.0.2) · [Ninja 1.12.1](https://github.com/ninja-build/ninja/releases/tag/v1.12.1) |
-| Qt | Qt 6.11.3 的 `msvc2022_64` kit，含 Widgets、OpenGL、OpenGLWidgets、SVG 和 Concurrent | [Qt 安装器](https://www.qt.io/development/download-qt-installer-oss) |
+| Qt | Qt 6.11.3 的 `msvc2022_64` kit，含 Widgets、OpenGL、OpenGLWidgets、SVG、Concurrent、LinguistTools（含 `lupdate` 和 `lrelease`）及 Qt Translations（含 `qtbase_zh_CN.qm`） | [Qt 安装器](https://www.qt.io/development/download-qt-installer-oss) |
 | 播放引擎 | libmpv 0.42.0 Windows x64 LGPL SDK，client API 2.6 | [mpv 0.42.0 发布页](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) |
 
 在已加载 VS 2022 **x64** 开发环境的 PowerShell 中执行以下命令。也可从开始菜单打开 **x64 Native Tools Command Prompt for VS 2022**，再运行 `powershell -NoProfile`。

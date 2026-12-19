@@ -1,5 +1,41 @@
 zopana · Windows x64
 
+English · 简体中文
+
+The interface follows the system language preferences and falls back to English.
+Press F5, open 语言 / Language, and select System default, English or 简体中文.
+Click Apply or OK and restart zopana. Audio and subtitle preferences are separate.
+
+Getting started
+1. On Windows 11 x64, run the installer and launch zopana from Start. For the portable ZIP, extract the entire folder and open zopana.exe.
+2. Click Open File or press Ctrl+O to play a local video using the current Windows audio output.
+3. In Zoom and Pan mode, scroll over the video to zoom from 0.1× to 8× and drag to pan at any zoom level. R fits and centers the picture.
+4. In Normal Playback mode, scroll for volume in steps of 5 percentage points and drag to move the window. In both modes, Ctrl+scroll zooms and Ctrl+drag pans. Double-click to play or pause. A single click keeps the playback state.
+5. Over the video, Space plays or pauses, S stops, M mutes, V switches modes and +/− zooms. Ctrl+G jumps to a time. F1 shows current shortcuts and F7 opens the control window.
+6. F11 or Enter enters full screen with hidden controls. Move the pointer to the top or bottom edge to reveal them. Maximizing keeps the controls visible. Esc closes one layer at a time.
+7. Opening files replaces the queue. Ctrl+Shift+O or Ctrl+drop over the video appends files. Add Folder scans one folder level. Drop SRT, ASS, SSA or VTT files on a loaded video to add subtitles.
+8. P toggles the playlist. Detach it from the header and press Ctrl+W in the detached window to hide it.
+9. Left/Right seek by 5 seconds, Shift+Left/Right by 30 and Ctrl+Left/Right by 60. PageUp/PageDown switch items. In the playlist, Enter plays, Delete removes and Ctrl+Up/Down reorders.
+10. J switches audio tracks, H toggles subtitles, K switches subtitle tracks and Ctrl+L loads external subtitles. The Audio and Subtitles menus control delays and subtitle size.
+11. [ and ] change speed. Backspace resets it. D pauses and advances one frame. A and B set loop points at least 0.5 seconds apart. Ctrl+B clears the loop.
+12. Ctrl+S saves the full frame without subtitles. Ctrl+Shift+S saves the current view with visible subtitles and black bars. Both save PNGs under Pictures\zopana by default. I shows media information and T toggles Always on Top.
+13. The Playback menu controls repeat, shuffle and sorting. Sorting keeps the current video playing. The player saves sort preferences and starts with an empty queue.
+14. Press the apostrophe key over the video to configure intro and outro skipping. Shift+apostrophe toggles it. Skipping starts off.
+15. Alt+K rotates clockwise, Alt+Shift+K rotates counterclockwise and Ctrl+Alt+K resets extra rotation. Keys 1–5 set the window to 50%, 100%, 150%, 200% or fit the work area.
+16. F5 opens Settings. Apply or OK saves changes. Cancel discards unapplied edits. F11, Enter over the video, Esc and Tab are reserved.
+17. Playback history starts off. Enable it to keep up to 50 recent files. Resume requires more than 30 seconds played and more than 30 seconds remaining.
+18. Speed, pitch, volume, mute, subtitles, mouse mode, rotation and window layout persist. Each launch starts with a centered, fitted picture.
+
+Both packages include Qt, libmpv and the Microsoft Visual C++ x64 runtime. Keep the entire portable folder together. Use Get-FileHash -Algorithm SHA256 in PowerShell to compare a downloaded ZIP or installer with its .sha256 file.
+
+Run a newer installer to upgrade. Uninstall from Windows Settings > Apps > Installed apps. Both packages share the current Windows user's settings and history. Uninstalling keeps these files.
+
+See LICENSE for the Apache License 2.0 covering zopana's own source code. See notices/SOURCES.txt for third-party sources and licenses and notices/manifest.json for file sizes and SHA-256 checksums.
+
+简体中文
+
+界面默认跟随系统，未匹配时使用英文。按 F5 打开「语言 / Language」，选择「跟随系统」、English 或简体中文。点击「应用」或「确定」，下次启动时生效。音轨和字幕语言仍在「音频与字幕」中设置。
+
 启动
 1. 在 Windows 11 x64 上运行安装 EXE，然后从开始菜单打开 zopana。使用便携 ZIP 时，请完整解压并双击 zopana.exe。
 2. 点击“打开文件”或按 Ctrl+O 选择一段本地视频。播放器使用 Windows 的当前音频输出设备。
@@ -16,7 +52,7 @@ zopana · Windows x64
 13. 播放菜单提供不循环、单个循环、全部循环，随机播放可独立开启。「列表排序」可按文件属性、时长、标题等排序，也可反转、打乱或恢复添加顺序。排序不会换片；后台读取时可取消。重启只恢复排序条件，队列为空。
 14. 播放菜单的「跳略播放」可设置每部媒体通用的片头、片尾跳略秒数，默认关闭。视频区按 ' 打开设置、Shift+' 切换总开关。新开或重播从片头后的时间开始；自动跳过片尾时按循环和随机策略接续。有效断点优先，手动定位到片尾可继续观看。
 15. 视频区 Alt+K 顺时针旋转 90°，Alt+Shift+K 逆时针，Ctrl+Alt+K 复位额外角度。1–5 分别应用 50%、100%、150%、200% 或适合工作区。100% 按物理像素计算；屏幕放不下时会限幅。R 只恢复适窗取景。
-16. 按 F5 打开设置，可改定位步长、截图目录、语言、断点策略、取景、窗口大小和快捷键。应用或确定后才生效，取消会丢弃未应用的草稿。快捷键冲突可确认替换，F11/Enter、Esc、Tab 和系统保留键受保护。
+16. 按 F5 打开设置，可改定位步长、截图目录、音轨和字幕偏好、断点策略、取景、窗口大小和快捷键。点击应用或确定后保存，取消会丢弃未应用的草稿。快捷键冲突可确认替换，F11/Enter、Esc、Tab 和系统保留键受保护。
 17. 播放历史默认关闭。启用后最多保存 50 项。有效断点须播放超过 30 秒且距结尾超过 30 秒；默认暂停询问继续／从头，8 秒未选则使用片头设置。文件变化会使旧断点失效。暂停、换片和退出时会补存；自然结束或自动跳过片尾会清除该断点。
 18. 倍速、音调、音量、静音、字幕设置、鼠标模式、旋转和窗口布局都会记住。重启后，画面从 1× 居中适窗开始。关闭或清除历史不影响这些偏好。便携版也把设置和历史保存在当前 Windows 用户的配置目录中。
 

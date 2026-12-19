@@ -107,6 +107,7 @@ QWidget#controlWindow QTabBar::tab { background:palette(window); color:palette(p
 QWidget#controlWindow QTabBar::tab:selected { color:palette(window-text); border-bottom-color:palette(highlight); }
 QWidget#controlWindow QTabBar::tab:focus { background:palette(alternate-base); }
 QWidget#controlWindow QToolButton { background:palette(button); padding:3px 5px; }
+QWidget#controlWindow QToolButton#controlBackSmall, QWidget#controlWindow QToolButton#controlForwardSmall { padding-right:20px; }
 QWidget#controlWindow QToolButton:hover { background:palette(alternate-base); }
 QWidget#controlWindow QToolButton:pressed { background:palette(mid); }
 QWidget#controlWindow QToolButton:checked { background:palette(midlight); }

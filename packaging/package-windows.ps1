@@ -51,11 +51,11 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.txt') -Destination $stag
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../LICENSE') -Destination $stage
 New-Item -ItemType Directory -Path (Join-Path $stage 'notices') -Force | Out-Null
 $notices = Join-Path $stage 'notices'
-foreach ($file in 'SOURCES.txt','lucide-LICENSE.txt','LGPL-3.0-only.txt','GPL-3.0-only.txt') {
+foreach ($file in 'SOURCES.txt','qttranslations-BSD-3-Clause.txt','lucide-LICENSE.txt','LGPL-3.0-only.txt','GPL-3.0-only.txt') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "notices/$file") -Destination $notices
 }
 Copy-Item -LiteralPath (Join-Path $mpv 'LICENSE.LGPL') -Destination (Join-Path $notices 'libmpv-LICENSE.LGPL')
-foreach ($module in 'qtbase','qtsvg') {
+foreach ($module in 'qtbase','qtsvg','qttranslations') {
     Copy-Item -LiteralPath (Join-Path $qt "sbom/$module-6.11.3.spdx.json") -Destination $notices
 }
 $files = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Force | Sort-Object FullName | ForEach-Object {

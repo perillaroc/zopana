@@ -2,6 +2,10 @@
 
 `headless/` 中的用例可以在没有桌面的 Windows x64 上无人值守运行。Qt 模型和设置检查使用隔离的临时目录及 offscreen 平台。`gui/` 使用真实 Qt 窗口、libmpv 和 OpenGL，按播放、播放列表、设置、界面和打包组织。`gui/manual/` 保存需要操作人确认的项目。
 
+## 多语言回归
+
+`headless.i18n.language` 和 `headless.i18n.catalogs` 检查偏好、回退、嵌入资源、单复数和空译文。`gui.i18n.language` 在 100%、150%、200% 下分别执行英文 → 简中 → 英文，逐次启动新进程，在 `reports/i18n.language-*/` 保存窗口截图。既有中文文案断言使用显式简中译表。`gui.packaging.languages` 用独立配置验证便携 ZIP 中实际播放器的两种界面语言。
+
 ## 构建和运行
 
 在 VS 2022 x64 Developer PowerShell 7 中从源码仓库根目录运行。设置 [Qt 和 libmpv 路径](../docs/development/build.md)。准备 Python 3、FFmpeg，运行窗口测试还需要 FFprobe、Pillow、NumPy 和已解锁的 Windows 桌面。

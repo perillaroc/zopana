@@ -14,11 +14,15 @@ function Expand-VerifiedArchive {
     $exe = Join-Path $appDir 'zopana.exe'
     $requiredFiles = 'zopana.exe','README.txt','qt.conf','Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','Qt6OpenGL.dll','Qt6OpenGLWidgets.dll','Qt6Svg.dll','platforms/qwindows.dll','libmpv-2.dll',
         'iconengines/qsvgicon.dll','notices/lucide-LICENSE.txt','notices/SOURCES.txt','notices/libmpv-LICENSE.LGPL','notices/LGPL-3.0-only.txt','notices/GPL-3.0-only.txt',
-        'notices/qtbase-6.11.3.spdx.json','notices/qtsvg-6.11.3.spdx.json','notices/manifest.json'
+        'notices/qtbase-6.11.3.spdx.json','notices/qtsvg-6.11.3.spdx.json','notices/qttranslations-6.11.3.spdx.json',
+        'notices/qttranslations-BSD-3-Clause.txt','notices/manifest.json'
     foreach ($file in $requiredFiles) {
         if (!(Test-Path -LiteralPath (Join-Path $appDir $file) -PathType Leaf)) { throw "Missing packaged file $file." }
     }
     if ((Get-Item -LiteralPath $exe).Name -cne 'zopana.exe') { throw 'Expected lowercase zopana.exe.' }
+    $guide = Get-Content -LiteralPath (Join-Path $appDir 'README.txt') -Raw -Encoding UTF8
+    if (!$guide.Contains('English') -or !$guide.Contains((-join [char[]](0x7B80,0x4F53,0x4E2D,0x6587)))) { throw 'Missing bilingual package guide.' }
+    if (Get-ChildItem -LiteralPath $appDir -Filter '*.qm' -Recurse) { throw 'Expected embedded translation catalogs.' }
     $manifest = Get-Content -LiteralPath (Join-Path $appDir 'notices/manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $files = @{}
     foreach ($file in (Get-ChildItem -LiteralPath $appDir -Recurse -File -Force)) {

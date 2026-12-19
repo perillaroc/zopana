@@ -30,6 +30,8 @@ Project documentation: <https://zopana.netlify.app/en/>
 - **Installer.** Run `zopana-windows-x64-setup-<version>.exe` and open zopana from the Start menu. Setup installs for the current user without administrator rights.
 - **Portable ZIP.** Extract all of `zopana-windows-x64.zip` and double-click `zopana-windows-x64\zopana.exe`. Keep the extracted folder together when moving the player.
 
+The interface follows your system language preferences and defaults to English if there is no match. To switch between English and 简体中文, press **F5**, choose **语言 / Language**, save your choice and restart zopana.
+
 Download the matching `.sha256` file to verify the package.
 
 ## Development

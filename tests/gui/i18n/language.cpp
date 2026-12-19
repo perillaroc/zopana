@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QStyleOptionToolButton>
 #include <QTableWidget>
 #include <QTest>
 #include <QTimer>
@@ -95,6 +96,17 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     auto *controls = window.findChild<QWidget *>("controlWindow");
     require(controls && controls->isVisible() && controls->windowTitle() == text("Control Window", "控制窗口"),
             "control window");
+    for (const char *name : {"controlBackSmall", "controlForwardSmall"}) {
+        auto *button = controls->findChild<QToolButton *>(name);
+        require(button && button->isVisible(), "seek button visible");
+        QStyleOptionToolButton option;
+        option.initFrom(button);
+        option.features = QStyleOptionToolButton::MenuButtonPopup | QStyleOptionToolButton::HasMenu;
+        const auto arrow = button->style()->subControlRect(QStyle::CC_ToolButton, &option,
+                                                          QStyle::SC_ToolButtonMenu, button);
+        const int textWidth = button->fontMetrics().horizontalAdvance(button->text());
+        require(arrow.isValid() && arrow.left() >= textWidth + 2 * 5, "seek label fits before the menu arrow");
+    }
     grab(*controls, "controls");
     controls->close();
     ui.host.setDetached(true);

@@ -17,6 +17,7 @@
 #include <QSlider>
 #include <QStyleOptionSlider>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 #include <clocale>
 #include <cmath>
@@ -90,8 +91,10 @@ struct Probe
 
     void activate(QWidget &window)
     {
-        window.raise(); window.activateWindow();
-        if (!QTest::qWaitForWindowActive(&window)) throw std::runtime_error("cannot activate probe window");
+        window.raise();
+        window.activateWindow();
+        if (!until([&] { return QApplication::activeWindow() == &window && QGuiApplication::focusWindow() == window.windowHandle(); }))
+            throw std::runtime_error("cannot activate probe window");
     }
 
     void pauseItem(quint64 id)
@@ -139,7 +142,12 @@ struct Probe
     void choose(QToolButton &button, QList<QAction *> path)
     {
         bool selected = false;
-        QTimer::singleShot(60, &button, [&] {
+        check(button.isVisible() && button.isEnabled() && !QApplication::activePopupWidget(),
+              "the menu button is available and no earlier popup is open");
+        QTimer timer;
+        timer.setSingleShot(true);
+        QSignalSpy shown(button.menu(), &QMenu::aboutToShow);
+        QObject::connect(&timer, &QTimer::timeout, [&] {
             auto *menu = button.menu();
             for (auto *entry : path) {
                 if (!menu->isVisible() || !menu->actions().contains(entry) || !entry->isEnabled()) {
@@ -162,7 +170,11 @@ struct Probe
             }
             while (auto *popup = QApplication::activePopupWidget()) popup->close();
         });
+        timer.start(60);
         QTest::mouseClick(&button, Qt::LeftButton);
+        if (!selected)
+            std::fprintf(stderr, "Menu button %s, opens=%lld, timer pending=%d, active=%d\n",
+                         qPrintable(button.objectName()), shown.size(), timer.isActive(), QApplication::activeWindow() == button.window());
         check(selected, "selected the action through the visible popup menus");
     }
 

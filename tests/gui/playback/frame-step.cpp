@@ -650,16 +650,21 @@ struct Probe
         check(!blue.isNull() && blue != green && !greenMarker(blue).isValid(),
             "the next frame differs from the pinned green-marker frame");
 
+        // Keep testing the reference lifecycle even if the desktop denies clipboard access.
+        QStringList clipboardFailures;
         const auto checkOutputs = [&](const QImage &expected, const QString &name, const QString &time) {
             QTest::mouseClick(control->findChild<QToolButton *>("controlCopyViewport"), Qt::LeftButton);
             const auto clipboard = rgb(QApplication::clipboard()->image());
             QString file;
             const auto screenshot = rgb(capture(Id::CaptureViewport, &file));
-            check(clipboard == expected && screenshot == expected
-                && QFileInfo(file).fileName().contains('-' + time + "s-viewport-"),
-                "clipboard and viewport PNG match the shown frame, with its time in the filename");
-            check(clipboard.save(evidence.filePath(name + "-clipboard.png"))
-                && QFile::copy(file, evidence.filePath(name + "-viewport.png")), "retain image output evidence");
+            check(screenshot == expected && QFileInfo(file).fileName().contains('-' + time + "s-viewport-"),
+                "viewport PNG matches the shown frame, with its time in the filename");
+            check(QFile::copy(file, evidence.filePath(name + "-viewport.png")), "retain viewport PNG");
+            if (clipboard.isNull()) clipboardFailures << name + " (no image)";
+            else {
+                check(clipboard.save(evidence.filePath(name + "-clipboard.png")), "retain clipboard PNG");
+                if (clipboard != expected) clipboardFailures << name + " (wrong pixels)";
+            }
         };
         checkOutputs(blue, "live", "1.040");
         const auto liveSource = capture(Id::CaptureSource);
@@ -763,6 +768,9 @@ struct Probe
         pinAndShow();
         player.stop();
         check(noReference() && !pin->isEnabled(), "stopping releases the reference and disables the controls");
+        if (!clipboardFailures.isEmpty())
+            std::fprintf(stderr, "Clipboard failures: %s\n", qPrintable(clipboardFailures.join(", ")));
+        check(clipboardFailures.isEmpty(), "clipboard matches both live and reference frames");
     }
 
     void renderTimeout()

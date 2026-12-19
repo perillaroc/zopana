@@ -25,6 +25,7 @@
 | 循环和随机播放 | `playback/repeatMode`、`playback/shuffleEnabled` | `none`、`false`，循环枚举为 `none`、`one`、`all` |
 | 上次列表排序 | `playlist/sortField`、`playlist/sortDirection` | `fileName`、`ascending`；只保存条件，队列路径、行序和元数据均在内存中 |
 | 字幕显隐、音频和字幕延迟 | `tracks/subtitleVisible`、`tracks/audioDelay`、`tracks/subtitleDelay` | `true`、`0`、`0`，延迟单位为秒 |
+| 界面语言 | `ui/language` | `system` 跟随系统，`en` 为英文，`zh-CN` 为简体中文。下次启动时生效 |
 | 字幕字体和轨道语言 | `tracks/subtitleScale`、`tracks/audioLanguages`、`tracks/subtitleLanguages` | `1`（范围 0.5–2）、两个空字符串；语言为逗号分隔的代码 |
 | 普通窗口几何和最大化 | `window/normalGeometry`、`window/maximized` | 空矩形（由应用放置）、`false` |
 | 主窗口置顶模式 | `window/topmostMode` | 默认 `off`，另有 `always`、`playing`、`fullscreen`。缺失或无效时读取旧键 `window/alwaysOnTop`，保存时仅 `always` 将旧键写为 `true`。 |
@@ -35,6 +36,14 @@
 | 快捷键 | `shortcuts/<动作 ID>` | 缺少覆盖时使用动作默认键 |
 | 截图目录 | `capture/directory` | Windows 图片目录的 `zopana` 子目录 |
 | 播放历史及断点策略 | `history/enabled`、`history/resumePolicy` | `false`、`0`（询问；`1` 总是继续，`2` 从头） |
+
+## 维护翻译 {#translations}
+
+界面文案用英文编写。带 `Q_OBJECT` 的类使用 `tr()`，自由函数使用带固定上下文的 `QCoreApplication::translate()`，静态表用 `QT_TRANSLATE_NOOP` 标记。标识符和快捷键作用域与显示文字分开，项目数量使用 `%n`。
+
+运行 `cmake --build $build --target update_translations`，用 Qt Linguist 编辑译表。`translations/zopana_zh_CN.ts` 保存简中译文，`translations/zopana_en.ts` 仅保存英文复数形式。两份译表随源码一并提交。构建播放器后运行 `i18n` 测试。CI 会检查重新提取后译表是否保持不变。
+
+增加语言时，在 `UiTranslations`、`SettingsStore`、设置窗口及 CMake 中登记偏好键值、匹配规则、语言原名和资源。添加应用译表，检查 Qt 标准控件译表，测试启动和切换。
 
 ## 源码布局
 

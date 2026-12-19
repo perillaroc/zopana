@@ -30,6 +30,8 @@ zopana 是一款 Windows 本地视频播放器，可以放大鼠标指向的区�
 - **安装版**。运行 `zopana-windows-x64-setup-<版本>.exe`，从开始菜单打开 zopana。安装到当前用户，无需管理员权限。
 - **便携版**。完整解压 `zopana-windows-x64.zip`，再双击 `zopana-windows-x64\zopana.exe`。移动播放器时请保留整个解压目录。
 
+界面默认跟随系统语言，未匹配时显示英文。按 **F5**，在 **语言 / Language** 中选择简体中文或 English，保存后重启 zopana 即可切换。
+
 可以下载对应的 `.sha256` 文件核对完整性。
 
 ## 开发

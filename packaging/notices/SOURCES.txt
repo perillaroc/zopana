@@ -49,6 +49,13 @@ inventories are included alongside this notice. The libmpv SDK's LGPLv2.1
 text is included as libmpv-LICENSE.LGPL.
 https://github.com/qt/qtbase/tree/v6.11.3/LICENSES
 
+Qt Translations 6.11.3, Simplified Chinese Qt Base catalog (qtbase_zh_CN.qm)
+Copyright (C) The Qt Company Ltd. and other contributors.
+The catalog is embedded in zopana.exe. See qttranslations-BSD-3-Clause.txt
+and qttranslations-6.11.3.spdx.json in this directory.
+https://github.com/qt/qttranslations/tree/v6.11.3
+https://github.com/qt/qttranslations/blob/v6.11.3/LICENSES/BSD-3-Clause.txt
+
 Lucide SVG icons, pinned to commit 45aaec4b721c98aa86a2acd0ab7281bcf68b9c5e
 ISC License with retained Feather-derived MIT notices.
 The exact upstream SVG bytes are recorded in resources/icons/lucide/SOURCES.json.

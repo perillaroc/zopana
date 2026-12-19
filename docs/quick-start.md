@@ -18,6 +18,10 @@ Get-FileHash -Algorithm SHA256 .\zopana-windows-x64.zip
 
 完整解压 ZIP，双击 `zopana-windows-x64\zopana.exe`。Qt 插件、libmpv 和 VC++ x64 运行库随包提供，移动播放器时请保留整个解压目录。
 
+## 选择界面语言 {#language}
+
+播放器按系统语言偏好顺序选择支持的语言，未匹配时显示英文。按 **F5** 打开 **语言 / Language**，选择 **跟随系统**、**English** 或 **简体中文**。点击 **确定** 后重启 zopana。[界面语言和轨道偏好](./guide/settings.md#language)
+
 ## 播放第一段视频
 
 1. 点击 **打开文件** 或按 **Ctrl+O**，选择一个本地视频。文件打开后会自动播放。

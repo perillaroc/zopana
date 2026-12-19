@@ -2,7 +2,7 @@
 
 ## Switch audio and subtitle tracks
 
-The Audio (音频) and Subtitles (字幕) menus show the language and name of each track in the current file and mark tracks as embedded or external. Press **J** to switch audio tracks, **H** to show or hide subtitles, and **K** to switch subtitle tracks.
+The Audio and Subtitles menus show the language and name of each track in the current file and mark tracks as embedded or external. Press **J** to switch audio tracks, **H** to show or hide subtitles, and **K** to switch subtitle tracks.
 
 A manual track selection applies to the current file. For the next file, the player chooses tracks using your language preferences. [Track language preferences](./settings.md#seek-and-shortcuts)
 
@@ -14,8 +14,8 @@ Set audio and subtitle delays in their respective menus. Both accept −3600 to 
 
 ## Adjust speed and step through frames
 
-Over the video, press **[** or **]** to change speed in 0.25× steps between 0.25× and 3×. Press **Backspace** to return to 1×. Open **Playback → Speed** (播放 → 倍速) for speed presets and pitch correction. The defaults are 1× speed and pitch correction enabled. Both persist across file changes and restarts. The top bar shows the zoom or speed when its value differs from 1×.
+Over the video, press **[** or **]** to change speed in 0.25× steps between 0.25× and 3×. Press **Backspace** to return to 1×. Open **Playback → Speed** for speed presets and pitch correction. The defaults are 1× speed and pitch correction enabled. Both persist across file changes and restarts. The top bar shows the zoom or speed when its value differs from 1×.
 
-Press **D** to pause and advance one frame. To go back, choose **Previous Frame** (后退一帧) under **Playback → Frame Stepping** (播放 → 逐帧) or on the Playback tab of the control window. If the video is playing, the player pauses first and then steps back. It stops at the first frame. To step back with a key, assign a video-area shortcut under **Settings → Shortcuts** (设置 → 快捷键).
+Press **D** to pause and advance one frame. To go back, choose **Step Back One Frame** under **Playback → Frame Step** or on the Playback tab of the control window. If the video is playing, the player pauses first and then steps back. It stops at the first frame. To step back with a key, assign a video-area shortcut under **Settings → Shortcuts**.
 
 Press **A** and **B** to set a loop at least 0.5 seconds long. Press **Ctrl+B** or seek outside the segment to clear the loop.
