@@ -169,7 +169,7 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
         for (const auto &key : action->shortcuts()) keys.append(key.toString(QKeySequence::NativeText));
         const auto id = PlayerActions::Id(i);
         const auto scope = PlayerActions::isRelativeSeek(id)
-            ? QStringLiteral("观看 / 进度条") : action->property("scope").toString();
+            ? QStringLiteral("观看 / 进度条") : PlayerActions::scopeLabel(PlayerActions::shortcutScope(action));
         const bool hold = id == PlayerActions::HoldFullView;
         const bool menuOnly = !hold && id != PlayerActions::OrderRandom && defaults.value(action->objectName()).toStringList().isEmpty();
         const auto unassigned = menuOnly ? QStringLiteral("菜单入口") : QStringLiteral("未分配");

@@ -210,8 +210,8 @@ public:
         }
         for (int i = 0; i < PlayerActions::Count; ++i) {
             auto *action = actions_->get(PlayerActions::Id(i));
-            const auto scope = action->property("scope").toString();
-            if (scope == QStringLiteral("队列") || scope == QStringLiteral("独立列表")) continue;
+            const auto scope = PlayerActions::shortcutScope(action);
+            if (scope == PlayerActions::Scope::Queue || scope == PlayerActions::Scope::DetachedPlaylist) continue;
             for (const auto &sequence : action->shortcuts()) {
                 const auto key = sequence[0];
                 events.matches.clear();

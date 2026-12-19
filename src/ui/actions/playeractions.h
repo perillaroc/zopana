@@ -23,6 +23,10 @@ class PlayerActions final : public QObject
 {
     Q_OBJECT
 public:
+    enum class Scope { Window, Viewing, Queue, DetachedPlaylist, CurrentLayer, FullscreenKeys };
+    static Scope shortcutScope(const QAction *action);
+    static QString scopeLabel(Scope scope);
+
     enum Id { Open, Retry, PlayPause, ResetView, Fullscreen, Escape,
               FeatureMode, StandardMode, Quit, About,
               Stop, BackSmall, ForwardSmall, BackMedium, ForwardMedium, BackLarge, ForwardLarge,

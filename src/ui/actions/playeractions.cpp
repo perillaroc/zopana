@@ -113,6 +113,24 @@ bool timelineNavigationKey(QKeyCombination key)
 }
 }
 
+PlayerActions::Scope PlayerActions::shortcutScope(const QAction *action)
+{
+    return action->property("scope").value<Scope>();
+}
+
+QString PlayerActions::scopeLabel(Scope scope)
+{
+    switch (scope) {
+    case Scope::Window: return QStringLiteral("窗口");
+    case Scope::Viewing: return QStringLiteral("观看");
+    case Scope::Queue: return QStringLiteral("队列");
+    case Scope::DetachedPlaylist: return QStringLiteral("独立列表");
+    case Scope::CurrentLayer: return QStringLiteral("当前层");
+    case Scope::FullscreenKeys: return QStringLiteral("窗口：F11；观看：Enter");
+    }
+    return {};
+}
+
 PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surface)
     : QObject(&window), window_(window), surface_(surface), video_(&video),
       sortDirectionActions_(new QActionGroup(this)), sortFieldActions_(new QActionGroup(this))
@@ -129,7 +147,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
         action->setShortcutVisibleInContextMenu(true);
         if (i != ClosePlaylist && !(i >= QueuePlay && i <= QueueDown) && !sortCommand) window.addAction(action);
         actions_[i] = action;
-        action->setProperty("scope", sortCommand ? QStringLiteral("队列") : QStringLiteral("窗口"));
+        action->setProperty("scope", QVariant::fromValue(sortCommand ? Scope::Queue : Scope::Window));
         connect(action, &QAction::triggered, this, &PlayerActions::invoked);
     }
     get(Open)->setShortcuts(QKeySequence::Open);
@@ -137,10 +155,10 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(ResetView)->setShortcut(QKeySequence(Qt::Key_R));
     get(Fullscreen)->setShortcuts({QKeySequence(Qt::Key_F11), QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
     get(Escape)->setShortcut(QKeySequence(Qt::Key_Escape));
-    get(Escape)->setProperty("scope", QStringLiteral("当前层"));
+    get(Escape)->setProperty("scope", QVariant::fromValue(Scope::CurrentLayer));
     const auto view = [this](Id id, QList<QKeySequence> keys, bool repeat = false) {
         get(id)->setShortcuts(keys); get(id)->setAutoRepeat(repeat);
-        get(id)->setProperty("scope", QStringLiteral("观看"));
+        get(id)->setProperty("scope", QVariant::fromValue(Scope::Viewing));
     };
     view(PlayPause, {QKeySequence(Qt::Key_Space)});
     view(ResetView, {QKeySequence(Qt::Key_R)});
@@ -178,8 +196,8 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(OpacityDown)->setAutoRepeat(true);
     get(OpacityToggle)->setStatusTip(QStringLiteral("窗口不透明度：切换完全不透明与上次半透明值"));
     get(ControlWindowToggle)->setCheckable(true);
-    get(ClosePlaylist)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W)); get(ClosePlaylist)->setProperty("scope", QStringLiteral("独立列表"));
-    for (auto id : {QueuePlay, QueueRemove, QueueUp, QueueDown}) { get(id)->setShortcutContext(Qt::WidgetShortcut); get(id)->setProperty("scope", QStringLiteral("队列")); }
+    get(ClosePlaylist)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W)); get(ClosePlaylist)->setProperty("scope", QVariant::fromValue(Scope::DetachedPlaylist));
+    for (auto id : {QueuePlay, QueueRemove, QueueUp, QueueDown}) { get(id)->setShortcutContext(Qt::WidgetShortcut); get(id)->setProperty("scope", QVariant::fromValue(Scope::Queue)); }
     get(QueuePlay)->setShortcuts({QKeySequence(Qt::Key_Enter), QKeySequence(Qt::Key_Return)});
     get(QueueRemove)->setShortcut(QKeySequence(Qt::Key_Delete));
     get(QueueUp)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Up)); get(QueueDown)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Down));
@@ -247,7 +265,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
         const auto key = Qt::Key(Qt::Key_1 + i);
         view(id, {QKeySequence(key), QKeySequence(Qt::KeypadModifier | key)});
     }
-    get(Fullscreen)->setProperty("scope", QStringLiteral("窗口：F11；观看：Enter"));
+    get(Fullscreen)->setProperty("scope", QVariant::fromValue(Scope::FullscreenKeys));
     auto *mode = new QActionGroup(this);
     for (auto id : {FeatureMode, StandardMode}) { get(id)->setCheckable(true); mode->addAction(get(id)); }
     get(FeatureMode)->setChecked(true);
@@ -428,7 +446,7 @@ QString PlayerActions::bindingError(const QString &id,const QStringList &keys) c
         const auto combination=normalized(sequence); const auto key=combination.key(); const auto modifiers=combination.keyboardModifiers();
         if(key==Qt::Key_unknown || key==Qt::Key_Control || key==Qt::Key_Shift || key==Qt::Key_Alt || key==Qt::Key_Meta || key==Qt::Key_AltGr || key==Qt::Key_Escape || key==Qt::Key_Tab || key==Qt::Key_Backtab || key==Qt::Key_F11
             || modifiers.testFlag(Qt::MetaModifier) || (modifiers.testFlag(Qt::AltModifier) && (key==Qt::Key_F4 || key==Qt::Key_Space)) || (modifiers.testFlag(Qt::ControlModifier) && modifiers.testFlag(Qt::AltModifier) && key==Qt::Key_Delete)) return QStringLiteral("此按键由系统或焦点导航保留");
-        if(action->property("scope").toString()==QStringLiteral("窗口")) {
+        if(shortcutScope(action)==Scope::Window) {
             const bool platformAlias=defaults_.value(id).toStringList().contains(text);
             if(modifiers==Qt::NoModifier && !(key>=Qt::Key_F1 && key<=Qt::Key_F35) && !platformAlias) return QStringLiteral("窗口命令请使用功能键或带修饰键的组合");
             if(modifiers.testFlag(Qt::ControlModifier) && !modifiers.testFlag(Qt::AltModifier) && (key==Qt::Key_A || key==Qt::Key_C || key==Qt::Key_V || key==Qt::Key_X || key==Qt::Key_Y || key==Qt::Key_Z || key==Qt::Key_Left || key==Qt::Key_Right || key==Qt::Key_Home || key==Qt::Key_End)) return QStringLiteral("此组合保留给原生编辑操作");
@@ -448,10 +466,10 @@ QStringList PlayerActions::bindingConflicts(const QString &id, const QStringList
     if(!selected) return {};
     QSet<QString> normalizedKeys;
     for(const auto &key:keys) normalizedKeys.insert(normalizedKey(key));
-    QStringList result; const auto scope=selected->property("scope").toString();
+    QStringList result; const auto scope=shortcutScope(selected);
     for(auto *action:actions_) {
-        if(action==selected) continue; const auto other=action->property("scope").toString();
-        if((scope==QStringLiteral("观看") && other==QStringLiteral("队列")) || (scope==QStringLiteral("队列") && other==QStringLiteral("观看"))) continue;
+        if(action==selected) continue; const auto other=shortcutScope(action);
+        if((scope==Scope::Viewing && other==Scope::Queue) || (scope==Scope::Queue && other==Scope::Viewing)) continue;
         for(const auto &binding:bindings.value(action->objectName()).toStringList()) {
             if(normalizedKeys.contains(normalizedKey(binding))) { result.append(action->objectName()); break; }
         }
@@ -525,9 +543,9 @@ void PlayerActions::attachPlaylist(QWidget &window, QWidget &view)
 {
     playlistWindow_ = &window; queue_ = &view;
     for (auto *action : actions_) {
-        const auto scope = action->property("scope").toString();
-        if (scope == QStringLiteral("队列")) view.addAction(action);
-        else if (scope != QStringLiteral("观看") && action != get(Quit)) window.addAction(action);
+        const auto scope = shortcutScope(action);
+        if (scope == Scope::Queue) view.addAction(action);
+        else if (scope != Scope::Viewing && action != get(Quit)) window.addAction(action);
     }
 }
 
@@ -601,7 +619,7 @@ bool PlayerActions::eventFilter(QObject *object, QEvent *event)
         const QKeySequence pressed = normalized(QKeySequence(QKeyCombination(modifiers, Qt::Key(key->key()))));
         bool viewKey = modifiers == Qt::NoModifier && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter);
         for (auto *action : actions_) {
-            if (action->property("scope").toString() != QStringLiteral("观看")) continue;
+            if (shortcutScope(action) != Scope::Viewing) continue;
             for (const auto &sequence : action->shortcuts()) viewKey |= QKeySequence(normalized(sequence)).matches(pressed) == QKeySequence::ExactMatch;
         }
         if (viewKey && !watching()) { key->accept(); return true; }

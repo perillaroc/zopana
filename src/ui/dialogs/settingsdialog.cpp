@@ -168,8 +168,12 @@ QStringList displayKeys(const QStringList &keys)
     for (const auto &key : keys) {
         const auto sequence = QKeySequence::fromString(key, QKeySequence::PortableText);
         auto text = sequence.toString(QKeySequence::NativeText);
-        if (sequence[0].key() == Qt::Key_Left) text.replace(QStringLiteral("Left"), QStringLiteral("←"));
-        if (sequence[0].key() == Qt::Key_Right) text.replace(QStringLiteral("Right"), QStringLiteral("→"));
+        const auto arrow = sequence[0].key();
+        if (arrow == Qt::Key_Left || arrow == Qt::Key_Right) {
+            const auto name = QKeySequence(arrow).toString(QKeySequence::NativeText);
+            if (!name.isEmpty() && text.endsWith(name))
+                text.replace(text.size() - name.size(), name.size(), arrow == Qt::Key_Left ? u'←' : u'→');
+        }
         result.append(text);
     }
     return result;
