@@ -3,6 +3,7 @@
 #include "ui/actions/playeractions.h"
 #include "ui/theme.h"
 
+#include <QCoreApplication>
 #include <QAction>
 #include <QApplication>
 #include <QHBoxLayout>
@@ -162,8 +163,8 @@ protected:
             } else {
                 const auto time = seconds(isSliderDown() ? sliderPosition() : at(x, false));
                 text = timestamp(time);
-                if (time < introSeconds) text += QStringLiteral("  ·  跳过片头");
-                else if (outroStart > 0 && time >= outroStart) text += QStringLiteral("  ·  跳过片尾");
+                if (time < introSeconds) text += QCoreApplication::translate("ControlBar", "  ·  Skip Intro");
+                else if (outroStart > 0 && time >= outroStart) text += QCoreApplication::translate("ControlBar", "  ·  Skip Outro");
             }
             auto *host = hover->parentWidget(); const auto position = mapTo(host, QPoint(x, 0));
             hover->setText(hover->fontMetrics().elidedText(text, Qt::ElideRight, qMax(0, host->width() - 2 * hover->margin())));
@@ -282,8 +283,8 @@ public:
         setIconSize({16, 16});
         setFocusPolicy(Qt::StrongFocus);
         const auto sync = [this, seek, skip] {
-            const QString tip = QStringLiteral("左键：%1\n右键：%2").arg(
-                seek->isEnabled() ? seek->toolTip() : QStringLiteral("当前媒体尚不可定位"), skip->text());
+            const QString tip = QCoreApplication::translate("ControlBar", "Left click: %1\nRight click: %2").arg(
+                seek->isEnabled() ? seek->toolTip() : QCoreApplication::translate("ControlBar", "Seeking is not available yet"), skip->text());
             setEnabled(seek->isEnabled() || skip->isEnabled());
             setToolTip(tip);
             setAccessibleName(seek->text());
@@ -332,9 +333,9 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     layout->setContentsMargins(10, 4, 10, 6); layout->setSpacing(4);
     auto *timeline = new QHBoxLayout; timeline->setSpacing(8); layout->addLayout(timeline);
     current_ = new QLabel(timestamp(0)); current_->setObjectName("currentTimeLabel");
-    current_->setAccessibleName(QStringLiteral("当前播放时间"));
+    current_->setAccessibleName(tr("Current playback time"));
     duration_ = new QLabel; duration_->setObjectName("durationTimeLabel");
-    duration_->setAccessibleName(QStringLiteral("总时长"));
+    duration_->setAccessibleName(tr("Total duration"));
     auto font = current_->font(); font.setFamilies({"Cascadia Mono", "Consolas", font.family()});
     current_->setFont(font); duration_->setFont(font);
     for (auto *label : {current_, duration_}) {
@@ -342,7 +343,7 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
         label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     }
     seek_ = new SeekSlider(*this, actions); seek_->setObjectName("seekSlider");
-    seek_->setAccessibleName(QStringLiteral("播放进度"));
+    seek_->setAccessibleName(tr("Playback position"));
     seek_->setRange(0, 0); seek_->setPageStep(10000); seek_->setSingleStep(1000); seek_->setMinimumHeight(24);
     timeline->addWidget(seek_, 1);
 
@@ -351,7 +352,7 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
     timeline->addWidget(volumeButton_);
     volume_ = new QSlider(Qt::Horizontal); volume_->setRange(0, 100); volume_->setValue(100);
     volume_->setFixedWidth(96); volume_->setMinimumHeight(24);
-    volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(QStringLiteral("音量"));
+    volume_->setObjectName("volumeSlider"); volume_->setAccessibleName(tr("Volume"));
     timeline->addWidget(volume_);
     connect(volume_, &QSlider::valueChanged, this, &ControlBar::volumeRequested);
     connect(volumeButton_->defaultAction(), &QAction::changed, this, [this] { setVolume(volumeValue_); });
@@ -386,7 +387,7 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
 
     rateButton_ = new QToolButton;
     rateButton_->setObjectName("playbackRateButton");
-    rateButton_->setAccessibleName(QStringLiteral("倍速"));
+    rateButton_->setAccessibleName(tr("Speed"));
     rateButton_->setFocusPolicy(Qt::StrongFocus);
     rateButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
     rateButton_->setPopupMode(QToolButton::InstantPopup);
@@ -437,11 +438,11 @@ void ControlBar::setSkipRanges(int introSeconds, double outroStart)
 
 void ControlBar::updateSeekDescription()
 {
-    auto description = seek_->isEnabled() ? actions_.timelineDescription() : QStringLiteral("当前媒体尚不可定位");
+    auto description = seek_->isEnabled() ? actions_.timelineDescription() : tr("Seeking is not available yet");
     if (seek_->isEnabled() && seek_->introSeconds > 0)
-        description += QStringLiteral("\n跳过片头  00:00:00 – %1").arg(timestamp(seek_->introSeconds));
+        description += tr("\nSkip intro  00:00:00 – %1").arg(timestamp(seek_->introSeconds));
     if (seek_->isEnabled() && seek_->outroStart > 0)
-        description += QStringLiteral("\n跳过片尾  %1 – %2").arg(timestamp(seek_->outroStart), timestamp(seek_->seconds(seek_->maximum())));
+        description += tr("\nSkip outro  %1 – %2").arg(timestamp(seek_->outroStart), timestamp(seek_->seconds(seek_->maximum())));
     seek_->setToolTip(description);
     seek_->setAccessibleDescription(description);
 }
@@ -455,9 +456,9 @@ void ControlBar::setVolume(double volume)
     volume_->setEnabled(enabled);
     const int percent = qBound(0, qRound(volume), 100);
     if (!volume_->isSliderDown()) { const QSignalBlocker block(volume_); volume_->setValue(percent); }
-    volume_->setToolTip(QStringLiteral("音量 %1%").arg(percent));
-    volumeButton_->setToolTip(enabled ? QStringLiteral("%1 · 音量 %2%").arg(muted_ ? QStringLiteral("取消静音") : QStringLiteral("静音")).arg(percent)
-        : QStringLiteral("当前媒体没有可用音轨"));
+    volume_->setToolTip(tr("Volume %1%").arg(percent));
+    volumeButton_->setToolTip(enabled ? tr("%1 · Volume %2%").arg(muted_ ? tr("Unmute") : tr("Mute")).arg(percent)
+        : tr("No audio track available"));
     volumeButton_->setAccessibleDescription(volumeButton_->toolTip());
 }
 
@@ -466,7 +467,7 @@ void ControlBar::setRateMenu(QMenu *menu) { rateButton_->setMenu(menu); }
 void ControlBar::setPlaybackRate(double rate)
 {
     rateButton_->setText(QStringLiteral("%1×").arg(rate > 0 ? rate : 1, 0, 'f', 2));
-    rateButton_->setToolTip(QStringLiteral("倍速 %1").arg(rateButton_->text()));
+    rateButton_->setToolTip(tr("Speed %1").arg(rateButton_->text()));
 }
 void ControlBar::setLoop(const QVariant &a, const QVariant &b) { seek_->loopA = a; seek_->loopB = b; seek_->update(); }
 void ControlBar::setChapters(const QVector<MediaChapter> &chapters)

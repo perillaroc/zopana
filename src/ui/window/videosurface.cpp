@@ -30,7 +30,7 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     osd_ = new QLabel(this); osd_->setObjectName("playerOsd"); osd_->setTextFormat(Qt::PlainText);
     osd_->setAttribute(Qt::WA_TransparentForMouseEvents); osd_->setWordWrap(true);
     osd_->setAutoFillBackground(true); osd_->hide();
-    osd_->setAccessibleName(QStringLiteral("播放操作提示"));
+    osd_->setAccessibleName(tr("Playback notification"));
     osdTimer_.setSingleShot(true);
     connect(&osdTimer_, &QTimer::timeout, osd_, &QWidget::hide);
     captureFolder_ = new QToolButton(this); captureFolder_->setObjectName("captureFolderButton");
@@ -51,10 +51,10 @@ void VideoSurface::setupResumePrompt()
     layout->addWidget(resumeText_);
 
     auto *row = new QHBoxLayout;
-    resumeButton_ = new QPushButton(QStringLiteral("继续"));
+    resumeButton_ = new QPushButton(tr("Continue"));
     resumeButton_->setObjectName("resumeContinueButton");
     resumeButton_->setDefault(true);
-    auto *start = new QPushButton(QStringLiteral("从头播放"));
+    auto *start = new QPushButton(tr("Start Over"));
     start->setObjectName("resumeStartButton");
     row->addWidget(resumeButton_);
     row->addWidget(start);
@@ -73,7 +73,7 @@ void VideoSurface::positionResumePrompt()
 
 void VideoSurface::showResumePrompt(int seconds)
 {
-    resumeText_->setText(QStringLiteral("继续上次 %1:%2:%3？\n8 秒未选择将从头播放。")
+    resumeText_->setText(tr("Resume from %1:%2:%3?\nPlayback starts from the beginning after 8 seconds.")
         .arg(seconds / 3600, 2, 10, QChar('0')).arg(seconds / 60 % 60, 2, 10, QChar('0'))
         .arg(seconds % 60, 2, 10, QChar('0')));
     positionResumePrompt();
@@ -106,7 +106,7 @@ void VideoSurface::setOpenAction(QAction *open)
     button->setFocusPolicy(Qt::StrongFocus);
     button->setAccessibleName(open->text());
     layout->addWidget(button, 0, Qt::AlignHCenter);
-    auto *drop = new QLabel(QStringLiteral("或拖入视频"));
+    auto *drop = new QLabel(tr("or drop a video here"));
     drop->setObjectName("emptyDropHint");
     layout->addWidget(drop, 0, Qt::AlignHCenter);
     emptyState_->adjustSize();
@@ -138,13 +138,13 @@ void VideoSurface::showOsd(const QString &kind, const QString &text, int millise
 
 void VideoSurface::showOpacityOsd(int percent, bool dragging)
 {
-    showOsd("opacity", QStringLiteral("窗口不透明度 %1%").arg(percent));
+    showOsd("opacity", tr("Window opacity %1%").arg(percent));
     if (dragging) osdTimer_.stop();
 }
 
 void VideoSurface::showToggleOsd(const QString &label, bool enabled)
 {
-    showOsd("toggle", label + (enabled ? QStringLiteral("：开") : QStringLiteral("：关")));
+    showOsd("toggle", (enabled ? tr("%1: On") : tr("%1: Off")).arg(label));
 }
 
 bool VideoSurface::dismissOsd(const QString &kind)
@@ -154,7 +154,7 @@ bool VideoSurface::dismissOsd(const QString &kind)
 }
 void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
 {
-    showOsd("capture",QStringLiteral("已保存：%1").arg(path),4000);
+    showOsd("capture",tr("Saved: %1").arg(path),4000);
     captureFolder_->setDefaultAction(openFolder); captureFolder_->setAccessibleName(openFolder->text());
     captureFolder_->adjustSize(); captureFolder_->show(); raiseNotice(captureFolder_);
 }

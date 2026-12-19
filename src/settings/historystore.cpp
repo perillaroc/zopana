@@ -19,7 +19,7 @@ HistoryStore::HistoryStore(QString directory,QObject *parent) : QObject(parent),
     QFile file(fileName());
     if(file.exists()) {
         QJsonParseError error; const bool readable=file.open(QIODevice::ReadOnly); const auto doc=QJsonDocument::fromJson(readable?file.readAll():QByteArray(),&error);
-        if(!readable || error.error!=QJsonParseError::NoError || !doc.isObject() || !doc.object().value("entries").isArray()) loadError_=QStringLiteral("历史文件无法读取，已忽略损坏内容。");
+        if(!readable || error.error!=QJsonParseError::NoError || !doc.isObject() || !doc.object().value("entries").isArray()) loadError_=tr("Could not read the history file. Damaged entries were ignored.");
         else {
             extra_=doc.object(); QSet<QString> seen;
             for(const auto &value:extra_.value("entries").toArray()) {
@@ -54,7 +54,7 @@ void HistoryStore::flush()
     QJsonObject root=extra_; root["schemaVersion"]=qMax(1,root.value("schemaVersion").toInt(1)); QJsonArray rows;
     for(const auto &e:entries_) { auto o=e.extra; o["schemaVersion"]=qMax(1,o.value("schemaVersion").toInt(1)); o["path"]=e.path; o["size"]=double(e.size); o["modified"]=double(e.modified); o["played"]=double(e.played); o["positionSeconds"]=e.position; o["durationSeconds"]=e.duration; rows.append(o); }
     root["entries"]=rows; const auto bytes=QJsonDocument(root).toJson(); const auto directory=directory_,path=fileName();
-    writer_.setFuture(QtConcurrent::run([directory,path,bytes]() -> QString { if(!QDir().mkpath(directory)) return QStringLiteral("无法创建历史目录：%1").arg(directory); QSaveFile file(path); if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) return QStringLiteral("历史保存失败：%1").arg(path); return {}; }));
+    writer_.setFuture(QtConcurrent::run([directory,path,bytes]() -> QString { if(!QDir().mkpath(directory)) return tr("Could not create the history folder: %1").arg(directory); QSaveFile file(path); if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) return tr("Could not save playback history: %1").arg(path); return {}; }));
 }
 void HistoryStore::finished()
 {

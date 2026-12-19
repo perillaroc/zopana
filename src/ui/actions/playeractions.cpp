@@ -4,6 +4,7 @@
 #include "ui/theme.h"
 #include "video/videowidget.h"
 
+#include <QCoreApplication>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -18,71 +19,143 @@
 namespace {
 struct Definition { const char *id; const char *text; const char *icon; };
 constexpr Definition definitions[] = {
-    {"file.open", QT_TRANSLATE_NOOP("PlayerActions", "Open File…"), "folder-open"}, {"file.retry", "重试当前文件", "refresh-cw"},
-    {"play.toggle", "播放", "play"}, {"view.reset", "恢复适窗", "scan"},
-    {"window.fullscreen", "全屏", "maximize"}, {"window.escape", "返回或暂停并最小化", ""},
-    {"view.mode.feature", "缩放拖动", "move"}, {"view.mode.standard", "常规播放", "mouse-pointer-2"},
-    {"app.quit", "退出", ""}, {"window.about", "关于 zopana", "info"},
-    {"play.stop", "停止", "square"},
-    {"seek.backSmall", "后退", "skip-back"}, {"seek.forwardSmall", "前进", "skip-forward"},
-    {"seek.backMedium", "后退", ""}, {"seek.forwardMedium", "前进", ""},
-    {"seek.backLarge", "后退", "chevrons-left"}, {"seek.forwardLarge", "前进", "chevrons-right"},
-    {"seek.start", "跳到开头", ""}, {"seek.end", "跳到最后画面", ""},
-    {"seek.goto", "跳转时间…", ""},
-    {"audio.volumeUp", "增大音量", ""}, {"audio.volumeDown", "减小音量", ""},
-    {"audio.mute", "静音", "volume-2"}, {"view.inputMode", "切换鼠标模式", ""},
-    {"view.zoomIn", "放大画面", "zoom-in"}, {"view.zoomOut", "缩小画面", "zoom-out"},
-    {"window.shortcuts", "快捷键帮助", "keyboard"},
-    {"file.add", "添加文件…", "list-plus"}, {"file.addFolder", "添加文件夹…", "folder-plus"}, {"file.cancelScan", "取消扫描", ""},
-    {"play.previous", "上一项", "skip-back"}, {"play.next", "下一项", "skip-forward"},
-    {"window.playlist", "显示播放列表", "list-video"}, {"window.playlistMode", "独立窗口", "panel-right-close"}, {"window.closePlaylist", "收起播放列表", ""},
-    {"queue.playSelected", "播放所选", "play"}, {"queue.removeSelected", "移除所选", ""},
-    {"queue.moveUp", "上移", ""}, {"queue.moveDown", "下移", ""}, {"queue.clear", "清空列表", ""},
-    {"queue.order.sequential", "不循环", ""}, {"queue.order.single", "单个循环", ""},
-    {"queue.order.list", "全部循环", ""}, {"queue.order.random", "旧版随机播放（开启全部循环和随机）", ""},
-    {"queue.repeat.cycle", "切换循环模式", "repeat"}, {"queue.shuffle.toggle", "随机播放", ""},
-    {"audio.nextTrack","下一音轨",""}, {"audio.delayLess","音频提前 0.1 秒",""}, {"audio.delayMore","音频推迟 0.1 秒",""}, {"audio.delayReset","音频延迟归零",""},
-    {"sub.load","加载外挂字幕…","captions"}, {"sub.toggle","显示字幕",""}, {"sub.nextTrack","下一字幕轨",""},
-    {"sub.delayLess","字幕提前 0.1 秒",""}, {"sub.delayMore","字幕推迟 0.1 秒",""}, {"sub.delayReset","字幕延迟归零",""},
-    {"sub.scaleUp","字幕放大 0.1",""}, {"sub.scaleDown","字幕缩小 0.1",""}, {"sub.scaleReset","字幕缩放恢复 1.0",""},
-    {"rate.decrease","减速 0.25×","minus"}, {"rate.increase","加速 0.25×","plus"}, {"rate.reset","1.0×",""},
-    {"rate.preset.050","0.5×",""}, {"rate.preset.075","0.75×",""}, {"rate.preset.125","1.25×",""},
-    {"rate.preset.150","1.5×",""}, {"rate.preset.200","2.0×",""}, {"rate.preset.300","3.0×",""}, {"audio.pitchCorrection","保持音调",""},
-    {"frame.forward","暂停并前进一帧","step-forward"}, {"frame.backward","后退一帧","step-back"},
-    {"loop.setA","设置 A 点",""}, {"loop.setB","设置 B 点",""}, {"loop.clear","清除 A–B","x"},
-    {"capture.source","完整画面截图","camera"}, {"capture.viewport","当前取景截图","camera"}, {"capture.openFolder","打开截图文件夹","folder-open"},
-    {"window.mediaInfo","媒体信息","info"}, {"file.location","打开当前文件位置","folder-open"}, {"window.alwaysOnTop","窗口置顶","pin"},
-    {"window.settings","设置…","sliders-horizontal"}, {"file.clearHistory","清除最近文件和进度",""},
-    {"play.skip.toggle","启用跳略播放",""}, {"play.skip.intro","跳过片头",""},
-    {"play.skip.outro","跳过片尾",""}, {"play.skip.settings","跳略设置…",""},
-    {"view.rotate.next","顺时针旋转 90°",""}, {"view.rotate.previous","逆时针旋转 90°",""}, {"view.rotate.reset","复位额外旋转",""},
-    {"window.scale.050","窗口 50%",""}, {"window.scale.100","窗口 100%",""}, {"window.scale.150","窗口 150%",""},
-    {"window.scale.200","窗口 200%",""}, {"window.scale.fit","窗口适合工作区",""},
-    {"queue.sort.fileName.asc","文件名",""}, {"queue.sort.title.asc","媒体标题",""}, {"queue.sort.extension.asc","扩展名",""},
-    {"queue.sort.folder.asc","所在文件夹",""}, {"queue.sort.path.asc","完整路径",""}, {"queue.sort.fileSize.asc","文件大小",""},
-    {"queue.sort.modifiedTime.asc","修改时间",""}, {"queue.sort.createdTime.asc","创建时间",""}, {"queue.sort.duration.asc","时长",""},
-    {"queue.sort.resolution.asc","分辨率",""}, {"queue.sort.addedOrder.asc","添加顺序",""},
-    {"queue.sort.fileName.desc","文件名",""}, {"queue.sort.title.desc","媒体标题",""}, {"queue.sort.extension.desc","扩展名",""},
-    {"queue.sort.folder.desc","所在文件夹",""}, {"queue.sort.path.desc","完整路径",""}, {"queue.sort.fileSize.desc","文件大小",""},
-    {"queue.sort.modifiedTime.desc","修改时间",""}, {"queue.sort.createdTime.desc","创建时间",""}, {"queue.sort.duration.desc","时长",""},
-    {"queue.sort.resolution.desc","分辨率",""}, {"queue.sort.addedOrder.desc","添加顺序",""},
-    {"queue.sort.again","按上次条件重新排序","list-ordered"}, {"queue.sort.reverse","反转当前顺序",""},
-    {"queue.sort.shuffle","随机打乱列表",""}, {"queue.sort.cancel","取消排序",""},
-    {"window.controls", "控制窗口", "settings"},
-    {"chapter.previous", "上一章", ""}, {"chapter.next", "下一章", ""},
-    {"seek.undo", "撤销上次定位", ""},
-    {"file.openPlaylist", "打开片单…", ""}, {"file.appendPlaylist", "追加片单…", ""},
-    {"file.exportPlaylist", "导出片单…", ""},
-    {"view.holdFullView", "按住看全图", ""},
-    {"capture.copyViewport", "复制当前取景", "copy"},
-    {"view.pinReferenceFrame", "固定当前帧", "pin"},
-    {"view.toggleReferenceFrame", "查看参考帧", "eye"},
-    {"view.clearReferenceFrame", "清除参考帧", "pin-off"},
-    {"capture.settings", "截图保存设置…", ""},
-    {"tracks.languageSettings", "优先语言设置…", ""},
-    {"window.opacity.up", "增加窗口不透明度", ""},
-    {"window.opacity.down", "减少窗口不透明度", ""},
-    {"window.opacity.toggle", "切换完全不透明", ""}
+    {"file.open", QT_TRANSLATE_NOOP("PlayerActions", "Open File…"), "folder-open"},
+    {"file.retry", QT_TRANSLATE_NOOP("PlayerActions", "Retry Current File"), "refresh-cw"},
+    {"play.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Play"), "play"},
+    {"view.reset", QT_TRANSLATE_NOOP("PlayerActions", "Fit to Window"), "scan"},
+    {"window.fullscreen", QT_TRANSLATE_NOOP("PlayerActions", "Full Screen"), "maximize"},
+    {"window.escape", QT_TRANSLATE_NOOP("PlayerActions", "Go Back or Pause and Minimize"), ""},
+    {"view.mode.feature", QT_TRANSLATE_NOOP("PlayerActions", "Zoom and Pan"), "move"},
+    {"view.mode.standard", QT_TRANSLATE_NOOP("PlayerActions", "Normal Playback"), "mouse-pointer-2"},
+    {"app.quit", QT_TRANSLATE_NOOP("PlayerActions", "Quit"), ""},
+    {"window.about", QT_TRANSLATE_NOOP("PlayerActions", "About zopana"), "info"},
+    {"play.stop", QT_TRANSLATE_NOOP("PlayerActions", "Stop"), "square"},
+    {"seek.backSmall", QT_TRANSLATE_NOOP("PlayerActions", "Seek Back"), "skip-back"},
+    {"seek.forwardSmall", QT_TRANSLATE_NOOP("PlayerActions", "Seek Forward"), "skip-forward"},
+    {"seek.backMedium", QT_TRANSLATE_NOOP("PlayerActions", "Seek Back"), ""},
+    {"seek.forwardMedium", QT_TRANSLATE_NOOP("PlayerActions", "Seek Forward"), ""},
+    {"seek.backLarge", QT_TRANSLATE_NOOP("PlayerActions", "Seek Back"), "chevrons-left"},
+    {"seek.forwardLarge", QT_TRANSLATE_NOOP("PlayerActions", "Seek Forward"), "chevrons-right"},
+    {"seek.start", QT_TRANSLATE_NOOP("PlayerActions", "Jump to Start"), ""},
+    {"seek.end", QT_TRANSLATE_NOOP("PlayerActions", "Jump to Last Frame"), ""},
+    {"seek.goto", QT_TRANSLATE_NOOP("PlayerActions", "Go to Time…"), ""},
+    {"audio.volumeUp", QT_TRANSLATE_NOOP("PlayerActions", "Volume Up"), ""},
+    {"audio.volumeDown", QT_TRANSLATE_NOOP("PlayerActions", "Volume Down"), ""},
+    {"audio.mute", QT_TRANSLATE_NOOP("PlayerActions", "Mute"), "volume-2"},
+    {"view.inputMode", QT_TRANSLATE_NOOP("PlayerActions", "Switch Mouse Mode"), ""},
+    {"view.zoomIn", QT_TRANSLATE_NOOP("PlayerActions", "Zoom In"), "zoom-in"},
+    {"view.zoomOut", QT_TRANSLATE_NOOP("PlayerActions", "Zoom Out"), "zoom-out"},
+    {"window.shortcuts", QT_TRANSLATE_NOOP("PlayerActions", "Keyboard Shortcuts"), "keyboard"},
+    {"file.add", QT_TRANSLATE_NOOP("PlayerActions", "Add Files…"), "list-plus"},
+    {"file.addFolder", QT_TRANSLATE_NOOP("PlayerActions", "Add Folder…"), "folder-plus"},
+    {"file.cancelScan", QT_TRANSLATE_NOOP("PlayerActions", "Cancel Scan"), ""},
+    {"play.previous", QT_TRANSLATE_NOOP("PlayerActions", "Previous Item"), "skip-back"},
+    {"play.next", QT_TRANSLATE_NOOP("PlayerActions", "Next Item"), "skip-forward"},
+    {"window.playlist", QT_TRANSLATE_NOOP("PlayerActions", "Show Playlist"), "list-video"},
+    {"window.playlistMode", QT_TRANSLATE_NOOP("PlayerActions", "Detach Playlist"), "panel-right-close"},
+    {"window.closePlaylist", QT_TRANSLATE_NOOP("PlayerActions", "Hide Playlist"), ""},
+    {"queue.playSelected", QT_TRANSLATE_NOOP("PlayerActions", "Play Selected"), "play"},
+    {"queue.removeSelected", QT_TRANSLATE_NOOP("PlayerActions", "Remove Selected"), ""},
+    {"queue.moveUp", QT_TRANSLATE_NOOP("PlayerActions", "Move Up"), ""},
+    {"queue.moveDown", QT_TRANSLATE_NOOP("PlayerActions", "Move Down"), ""},
+    {"queue.clear", QT_TRANSLATE_NOOP("PlayerActions", "Clear Playlist"), ""},
+    {"queue.order.sequential", QT_TRANSLATE_NOOP("PlayerActions", "Repeat Off"), ""},
+    {"queue.order.single", QT_TRANSLATE_NOOP("PlayerActions", "Repeat One"), ""},
+    {"queue.order.list", QT_TRANSLATE_NOOP("PlayerActions", "Repeat All"), ""},
+    {"queue.order.random", QT_TRANSLATE_NOOP("PlayerActions", "Legacy Shuffle (Repeat All and Shuffle)"), ""},
+    {"queue.repeat.cycle", QT_TRANSLATE_NOOP("PlayerActions", "Cycle Repeat Mode"), "repeat"},
+    {"queue.shuffle.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Shuffle"), ""},
+    {"audio.nextTrack", QT_TRANSLATE_NOOP("PlayerActions", "Next Audio Track"), ""},
+    {"audio.delayLess", QT_TRANSLATE_NOOP("PlayerActions", "Advance Audio by 0.1 s"), ""},
+    {"audio.delayMore", QT_TRANSLATE_NOOP("PlayerActions", "Delay Audio by 0.1 s"), ""},
+    {"audio.delayReset", QT_TRANSLATE_NOOP("PlayerActions", "Reset Audio Delay"), ""},
+    {"sub.load", QT_TRANSLATE_NOOP("PlayerActions", "Load External Subtitles…"), "captions"},
+    {"sub.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Show Subtitles"), ""},
+    {"sub.nextTrack", QT_TRANSLATE_NOOP("PlayerActions", "Next Subtitle Track"), ""},
+    {"sub.delayLess", QT_TRANSLATE_NOOP("PlayerActions", "Advance Subtitles by 0.1 s"), ""},
+    {"sub.delayMore", QT_TRANSLATE_NOOP("PlayerActions", "Delay Subtitles by 0.1 s"), ""},
+    {"sub.delayReset", QT_TRANSLATE_NOOP("PlayerActions", "Reset Subtitle Delay"), ""},
+    {"sub.scaleUp", QT_TRANSLATE_NOOP("PlayerActions", "Increase Subtitle Scale by 0.1"), ""},
+    {"sub.scaleDown", QT_TRANSLATE_NOOP("PlayerActions", "Decrease Subtitle Scale by 0.1"), ""},
+    {"sub.scaleReset", QT_TRANSLATE_NOOP("PlayerActions", "Reset Subtitle Scale to 1.0"), ""},
+    {"rate.decrease", QT_TRANSLATE_NOOP("PlayerActions", "Decrease Speed by 0.25×"), "minus"},
+    {"rate.increase", QT_TRANSLATE_NOOP("PlayerActions", "Increase Speed by 0.25×"), "plus"},
+    {"rate.reset", "1.0×", ""},
+    {"rate.preset.050", "0.5×", ""},
+    {"rate.preset.075", "0.75×", ""},
+    {"rate.preset.125", "1.25×", ""},
+    {"rate.preset.150", "1.5×", ""},
+    {"rate.preset.200", "2.0×", ""},
+    {"rate.preset.300", "3.0×", ""},
+    {"audio.pitchCorrection", QT_TRANSLATE_NOOP("PlayerActions", "Preserve Pitch"), ""},
+    {"frame.forward", QT_TRANSLATE_NOOP("PlayerActions", "Pause and Step Forward"), "step-forward"},
+    {"frame.backward", QT_TRANSLATE_NOOP("PlayerActions", "Step Back One Frame"), "step-back"},
+    {"loop.setA", QT_TRANSLATE_NOOP("PlayerActions", "Set Point A"), ""},
+    {"loop.setB", QT_TRANSLATE_NOOP("PlayerActions", "Set Point B"), ""},
+    {"loop.clear", QT_TRANSLATE_NOOP("PlayerActions", "Clear A–B Loop"), "x"},
+    {"capture.source", QT_TRANSLATE_NOOP("PlayerActions", "Full Frame Screenshot"), "camera"},
+    {"capture.viewport", QT_TRANSLATE_NOOP("PlayerActions", "Current View Screenshot"), "camera"},
+    {"capture.openFolder", QT_TRANSLATE_NOOP("PlayerActions", "Open Screenshot Folder"), "folder-open"},
+    {"window.mediaInfo", QT_TRANSLATE_NOOP("PlayerActions", "Media Information"), "info"},
+    {"file.location", QT_TRANSLATE_NOOP("PlayerActions", "Open File Location"), "folder-open"},
+    {"window.alwaysOnTop", QT_TRANSLATE_NOOP("PlayerActions", "Always on Top"), "pin"},
+    {"window.settings", QT_TRANSLATE_NOOP("PlayerActions", "Settings…"), "sliders-horizontal"},
+    {"file.clearHistory", QT_TRANSLATE_NOOP("PlayerActions", "Clear Recent Files and Positions"), ""},
+    {"play.skip.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Enable Intro and Outro Skipping"), ""},
+    {"play.skip.intro", QT_TRANSLATE_NOOP("PlayerActions", "Skip Intro"), ""},
+    {"play.skip.outro", QT_TRANSLATE_NOOP("PlayerActions", "Skip Outro"), ""},
+    {"play.skip.settings", QT_TRANSLATE_NOOP("PlayerActions", "Skip Settings…"), ""},
+    {"view.rotate.next", QT_TRANSLATE_NOOP("PlayerActions", "Rotate 90° Clockwise"), ""},
+    {"view.rotate.previous", QT_TRANSLATE_NOOP("PlayerActions", "Rotate 90° Counterclockwise"), ""},
+    {"view.rotate.reset", QT_TRANSLATE_NOOP("PlayerActions", "Reset Extra Rotation"), ""},
+    {"window.scale.050", QT_TRANSLATE_NOOP("PlayerActions", "Window 50%"), ""},
+    {"window.scale.100", QT_TRANSLATE_NOOP("PlayerActions", "Window 100%"), ""},
+    {"window.scale.150", QT_TRANSLATE_NOOP("PlayerActions", "Window 150%"), ""},
+    {"window.scale.200", QT_TRANSLATE_NOOP("PlayerActions", "Window 200%"), ""},
+    {"window.scale.fit", QT_TRANSLATE_NOOP("PlayerActions", "Fit Window to Work Area"), ""},
+    {"queue.sort.fileName.asc", QT_TRANSLATE_NOOP("PlayerActions", "File Name"), ""},
+    {"queue.sort.title.asc", QT_TRANSLATE_NOOP("PlayerActions", "Media Title"), ""},
+    {"queue.sort.extension.asc", QT_TRANSLATE_NOOP("PlayerActions", "Extension"), ""},
+    {"queue.sort.folder.asc", QT_TRANSLATE_NOOP("PlayerActions", "Folder"), ""},
+    {"queue.sort.path.asc", QT_TRANSLATE_NOOP("PlayerActions", "Full Path"), ""},
+    {"queue.sort.fileSize.asc", QT_TRANSLATE_NOOP("PlayerActions", "File Size"), ""},
+    {"queue.sort.modifiedTime.asc", QT_TRANSLATE_NOOP("PlayerActions", "Date Modified"), ""},
+    {"queue.sort.createdTime.asc", QT_TRANSLATE_NOOP("PlayerActions", "Date Created"), ""},
+    {"queue.sort.duration.asc", QT_TRANSLATE_NOOP("PlayerActions", "Duration"), ""},
+    {"queue.sort.resolution.asc", QT_TRANSLATE_NOOP("PlayerActions", "Resolution"), ""},
+    {"queue.sort.addedOrder.asc", QT_TRANSLATE_NOOP("PlayerActions", "Order Added"), ""},
+    {"queue.sort.fileName.desc", QT_TRANSLATE_NOOP("PlayerActions", "File Name"), ""},
+    {"queue.sort.title.desc", QT_TRANSLATE_NOOP("PlayerActions", "Media Title"), ""},
+    {"queue.sort.extension.desc", QT_TRANSLATE_NOOP("PlayerActions", "Extension"), ""},
+    {"queue.sort.folder.desc", QT_TRANSLATE_NOOP("PlayerActions", "Folder"), ""},
+    {"queue.sort.path.desc", QT_TRANSLATE_NOOP("PlayerActions", "Full Path"), ""},
+    {"queue.sort.fileSize.desc", QT_TRANSLATE_NOOP("PlayerActions", "File Size"), ""},
+    {"queue.sort.modifiedTime.desc", QT_TRANSLATE_NOOP("PlayerActions", "Date Modified"), ""},
+    {"queue.sort.createdTime.desc", QT_TRANSLATE_NOOP("PlayerActions", "Date Created"), ""},
+    {"queue.sort.duration.desc", QT_TRANSLATE_NOOP("PlayerActions", "Duration"), ""},
+    {"queue.sort.resolution.desc", QT_TRANSLATE_NOOP("PlayerActions", "Resolution"), ""},
+    {"queue.sort.addedOrder.desc", QT_TRANSLATE_NOOP("PlayerActions", "Order Added"), ""},
+    {"queue.sort.again", QT_TRANSLATE_NOOP("PlayerActions", "Sort Again"), "list-ordered"},
+    {"queue.sort.reverse", QT_TRANSLATE_NOOP("PlayerActions", "Reverse Current Order"), ""},
+    {"queue.sort.shuffle", QT_TRANSLATE_NOOP("PlayerActions", "Shuffle Playlist Order"), ""},
+    {"queue.sort.cancel", QT_TRANSLATE_NOOP("PlayerActions", "Cancel Sort"), ""},
+    {"window.controls", QT_TRANSLATE_NOOP("PlayerActions", "Control Window"), "settings"},
+    {"chapter.previous", QT_TRANSLATE_NOOP("PlayerActions", "Previous Chapter"), ""},
+    {"chapter.next", QT_TRANSLATE_NOOP("PlayerActions", "Next Chapter"), ""},
+    {"seek.undo", QT_TRANSLATE_NOOP("PlayerActions", "Undo Last Seek"), ""},
+    {"file.openPlaylist", QT_TRANSLATE_NOOP("PlayerActions", "Open Playlist…"), ""},
+    {"file.appendPlaylist", QT_TRANSLATE_NOOP("PlayerActions", "Append Playlist…"), ""},
+    {"file.exportPlaylist", QT_TRANSLATE_NOOP("PlayerActions", "Export Playlist…"), ""},
+    {"view.holdFullView", QT_TRANSLATE_NOOP("PlayerActions", "Hold for Full Frame"), ""},
+    {"capture.copyViewport", QT_TRANSLATE_NOOP("PlayerActions", "Copy Current View"), "copy"},
+    {"view.pinReferenceFrame", QT_TRANSLATE_NOOP("PlayerActions", "Pin Current Frame"), "pin"},
+    {"view.toggleReferenceFrame", QT_TRANSLATE_NOOP("PlayerActions", "Show Reference Frame"), "eye"},
+    {"view.clearReferenceFrame", QT_TRANSLATE_NOOP("PlayerActions", "Clear Reference Frame"), "pin-off"},
+    {"capture.settings", QT_TRANSLATE_NOOP("PlayerActions", "Screenshot Settings…"), ""},
+    {"tracks.languageSettings", QT_TRANSLATE_NOOP("PlayerActions", "Preferred Language Settings…"), ""},
+    {"window.opacity.up", QT_TRANSLATE_NOOP("PlayerActions", "Increase Window Opacity"), ""},
+    {"window.opacity.down", QT_TRANSLATE_NOOP("PlayerActions", "Decrease Window Opacity"), ""},
+    {"window.opacity.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Toggle Full Opacity"), ""}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -102,7 +175,7 @@ PlayerActions::Id sortAction(PlaylistSort sort)
 
 QString directionText(SortDirection direction)
 {
-    return direction == SortDirection::Ascending ? QStringLiteral("正序") : QStringLiteral("反序");
+    return direction == SortDirection::Ascending ? QCoreApplication::translate("PlayerActions", "Ascending") : QCoreApplication::translate("PlayerActions", "Descending");
 }
 
 bool timelineNavigationKey(QKeyCombination key)
@@ -121,12 +194,12 @@ PlayerActions::Scope PlayerActions::shortcutScope(const QAction *action)
 QString PlayerActions::scopeLabel(Scope scope)
 {
     switch (scope) {
-    case Scope::Window: return QStringLiteral("窗口");
-    case Scope::Viewing: return QStringLiteral("观看");
-    case Scope::Queue: return QStringLiteral("队列");
-    case Scope::DetachedPlaylist: return QStringLiteral("独立列表");
-    case Scope::CurrentLayer: return QStringLiteral("当前层");
-    case Scope::FullscreenKeys: return QStringLiteral("窗口：F11；观看：Enter");
+    case Scope::Window: return tr("Window");
+    case Scope::Viewing: return tr("Video Area");
+    case Scope::Queue: return tr("Queue");
+    case Scope::DetachedPlaylist: return tr("Detached Playlist");
+    case Scope::CurrentLayer: return tr("Current Layer");
+    case Scope::FullscreenKeys: return tr("Window: F11, Video: Enter");
     }
     return {};
 }
@@ -164,7 +237,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     view(ResetView, {QKeySequence(Qt::Key_R)});
     view(HoldFullView, {});
     get(HoldFullView)->setEnabled(false);
-    get(HoldFullView)->setStatusTip(QStringLiteral("按住临时查看全图，松开返回原取景"));
+    get(HoldFullView)->setStatusTip(tr("Hold to view the full frame. Release to return to your previous view"));
     get(HoldFullView)->setToolTip(get(HoldFullView)->statusTip());
     get(ToggleReferenceFrame)->setCheckable(true);
     view(Stop, {QKeySequence(Qt::Key_S)});
@@ -194,7 +267,7 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(OpacityToggle)->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0));
     get(OpacityUp)->setAutoRepeat(true);
     get(OpacityDown)->setAutoRepeat(true);
-    get(OpacityToggle)->setStatusTip(QStringLiteral("窗口不透明度：切换完全不透明与上次半透明值"));
+    get(OpacityToggle)->setStatusTip(tr("Toggle between full opacity and the last translucent setting"));
     get(ControlWindowToggle)->setCheckable(true);
     get(ClosePlaylist)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W)); get(ClosePlaylist)->setProperty("scope", QVariant::fromValue(Scope::DetachedPlaylist));
     for (auto id : {QueuePlay, QueueRemove, QueueUp, QueueDown}) { get(id)->setShortcutContext(Qt::WidgetShortcut); get(id)->setProperty("scope", QVariant::fromValue(Scope::Queue)); }
@@ -216,13 +289,13 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
             const PlaylistSort choice{SortField(field), direction};
             auto *action = get(sortAction(choice));
             action->setCheckable(true);
-            action->setText(QStringLiteral("%1（%2）").arg(action->text(), directionText(direction)));
+            action->setText(tr("%1 (%2)").arg(action->text(), directionText(direction)));
             sortCommands->addAction(action);
             connect(action, &QAction::triggered, this, [this, choice] { emit playlistSortRequested(choice); });
         }
     }
     for (int field = 0; field < sortFields; ++field) {
-        auto *action = sortFieldActions_->addAction(QString::fromUtf8(definitions[SortFileNameAsc + field].text));
+        auto *action = sortFieldActions_->addAction(tr(definitions[SortFileNameAsc + field].text));
         action->setCheckable(true);
         action->setData(field);
     }
@@ -269,8 +342,8 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     auto *mode = new QActionGroup(this);
     for (auto id : {FeatureMode, StandardMode}) { get(id)->setCheckable(true); mode->addAction(get(id)); }
     get(FeatureMode)->setChecked(true);
-    get(FeatureMode)->setStatusTip(QStringLiteral("视频区滚轮缩放，按住左键拖动画面"));
-    get(StandardMode)->setStatusTip(QStringLiteral("视频区滚轮调音量，双击播放或暂停，左键拖动窗口，Ctrl+左键拖动画面"));
+    get(FeatureMode)->setStatusTip(tr("Scroll over the video to zoom. Drag with the left mouse button to pan"));
+    get(StandardMode)->setStatusTip(tr("Scroll to adjust volume, double-click to play or pause, drag to move the window, or Ctrl+drag to pan"));
     for (auto *action : actions_) if (action->isCheckable()) action->setIconVisibleInMenu(false);
     for(auto *action:actions_) { QStringList keys; for(const auto &key:action->shortcuts()) keys.append(key.toString(QKeySequence::PortableText)); defaults_[action->objectName()]=keys; }
     qApp->installEventFilter(this);
@@ -301,19 +374,19 @@ void PlayerActions::addRepeatModeActions(QMenu &menu) const
 
 void PlayerActions::addPlaylistFileMenu(PlayerMenu &parent) const
 {
-    auto *menu = parent.submenu(QStringLiteral("本地片单"), "playlistFileMenu", "file-text");
+    auto *menu = parent.submenu(tr("Local Playlist"), "playlistFileMenu", "file-text");
     addMenuActions(*menu, {OpenPlaylistFile, AppendPlaylistFile, ExportPlaylistFile});
 }
 
 QString PlayerActions::sortLabel(std::optional<PlaylistSort> sort)
 {
-    if (!sort) return QStringLiteral("手动顺序");
-    return QStringLiteral("%1 · %2").arg(QString::fromUtf8(definitions[sortAction(*sort)].text), directionText(sort->direction));
+    if (!sort) return tr("Manual Order");
+    return QStringLiteral("%1 · %2").arg(tr(definitions[sortAction(*sort)].text), directionText(sort->direction));
 }
 
 PlayerMenu *PlayerActions::playlistSortMenu(QWidget *parent) const
 {
-    auto *menu = new PlayerMenu(QStringLiteral("列表排序"), parent);
+    auto *menu = new PlayerMenu(tr("Sort Playlist"), parent);
     menu->setObjectName("playlistSortMenu");
     auto *sortAgain = get(SortAgain);
     const auto updateIcon = [menu, sortAgain] { menu->setIcon(sortAgain->icon()); };
@@ -334,7 +407,7 @@ void PlayerActions::setPlaylistSortState(PlaylistSort last, int count)
     sortFieldActions_->actions().at(int(last.field))->setChecked(true);
     sortDirectionActions_->setEnabled(count > 0);
     sortFieldActions_->setEnabled(count > 0);
-    get(SortAgain)->setText(QStringLiteral("按上次条件重新排序（%1）").arg(sortLabel(last)));
+    get(SortAgain)->setText(tr("Sort Again (%1)").arg(sortLabel(last)));
     for (int id = SortFileNameAsc; id <= SortAgain; ++id) actions_[id]->setEnabled(count > 0);
     for (auto id : {ReverseQueue, ShuffleQueue}) get(id)->setEnabled(count > 1);
 }
@@ -345,10 +418,10 @@ void PlayerActions::setPlaybackOrderState(RepeatMode mode, bool shuffleEnabled)
     selected->setChecked(true);
     auto *cycle = get(RepeatCycle);
     cycle->setIconText(selected->text());
-    cycle->setStatusTip(QStringLiteral("切换循环模式，当前为%1").arg(selected->text()));
+    cycle->setStatusTip(tr("Cycle repeat mode. Current mode: %1").arg(selected->text()));
     auto *shuffle = get(ShuffleToggle);
     shuffle->setChecked(shuffleEnabled);
-    shuffle->setIconText(shuffleEnabled ? QStringLiteral("随机播放：开") : QStringLiteral("随机播放：关"));
+    shuffle->setIconText(shuffleEnabled ? tr("Shuffle: On") : tr("Shuffle: Off"));
     shuffle->setStatusTip(shuffle->iconText());
 }
 
@@ -426,30 +499,30 @@ QString PlayerActions::timelineDescription() const
             for (const auto &key : action->shortcuts()) {
                 if (!timelineNavigationKey(key[0])) keys.append(key.toString(QKeySequence::NativeText));
             }
-            if (!keys.isEmpty()) commands.append(QStringLiteral("%1（%2）").arg(action->text(), keys.join(" / ")));
+            if (!keys.isEmpty()) commands.append(tr("%1 (%2)").arg(action->text(), keys.join(" / ")));
         }
     }
-    commands.append(QStringLiteral("PageUp / PageDown 每次定位 10 秒"));
-    commands.append(QStringLiteral("Home / End 跳到开头或结尾"));
+    commands.append(tr("PageUp / PageDown seek by 10 seconds"));
+    commands.append(tr("Home / End jump to the start or end"));
     return commands.join('\n');
 }
 
 QString PlayerActions::bindingError(const QString &id,const QStringList &keys) const
 {
     QAction *action=nullptr; for(auto *a:actions_) if(a->objectName()==id) action=a;
-    if(!action) return QStringLiteral("未知命令");
-    if(action==get(Fullscreen) || action==get(Escape)) return QStringLiteral("F11、Enter 和 Esc 是保留快捷键");
-    if(keys.size()>2 && keys!=defaults_.value(id).toStringList()) return QStringLiteral("每个命令最多两个组合键");
+    if(!action) return tr("Unknown command");
+    if(action==get(Fullscreen) || action==get(Escape)) return tr("F11, Enter and Esc are reserved");
+    if(keys.size()>2 && keys!=defaults_.value(id).toStringList()) return tr("Each command supports up to two shortcuts");
     for(const auto &text:keys) {
         const auto sequence=QKeySequence::fromString(text,QKeySequence::PortableText);
-        if(sequence.count()!=1 || sequence.isEmpty()) return QStringLiteral("只支持单个有效组合键");
+        if(sequence.count()!=1 || sequence.isEmpty()) return tr("Enter one valid key combination");
         const auto combination=normalized(sequence); const auto key=combination.key(); const auto modifiers=combination.keyboardModifiers();
         if(key==Qt::Key_unknown || key==Qt::Key_Control || key==Qt::Key_Shift || key==Qt::Key_Alt || key==Qt::Key_Meta || key==Qt::Key_AltGr || key==Qt::Key_Escape || key==Qt::Key_Tab || key==Qt::Key_Backtab || key==Qt::Key_F11
-            || modifiers.testFlag(Qt::MetaModifier) || (modifiers.testFlag(Qt::AltModifier) && (key==Qt::Key_F4 || key==Qt::Key_Space)) || (modifiers.testFlag(Qt::ControlModifier) && modifiers.testFlag(Qt::AltModifier) && key==Qt::Key_Delete)) return QStringLiteral("此按键由系统或焦点导航保留");
+            || modifiers.testFlag(Qt::MetaModifier) || (modifiers.testFlag(Qt::AltModifier) && (key==Qt::Key_F4 || key==Qt::Key_Space)) || (modifiers.testFlag(Qt::ControlModifier) && modifiers.testFlag(Qt::AltModifier) && key==Qt::Key_Delete)) return tr("This key is reserved for the system or focus navigation");
         if(shortcutScope(action)==Scope::Window) {
             const bool platformAlias=defaults_.value(id).toStringList().contains(text);
-            if(modifiers==Qt::NoModifier && !(key>=Qt::Key_F1 && key<=Qt::Key_F35) && !platformAlias) return QStringLiteral("窗口命令请使用功能键或带修饰键的组合");
-            if(modifiers.testFlag(Qt::ControlModifier) && !modifiers.testFlag(Qt::AltModifier) && (key==Qt::Key_A || key==Qt::Key_C || key==Qt::Key_V || key==Qt::Key_X || key==Qt::Key_Y || key==Qt::Key_Z || key==Qt::Key_Left || key==Qt::Key_Right || key==Qt::Key_Home || key==Qt::Key_End)) return QStringLiteral("此组合保留给原生编辑操作");
+            if(modifiers==Qt::NoModifier && !(key>=Qt::Key_F1 && key<=Qt::Key_F35) && !platformAlias) return tr("Window commands require a function key or a modifier");
+            if(modifiers.testFlag(Qt::ControlModifier) && !modifiers.testFlag(Qt::AltModifier) && (key==Qt::Key_A || key==Qt::Key_C || key==Qt::Key_V || key==Qt::Key_X || key==Qt::Key_Y || key==Qt::Key_Z || key==Qt::Key_Left || key==Qt::Key_Right || key==Qt::Key_Home || key==Qt::Key_End)) return tr("This combination is reserved for text editing");
         }
     }
     return {};
@@ -633,13 +706,13 @@ bool PlayerActions::eventFilter(QObject *object, QEvent *event)
 void PlayerActions::setMediaState(bool loaded, bool paused, bool replayable, bool hasVideo, bool retryable)
 {
     get(PlayPause)->setEnabled(loaded || replayable);
-    get(PlayPause)->setText(loaded && !paused ? QStringLiteral("暂停") : replayable ? QStringLiteral("重新播放") : QStringLiteral("播放"));
+    get(PlayPause)->setText(loaded && !paused ? tr("Pause") : replayable ? tr("Replay") : tr("Play"));
     get(PlayPause)->setProperty("iconName", loaded && !paused ? "pause" : "play");
     get(ResetView)->setEnabled(hasVideo);
     get(Stop)->setEnabled(loaded);
     for (auto id : {ZoomIn, ZoomOut, Scale50, Scale100, Scale150, Scale200, ScaleFit}) get(id)->setEnabled(hasVideo);
     for (auto id : {RotateNext, RotatePrevious, RotateReset}) get(id)->setEnabled(!loaded || hasVideo);
-    get(ResetView)->setStatusTip(hasVideo ? QStringLiteral("恢复完整画面并居中") : QStringLiteral("当前没有可复位的视频画面"));
+    get(ResetView)->setStatusTip(hasVideo ? tr("Fit and center the full picture") : tr("No video to reset"));
     get(Retry)->setEnabled(retryable);
     refreshIcons();
 }
@@ -649,7 +722,7 @@ void PlayerActions::setSeekable(bool seekable)
     if (get(SeekGoto)->isEnabled() == seekable) return;
     for (auto id : {BackSmall, ForwardSmall, BackMedium, ForwardMedium, BackLarge, ForwardLarge, SeekStart, SeekEnd, SeekGoto}) {
         auto *action = get(id);
-        action->setStatusTip(seekable ? action->text() : QStringLiteral("当前媒体尚不可定位"));
+        action->setStatusTip(seekable ? action->text() : tr("Seeking is not available yet"));
         action->setEnabled(seekable);
     }
     refreshIcons();
@@ -664,9 +737,9 @@ void PlayerActions::setSeekSteps(int small, int medium, int large)
         for (auto id : seekPairs[step]) {
             auto *action = get(id);
             const bool backward = id == seekPairs[step][0];
-            const auto name = backward ? QStringLiteral("后退 %1 秒") : QStringLiteral("前进 %1 秒");
+            const auto name = backward ? tr("Seek Back %1 s") : tr("Seek Forward %1 s");
             action->setText(name.arg(seekSteps_[step]));
-            const auto label = backward ? QStringLiteral("−%1 秒") : QStringLiteral("+%1 秒");
+            const auto label = backward ? tr("−%1 s") : tr("+%1 s");
             action->setIconText(label.arg(seekSteps_[step]));
             if (action->isEnabled()) action->setStatusTip(action->text());
         }
@@ -680,7 +753,7 @@ void PlayerActions::setVolumeEnabled(bool enabled)
     if (get(Mute)->isEnabled() == enabled) return;
     for (auto id : {VolumeUp, VolumeDown, Mute}) {
         get(id)->setEnabled(enabled);
-        get(id)->setStatusTip(enabled ? QString() : QStringLiteral("当前媒体没有可用音轨"));
+        get(id)->setStatusTip(enabled ? QString() : tr("No audio track available"));
     }
     refreshIcons();
 }
@@ -689,13 +762,13 @@ void PlayerActions::setMuted(bool muted)
 {
     get(Mute)->setChecked(muted);
     get(Mute)->setProperty("iconName", muted ? "volume-x" : "volume-2");
-    get(Mute)->setText(muted ? QStringLiteral("取消静音") : QStringLiteral("静音"));
+    get(Mute)->setText(muted ? tr("Unmute") : tr("Mute"));
     refreshIcons();
 }
 
 void PlayerActions::setFullscreen(bool fullscreen)
 {
-    get(Fullscreen)->setText(fullscreen ? QStringLiteral("退出全屏") : QStringLiteral("全屏"));
+    get(Fullscreen)->setText(fullscreen ? tr("Exit Full Screen") : tr("Full Screen"));
     get(Fullscreen)->setProperty("iconName", fullscreen ? "minimize" : "maximize");
     get(Fullscreen)->setCheckable(true);
     get(Fullscreen)->setIconVisibleInMenu(false);
@@ -718,6 +791,6 @@ void PlayerActions::refreshIcons()
         QStringList keys;
         for (const auto &key : action->shortcuts()) keys.append(key.toString(QKeySequence::NativeText));
         const auto tip = action->statusTip().isEmpty() ? action->text() : action->statusTip();
-        action->setToolTip(keys.isEmpty() ? tip : tip + QStringLiteral("（%1）").arg(keys.join(" / ")));
+        action->setToolTip(keys.isEmpty() ? tip : tip + tr("(%1)").arg(keys.join(" / ")));
     }
 }

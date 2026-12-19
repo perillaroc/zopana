@@ -8,7 +8,7 @@
 OpacitySlider::OpacitySlider(QWidget *parent) : QSlider(Qt::Horizontal, parent)
 {
     setObjectName("opacitySlider");
-    setAccessibleName(QStringLiteral("窗口不透明度"));
+    setAccessibleName(tr("Window opacity"));
     setRange(WindowOpacity::minimum, 100);
     setValue(opacity_.percent);
     setFocusPolicy(Qt::TabFocus);
@@ -40,7 +40,7 @@ void OpacitySlider::setOpacity(WindowOpacity opacity)
 void OpacitySlider::preview(int percent)
 {
     if (isSliderDown()) emit feedbackRequested(percent, true);
-    else setToolTip(QStringLiteral("窗口不透明度 %1% · 双击恢复 100%").arg(percent));
+    else setToolTip(tr("Window opacity %1% · Double-click to restore 100%").arg(percent));
     emit previewChanged(percent);
 }
 

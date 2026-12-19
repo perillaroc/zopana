@@ -33,10 +33,10 @@ constexpr struct Direction {
     const char *symbol, *label, *name;
     int row, column;
 } directions[] = {
-    {{0, -1}, "↑", "向上平移", "panUp", 0, 1},
-    {{-1, 0}, "←", "向左平移", "panLeft", 1, 0},
-    {{1, 0}, "→", "向右平移", "panRight", 1, 2},
-    {{0, 1}, "↓", "向下平移", "panDown", 2, 1}
+    {{0, -1}, "↑", QT_TRANSLATE_NOOP("ControlWindow", "Pan Up"), "panUp", 0, 1},
+    {{-1, 0}, "←", QT_TRANSLATE_NOOP("ControlWindow", "Pan Left"), "panLeft", 1, 0},
+    {{1, 0}, "→", QT_TRANSLATE_NOOP("ControlWindow", "Pan Right"), "panRight", 1, 2},
+    {{0, 1}, "↓", QT_TRANSLATE_NOOP("ControlWindow", "Pan Down"), "panDown", 2, 1}
 };
 
 class ControlPage final : public QWidget
@@ -164,7 +164,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
       toggle_(actions.get(PlayerActions::ControlWindowToggle))
 {
     setObjectName("controlWindow");
-    setWindowTitle(QStringLiteral("控制窗口"));
+    setWindowTitle(tr("Control Window"));
     setAttribute(Qt::WA_QuitOnClose, false);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMinimumWidth(360);
@@ -175,9 +175,9 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     layout->setVerticalSizeConstraint(QLayout::SetFixedSize);
     tabs_ = new QTabWidget;
     tabs_->setObjectName("controlTabs");
-    tabs_->addTab(createPlaybackPage(actions, chapters), QStringLiteral("播放"));
+    tabs_->addTab(createPlaybackPage(actions, chapters), tr("Playback"));
     framingPage_ = createFramingPage(actions);
-    tabs_->addTab(framingPage_, QStringLiteral("缩放与平移"));
+    tabs_->addTab(framingPage_, tr("Zoom and Pan"));
     const auto syncPage = [this] {
         if (tabs_->currentWidget() != framingPage_) video_.cancelFullViewPreview();
         for (int i = 0; i < tabs_->count(); ++i)
@@ -238,7 +238,7 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     rows->setColumnStretch(1, 1);
     layout->addLayout(rows);
 
-    auto *seekRow = controlRow(*rows, 0, QStringLiteral("定位"));
+    auto *seekRow = controlRow(*rows, 0, tr("Seek"));
     const auto seekButton = [&](Id id, const char *name, std::optional<Id> medium = {}) {
         auto *button = actionButton(actions, id, name, Qt::ToolButtonTextOnly);
         if (medium) {
@@ -253,7 +253,7 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     seekButton(Id::BackSmall, "controlBackSmall", Id::BackMedium);
     seekButton(Id::ForwardSmall, "controlForwardSmall", Id::ForwardMedium);
     seekButton(Id::ForwardLarge, "controlForwardLarge");
-    auto *speedRow = controlRow(*rows, 1, QStringLiteral("倍速"));
+    auto *speedRow = controlRow(*rows, 1, tr("Speed"));
     auto *rateDown = actionButton(actions, Id::RateLess, "controlRateLess");
     rate_ = actionButton(actions, Id::RateReset, "controlRateReset", Qt::ToolButtonTextOnly);
     auto *rateUp = actionButton(actions, Id::RateMore, "controlRateMore");
@@ -262,7 +262,7 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     for (auto *button : {rateDown, rate_, rateUp}) speedRow->addWidget(button);
     speedRow->addStretch();
 
-    auto *loopButtons = controlRow(*rows, 2, QStringLiteral("A–B 循环"));
+    auto *loopButtons = controlRow(*rows, 2, tr("A–B Loop"));
     loopA_ = actionButton(actions, Id::LoopA, "controlSetA", Qt::ToolButtonTextOnly);
     loopB_ = actionButton(actions, Id::LoopB, "controlSetB", Qt::ToolButtonTextOnly);
     for (auto *button : {loopA_, loopB_}) {
@@ -273,12 +273,12 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     loopButtons->addWidget(actionButton(actions, Id::LoopClear, "controlClearLoop"));
     notice_ = new QLabel;
     notice_->setObjectName("controlLoopNotice");
-    notice_->setAccessibleName(QStringLiteral("播放操作提示"));
+    notice_->setAccessibleName(tr("Playback notification"));
     notice_->setWordWrap(true);
     layout->addWidget(notice_);
     notice_->hide();
     connect(actions.get(Id::LoopClear), &QAction::triggered, notice_, &QWidget::hide);
-    auto *navigation = iconButton("controlNavigationButton", "list-video", QStringLiteral("章节与撤销"));
+    auto *navigation = iconButton("controlNavigationButton", "list-video", tr("Chapters and Undo"));
     auto *menu = new QMenu(navigation);
     menu->setObjectName("controlNavigationMenu");
     menu->addAction(actions.get(Id::PreviousChapter));
@@ -314,16 +314,16 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     rows->setVerticalSpacing(5);
     rows->setColumnStretch(1, 1);
     layout->addWidget(framingControls_);
-    auto *zoomRow = controlRow(*rows, 0, QStringLiteral("缩放"));
+    auto *zoomRow = controlRow(*rows, 0, tr("Zoom"));
     zoom_ = new QSlider(Qt::Horizontal);
     zoom_->setObjectName("controlZoomSlider");
-    zoom_->setAccessibleName(QStringLiteral("缩放倍率（百分比）"));
+    zoom_->setAccessibleName(tr("Zoom level (percent)"));
     zoom_->setRange(qRound(ViewGeometry::minScale * 100), qRound(ViewGeometry::maxScale * 100));
     zoom_->setSingleStep(5);
     zoom_->setPageStep(25);
     zoomValue_ = new QLabel;
     zoomValue_->setObjectName("controlZoomValue");
-    zoomValue_->setAccessibleName(QStringLiteral("当前缩放倍率"));
+    zoomValue_->setAccessibleName(tr("Current zoom level"));
     useMonospace(*zoomValue_);
     zoomValue_->setMinimumWidth(zoomValue_->fontMetrics().horizontalAdvance(QStringLiteral("8.00×")));
     zoomValue_->setAlignment(Qt::AlignCenter);
@@ -334,14 +334,14 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     zoomRow->addWidget(actionButton(actions, Id::ResetView, "controlFit"));
     connect(zoom_, &QSlider::valueChanged, this, [this](int percent) { video_.setZoomScale(percent / 100.0); });
 
-    auto *panRow = controlRow(*rows, 1, QStringLiteral("平移"));
+    auto *panRow = controlRow(*rows, 1, tr("Pan"));
     auto *arrows = new QGridLayout;
     arrows->setSpacing(4);
     for (size_t i = 0; i < panButtons_.size(); ++i) {
         const auto &direction = directions[i];
         auto *button = panButtons_[i] = toolButton(direction.name);
         button->setText(QString::fromUtf8(direction.symbol));
-        button->setAccessibleName(QString::fromUtf8(direction.label));
+        button->setAccessibleName(tr(direction.label));
         button->setToolTip(button->accessibleName());
         button->setAutoRepeat(true);
         button->setAutoRepeatDelay(250);
@@ -350,14 +350,14 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
         arrows->addWidget(button, direction.row, direction.column);
         connect(button, &QToolButton::clicked, this, [this, delta = direction.delta] { video_.panBy(delta * 12); });
     }
-    auto *center = iconButton("controlCenter", "crosshair", QStringLiteral("画面居中"));
+    auto *center = iconButton("controlCenter", "crosshair", tr("Center Picture"));
     connect(center, &QToolButton::clicked, &video_, &VideoWidget::centerView);
     arrows->addWidget(center, 1, 1);
     panRow->addLayout(arrows);
-    panPad_ = new QLabel(QStringLiteral("拖动平移 · 滚轮缩放"));
+    panPad_ = new QLabel(tr("Drag to pan · Scroll to zoom"));
     panPad_->setObjectName("controlPanPad");
-    panPad_->setAccessibleName(QStringLiteral("缩放与平移操作区"));
-    panPad_->setToolTip(QStringLiteral("按住左键拖动画面，滚动鼠标滚轮调整缩放"));
+    panPad_->setAccessibleName(tr("Zoom and pan area"));
+    panPad_->setToolTip(tr("Drag with the left mouse button to pan. Scroll to zoom"));
     panPad_->setAlignment(Qt::AlignCenter);
     panPad_->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
     panPad_->setMinimumWidth(130);
@@ -370,7 +370,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     padLayout->addWidget(fullViewButton_, 0, Qt::AlignRight);
     panRow->addLayout(padLayout, 1);
 
-    auto *referenceRow = controlRow(*rows, 2, QStringLiteral("参考帧"));
+    auto *referenceRow = controlRow(*rows, 2, tr("Reference Frame"));
     referenceRow->addWidget(actionButton(actions, Id::FrameBackward, "controlReferenceFrameBackward"));
     referenceRow->addWidget(actionButton(actions, Id::FrameForward, "controlReferenceFrameForward"));
     referenceRow->addSpacing(6);
@@ -379,7 +379,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     referenceRow->addWidget(actionButton(actions, Id::ClearReferenceFrame, "controlClearReferenceFrame"));
     referenceRow->addStretch();
     referenceRow->addWidget(actionButton(actions, Id::CopyViewport, "controlCopyViewport"));
-    auto *autoRotate = new RotationSwitch(QStringLiteral("自动将横向视频顺时针旋转 90°"));
+    auto *autoRotate = new RotationSwitch(tr("Automatically rotate landscape videos 90° clockwise"));
     autoRotate->setObjectName("autoRotateLandscapeCheck");
     autoRotate->setChecked(player_.autoRotateLandscape());
     connect(autoRotate, &QCheckBox::toggled, &player_, &Player::setAutoRotateLandscape);
@@ -454,7 +454,7 @@ void ControlWindow::updatePlayback()
     const double speed = player_.mediaProperty("speed").toDouble();
     const auto rate = QStringLiteral("%1×").arg(speed > 0 ? speed : 1, 0, 'f', 2);
     rate_->defaultAction()->setIconText(rate);
-    rate_->defaultAction()->setToolTip(QStringLiteral("当前倍速 %1，点击恢复 1.0×").arg(rate));
+    rate_->defaultAction()->setToolTip(tr("Current speed %1, click to reset to 1.0×").arg(rate));
     const bool loaded = player_.state() == Player::State::Loaded;
     const auto updatePoint = [this, loaded](QToolButton *button, QChar point, const char *property) {
         const auto time = loaded ? loopPoint(player_.mediaProperty(property)) : QStringLiteral("—");

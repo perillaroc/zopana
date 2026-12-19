@@ -157,15 +157,15 @@ bool SettingsStore::finishSave(QString error)
 }
 QString SettingsStore::write(const Preferences &p) const
 {
-    if (!QDir().mkpath(directory_)) return QStringLiteral("无法创建设置目录：%1").arg(directory_);
+    if (!QDir().mkpath(directory_)) return QCoreApplication::translate("SettingsStore", "Could not create the settings folder: %1").arg(directory_);
     // Serialize readable keys into a fresh INI before replacing the destination.
     // QSettings retains FormatError on a malformed source even after sync().
     QTemporaryDir temporary(directory_+"/.settings-XXXXXX");
-    if (!temporary.isValid()) return QStringLiteral("无法创建临时设置文件：%1").arg(directory_);
+    if (!temporary.isValid()) return QCoreApplication::translate("SettingsStore", "Could not create a temporary settings file: %1").arg(directory_);
     const auto temporaryPath=temporary.path()+"/settings.ini";
     QSettings original(fileName(),QSettings::IniFormat); original.sync();
     if (original.status() == QSettings::AccessError)
-        return QStringLiteral("无法读取设置文件：%1").arg(fileName());
+        return QCoreApplication::translate("SettingsStore", "Could not read the settings file: %1").arg(fileName());
     QSettings s(temporaryPath,QSettings::IniFormat); s.setAtomicSyncRequired(true);
     for(const auto &key:original.allKeys()) s.setValue(key,original.value(key));
     s.setValue("schemaVersion", qMax(schemaVersion, original.value("schemaVersion").toString().toLongLong()));
@@ -214,5 +214,5 @@ QString SettingsStore::write(const Preferences &p) const
     const bool success=s.status()==QSettings::NoError && encoded.open(QIODevice::ReadOnly) && destination.open(QIODevice::WriteOnly);
     const auto bytes=success?encoded.readAll():QByteArray();
     const bool saved=success && encoded.error()==QFileDevice::NoError && destination.write(bytes)==bytes.size() && destination.commit();
-    return saved ? QString() : QStringLiteral("设置保存失败：%1").arg(fileName());
+    return saved ? QString() : QCoreApplication::translate("SettingsStore", "Could not save settings: %1").arg(fileName());
 }

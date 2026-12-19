@@ -47,7 +47,7 @@ CaptureService::ViewportFrame CaptureService::liveViewport()
     if (player_.playbackIdentity() != playback || player_.videoTransformVersion() != version
         || !player_.videoTransformReady()) return {};
     if (image.isNull() || !video_.canCaptureTransform(version)) {
-        emit failed(QStringLiteral("无法读取当前取景画面"));
+        emit failed(tr("Could not read the current view"));
         return {};
     }
     return {std::move(image), position};
@@ -131,7 +131,7 @@ void CaptureService::updateReferenceFraming()
 void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quint64 transformVersion,
                            const QString &media, double position, const QString &kind, int rotation)
 {
-    if (image.isNull()) { emit failed(QStringLiteral("当前没有可保存的画面")); return; }
+    if (image.isNull()) { emit failed(tr("No frame is available to save")); return; }
     const QString directory = directory_;
     QString stem = QFileInfo(media).completeBaseName().left(80);
     stem.replace(QRegularExpression(QStringLiteral(R"([<>:"/\\|?*\x00-\x1f])")), "_");
@@ -145,7 +145,7 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
         const QFileInfo temp(result.image->fileName());
         const auto path = temp.dir().filePath(result.name + temp.suffix() + ".png");
         if (!result.image->rename(path)) {
-            emit failed(QStringLiteral("截图发布失败：%1").arg(result.image->errorString()));
+            emit failed(tr("Could not finalize the screenshot: %1").arg(result.image->errorString()));
             return;
         }
         result.image->setAutoRemove(false);
@@ -154,12 +154,12 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
     watcher->setFuture(QtConcurrent::run([image = std::move(image),directory,name,guiThread,rotation]() mutable {
         SaveResult result; result.worker = QThread::currentThread() != guiThread;
         result.name = name;
-        if (!QDir().mkpath(directory)) { result.error = QStringLiteral("无法创建截图目录：%1").arg(directory); return result; }
+        if (!QDir().mkpath(directory)) { result.error = tr("Could not create the screenshot folder: %1").arg(directory); return result; }
         auto file = QSharedPointer<QTemporaryFile>::create(QDir(directory).filePath(".capture.XXXXXXXXXXXX"));
-        if (!file->open()) { result.error = QStringLiteral("无法写入截图：%1").arg(file->errorString()); return result; }
+        if (!file->open()) { result.error = tr("Could not write the screenshot: %1").arg(file->errorString()); return result; }
         if (rotation) image = image.transformed(QTransform().rotate(rotation));
         QImageWriter writer(file.data(),"PNG");
-        if (!writer.write(image) || !file->flush()) { result.error = QStringLiteral("截图保存失败：%1").arg(writer.errorString()); return result; }
+        if (!writer.write(image) || !file->flush()) { result.error = tr("Could not save the screenshot: %1").arg(writer.errorString()); return result; }
         file->close(); result.image = std::move(file); return result;
     }));
 }

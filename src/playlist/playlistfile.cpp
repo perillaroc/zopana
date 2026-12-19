@@ -1,5 +1,6 @@
 #include "playlistfile.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -25,12 +26,12 @@ namespace PlaylistFile {
 Contents read(const QString &fileName)
 {
     QFile file(fileName);
-    if (!file.open(QIODevice::ReadOnly)) return {.error = QStringLiteral("无法读取片单。%1").arg(file.errorString())};
+    if (!file.open(QIODevice::ReadOnly)) return {.error = QCoreApplication::translate("PlaylistFile", "Could not read the playlist. %1").arg(file.errorString())};
     const auto bytes = file.readAll();
-    if (file.error() != QFileDevice::NoError) return {.error = QStringLiteral("无法读取片单。%1").arg(file.errorString())};
+    if (file.error() != QFileDevice::NoError) return {.error = QCoreApplication::translate("PlaylistFile", "Could not read the playlist. %1").arg(file.errorString())};
     QStringDecoder decode(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
     const QString text = decode(bytes);
-    if (decode.hasError()) return {.error = QStringLiteral("片单须使用 UTF-8 编码。")};
+    if (decode.hasError()) return {.error = QCoreApplication::translate("PlaylistFile", "Playlists must use UTF-8 encoding.")};
     auto content = QStringView(text);
     if (content.startsWith(QChar::ByteOrderMark)) content = content.sliced(1);
 
@@ -39,7 +40,7 @@ Contents read(const QString &fileName)
     for (const auto raw : content.split(u'\n')) {
         const auto line = raw.trimmed();
         if (line.startsWith(u"#EXT-X-", Qt::CaseInsensitive))
-            return {.error = QStringLiteral("该文件是 HLS 片单，本地片单导入不支持 HLS。")};
+            return {.error = QCoreApplication::translate("PlaylistFile", "HLS playlists cannot be imported as local playlists.")};
         if (line.isEmpty() || line.startsWith(u'#')) continue;
         QString path = QDir::fromNativeSeparators(line.toString());
         if (!hasDrive(path)) {

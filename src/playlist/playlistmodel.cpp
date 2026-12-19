@@ -1,5 +1,6 @@
 #include "playlistmodel.h"
 #include "mediafiles.h"
+#include <QCoreApplication>
 #include <QLocale>
 #include <QFileInfo>
 #include <QMimeData>
@@ -17,21 +18,21 @@ QString details(const PlaylistModel::Item &item, bool reading)
 {
     const auto &media = item.metadata;
     const auto &duration = item.playbackDuration ? item.playbackDuration : media.duration;
-    const auto unknown = QStringLiteral("未知");
-    const auto pending = reading ? QStringLiteral("正在读取") : media.state == PlaylistMetadata::State::Unrequested
-        ? QStringLiteral("未读取") : unknown;
+    const auto unknown = QCoreApplication::translate("PlaylistModel", "Unknown");
+    const auto pending = reading ? QCoreApplication::translate("PlaylistModel", "Reading") : media.state == PlaylistMetadata::State::Unrequested
+        ? QCoreApplication::translate("PlaylistModel", "Not read") : unknown;
     QStringList lines{
-        QStringLiteral("标题：%1").arg(media.state == PlaylistMetadata::State::Read ? (media.title.isEmpty() ? item.name : media.title) : pending),
-        QStringLiteral("时长：%1").arg(duration ? QStringLiteral("%1 秒").arg(QLocale().toString(*duration, 'f', 2)) : pending),
-        QStringLiteral("分辨率：%1").arg(media.resolution.isEmpty() ? pending : QStringLiteral("%1 × %2").arg(media.resolution.width()).arg(media.resolution.height()))
+        QCoreApplication::translate("PlaylistModel", "Title: %1").arg(media.state == PlaylistMetadata::State::Read ? (media.title.isEmpty() ? item.name : media.title) : pending),
+        QCoreApplication::translate("PlaylistModel", "Duration: %1").arg(duration ? QCoreApplication::translate("PlaylistModel", "%1 s").arg(QLocale().toString(*duration, 'f', 2)) : pending),
+        QCoreApplication::translate("PlaylistModel", "Resolution: %1").arg(media.resolution.isEmpty() ? pending : QStringLiteral("%1 × %2").arg(media.resolution.width()).arg(media.resolution.height()))
     };
     if (item.file) {
         const auto date = [&unknown](std::optional<qint64> time) {
             return time ? QLocale().toString(QDateTime::fromMSecsSinceEpoch(*time), QLocale::ShortFormat) : unknown;
         };
-        lines << QStringLiteral("大小：%1").arg(item.file->bytes < 0 ? unknown : QLocale().formattedDataSize(item.file->bytes))
-              << QStringLiteral("修改时间：%1").arg(date(item.file->modified))
-              << QStringLiteral("创建时间：%1").arg(date(item.file->created));
+        lines << QCoreApplication::translate("PlaylistModel", "Size: %1").arg(item.file->bytes < 0 ? unknown : QLocale().formattedDataSize(item.file->bytes))
+              << QCoreApplication::translate("PlaylistModel", "Modified: %1").arg(date(item.file->modified))
+              << QCoreApplication::translate("PlaylistModel", "Created: %1").arg(date(item.file->created));
     }
     return lines.join('\n');
 }

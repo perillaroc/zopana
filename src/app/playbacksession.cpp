@@ -94,7 +94,7 @@ void PlaybackSession::watchStartPosition()
             if (skip_.inOutro(player_.position())) {
                 skip_.watchingOutro = true;
                 if (reason == Player::StartPosition::Resume)
-                    surface_.showOsd("skip", QStringLiteral("断点已在片尾，本次可继续观看片尾。"), 3500);
+                    surface_.showOsd("skip", tr("Your saved position is in the outro. You can keep watching it."), 3500);
             }
             releaseStart();
         }
@@ -214,7 +214,7 @@ void PlaybackSession::updateSkipBounds()
     else
         controls_.setSkipRanges(0, 0);
     if (bounds == SkipPolicy::Bounds::Invalid)
-        surface_.showOsd("skip", QStringLiteral("跳略秒数超出本文件可用区间，已按完整时长播放。"), 4000);
+        surface_.showOsd("skip", tr("Skip durations exceed this file’s usable length. Playing the entire file."), 4000);
 }
 
 void PlaybackSession::onPlaybackAdvanced(const Player::PlaybackIdentity &playback, double before, double position)
@@ -265,12 +265,12 @@ void PlaybackSession::startTimedOut()
         return;
     }
     if (startState_ == StartState::Deciding) {
-        releaseStart(QStringLiteral("无法确认媒体起点，已按原起点播放。"));
+        releaseStart(tr("Could not verify the start time. Using the original start position."));
     } else if (startReason_ == Player::StartPosition::SkipIntro || startReason_ == Player::StartPosition::Resume) {
-        surface_.showOsd("skip", QStringLiteral("起点定位未完成，已尝试从头播放。"), 4000);
+        surface_.showOsd("skip", tr("Could not finish seeking. Tried playing from the beginning."), 4000);
         startAt(0, Player::StartPosition::Beginning);
     } else {
-        releaseStart(QStringLiteral("起点定位未完成，已恢复播放。"));
+        releaseStart(tr("Could not finish seeking. Playback resumed."));
     }
 }
 

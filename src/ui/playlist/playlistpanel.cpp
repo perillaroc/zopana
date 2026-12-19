@@ -231,15 +231,15 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     layout->addWidget(header_);
     search_ = new QLineEdit;
     search_->setObjectName("playlistSearch");
-    search_->setAccessibleName(QStringLiteral("搜索播放列表"));
-    search_->setPlaceholderText(QStringLiteral("搜索列表"));
-    search_->setToolTip(QStringLiteral("搜索文件名、路径或媒体标题"));
+    search_->setAccessibleName(tr("Search playlist"));
+    search_->setPlaceholderText(tr("Search list"));
+    search_->setToolTip(tr("Search file name, path or media title"));
     search_->setAccessibleDescription(search_->toolTip());
     search_->setClearButtonEnabled(true);
     search_->setAcceptDrops(false);
     layout->addWidget(search_);
     view_ = new PlaylistView;
-    view_->setObjectName("playlistView"); view_->setAccessibleName(QStringLiteral("播放列表"));
+    view_->setObjectName("playlistView"); view_->setAccessibleName(tr("Playlist"));
     view_->setModel(filter_); view_->setSelectionMode(QAbstractItemView::ExtendedSelection); view_->setUniformItemSizes(true);
     view_->setItemDelegate(new PlaylistDelegate(view_));
     view_->setDragDropMode(QAbstractItemView::InternalMove); view_->setDefaultDropAction(Qt::MoveAction); view_->setDragDropOverwriteMode(false);
@@ -249,7 +249,7 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     emptyAdd_ = makeButton(PlayerActions::Add, "playlistEmptyAddButton");
     emptyAdd_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     emptyLayout->addWidget(emptyAdd_, 0, Qt::AlignCenter);
-    noResults_ = new QLabel(QStringLiteral("没有匹配的文件"));
+    noResults_ = new QLabel(tr("No matching files"));
     noResults_->setObjectName("playlistNoResults");
     noResults_->setAttribute(Qt::WA_TransparentForMouseEvents);
     emptyLayout->addWidget(noResults_, 0, Qt::AlignCenter);
@@ -269,12 +269,12 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     using Id = PlayerActions::Id;
     auto *menu = new PlayerMenu(view_);
     menu->setObjectName("playlistContextMenu");
-    menu->setAccessibleName(QStringLiteral("播放列表右键菜单"));
+    menu->setAccessibleName(tr("Playlist context menu"));
     actions.addMenuActions(*menu, {Id::QueuePlay, Id::QueueRemove});
     menu->addSeparator();
-    auto *add = menu->submenu(QStringLiteral("添加到列表"), "playlistAddMenu", "list-plus");
+    auto *add = menu->submenu(tr("Add to Playlist"), "playlistAddMenu", "list-plus");
     actions.addMenuActions(*add, {Id::Add, Id::AddFolder, Id::CancelScan});
-    auto *move = menu->submenu(QStringLiteral("移动所选"), "playlistMoveMenu", "move");
+    auto *move = menu->submenu(tr("Move Selected"), "playlistMoveMenu", "move");
     actions.addMenuActions(*move, {Id::QueueUp, Id::QueueDown});
     move->followActionAvailability();
     auto *sort = actions.playlistSortMenu(menu);
@@ -282,10 +282,10 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     sort->followActionAvailability();
     actions.addPlaylistFileMenu(*menu);
     menu->addSeparator();
-    auto *order = menu->submenu(QStringLiteral("播放顺序"), "playlistOrderMenu", "repeat");
+    auto *order = menu->submenu(tr("Playback Order"), "playlistOrderMenu", "repeat");
     actions.addRepeatModeActions(*order);
     order->addAction(actions.get(Id::ShuffleToggle));
-    auto *window = menu->submenu(QStringLiteral("列表窗口"), "playlistWindowMenu", "panel-right-open");
+    auto *window = menu->submenu(tr("Playlist Window"), "playlistWindowMenu", "panel-right-open");
     actions.addMenuActions(*window, {Id::PlaylistMode, Id::ClosePlaylist});
     menu->addSeparator();
     menu->addAction(actions.get(Id::QueueClear));
@@ -310,15 +310,15 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
         menu->popup(position);
     };
     scan_ = new QWidget; auto *scanLayout = new QHBoxLayout(scan_); scanLayout->setContentsMargins(0, 0, 0, 0);
-    auto *progress = new QProgressBar; progress->setRange(0, 0); progress->setAccessibleName(QStringLiteral("正在扫描文件夹")); scanLayout->addWidget(progress, 1);
+    auto *progress = new QProgressBar; progress->setRange(0, 0); progress->setAccessibleName(tr("Scanning folder")); scanLayout->addWidget(progress, 1);
     scanLayout->addWidget(makeButton(PlayerActions::CancelScan, "cancelScanButton", true)); layout->addWidget(scan_); scan_->hide();
     sortProgressRow_ = new QWidget;
     auto *sortProgressLayout = new QHBoxLayout(sortProgressRow_);
     sortProgressLayout->setContentsMargins(0, 0, 0, 0);
     sortProgress_ = new QProgressBar;
     sortProgress_->setObjectName("playlistSortProgress");
-    sortProgress_->setAccessibleName(QStringLiteral("排序信息读取进度"));
-    sortProgress_->setFormat(QStringLiteral("读取 %v / %m"));
+    sortProgress_->setAccessibleName(tr("Reading sort information"));
+    sortProgress_->setFormat(tr("Reading %v / %m"));
     sortProgressLayout->addWidget(sortProgress_, 1);
     sortProgressLayout->addWidget(makeButton(PlayerActions::CancelSort, "playlistCancelSortButton", true));
     layout->addWidget(sortProgressRow_);
@@ -421,8 +421,8 @@ void PlaylistPanel::filterList(const QString &query)
 void PlaylistPanel::updateList()
 {
     const int visible = filter_->rowCount(), total = model_.rowCount();
-    const auto title = filtered() ? QStringLiteral("播放列表 · %1 / %2 项").arg(visible).arg(total)
-        : QStringLiteral("播放列表 · %1 项").arg(total);
+    const auto title = filtered() ? tr("Playlist · %1 / %2").arg(visible).arg(total)
+        : tr("Playlist · %n item(s)", nullptr, int(total));
     count_->setText(title);
     setWindowTitle(title);
     emptyAdd_->setVisible(total == 0);
@@ -447,7 +447,7 @@ void PlaylistPanel::setScanning(bool busy) { scan_->setVisible(busy); }
 
 void PlaylistPanel::setSortOrder(std::optional<PlaylistSort> sort)
 {
-    sortButton_->menu()->setTitle(QStringLiteral("列表排序（%1）").arg(PlayerActions::sortLabel(sort)));
+    sortButton_->menu()->setTitle(tr("Sort Playlist (%1)").arg(PlayerActions::sortLabel(sort)));
 }
 
 void PlaylistPanel::setSortProgress(int done, int total, bool verifying)
@@ -459,7 +459,7 @@ void PlaylistPanel::setSortProgress(int done, int total, bool verifying)
     const int maximum = verifying ? 0 : total;
     if (sortProgressRow_->isHidden() || sortProgress_->maximum() != maximum || !done) {
         sortProgress_->setRange(0, maximum);
-        sortProgress_->setAccessibleName(verifying ? QStringLiteral("正在核对文件版本") : QStringLiteral("排序信息读取进度"));
+        sortProgress_->setAccessibleName(verifying ? tr("Checking file versions") : tr("Reading sort information"));
         sortProgress_->setValue(0);
         sortProgressRow_->show();
     }

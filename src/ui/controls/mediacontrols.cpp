@@ -91,7 +91,7 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(action(PlayerActions::LoopB), &QAction::triggered, &player_, &Player::setLoopB);
     connect(action(PlayerActions::LoopClear), &QAction::triggered, this, [this] {
         player_.clearLoop();
-        surface_.showOsd("media", QStringLiteral("已清除 A–B 循环"));
+        surface_.showOsd("media", tr("A–B loop cleared"));
     });
     connect(action(PlayerActions::CaptureSource), &QAction::triggered, captures_, &CaptureService::source);
     connect(action(PlayerActions::CaptureViewport), &QAction::triggered, captures_, &CaptureService::viewport);
@@ -100,22 +100,22 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         if (image.isNull()) return;
         auto *clipboard = QApplication::clipboard();
         clipboard->setImage(image);
-        if (clipboard->ownsClipboard()) surface_.showOsd("capture", QStringLiteral("已复制当前取景"));
-        else surface_.showOsd("error", QStringLiteral("无法写入剪贴板"), 3000);
+        if (clipboard->ownsClipboard()) surface_.showOsd("capture", tr("Current view copied"));
+        else surface_.showOsd("error", tr("Could not write to the clipboard"), 3000);
     });
     connect(action(PlayerActions::PinReferenceFrame), &QAction::triggered, this, [this] {
-        if (captures_->pinReference()) surface_.showOsd("reference", QStringLiteral("已固定参考帧"));
+        if (captures_->pinReference()) surface_.showOsd("reference", tr("Reference frame pinned"));
     });
     connect(action(PlayerActions::ToggleReferenceFrame), &QAction::triggered, captures_, &CaptureService::toggleReference);
     connect(action(PlayerActions::ClearReferenceFrame), &QAction::triggered, captures_, &CaptureService::clearReference);
     connect(captures_, &CaptureService::referenceChanged, this, &MediaControls::updateReferenceDisplay);
     connect(captures_, &CaptureService::referenceInvalidated, this, [this] {
-        surface_.showOsd("reference", QStringLiteral("取景已改变，请重新固定参考帧"), 3000);
+        surface_.showOsd("reference", tr("The view changed. Pin a new reference frame"), 3000);
     });
     connect(action(PlayerActions::CaptureFolder), &QAction::triggered, this, [this] {
         const auto directory = captures_->directory();
         if (!QDir().mkpath(directory) || !QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
-            surface_.showOsd("error", QStringLiteral("无法打开截图文件夹：%1").arg(directory), 4000);
+            surface_.showOsd("error", tr("Could not open the screenshot folder: %1").arg(directory), 4000);
     });
     connect(action(PlayerActions::FileLocation), &QAction::triggered, this, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(player_.path()).absolutePath())); });
     connect(action(PlayerActions::MediaInfo), &QAction::triggered, this, [this] {
@@ -152,15 +152,15 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     subtitleTrackActions_ = new QActionGroup(subtitleTracks_);
     auto *audioDelay = &menus.audioDelay;
     audioDelay_ = numberControl(audioDelay, "audio-delay", "audioDelaySpin", -3600, 3600,
-        QStringLiteral("秒数，正值表示音频较晚"));
+        tr("Seconds, positive values delay audio"));
     actions_.addMenuActions(*audioDelay, {Id::AudioDelayLess, Id::AudioDelayMore, Id::AudioDelayReset});
     auto *subtitleDelay = &menus.subtitleDelay;
     subDelay_ = numberControl(subtitleDelay, "sub-delay", "subDelaySpin", -3600, 3600,
-        QStringLiteral("秒数，正值表示字幕较晚"));
+        tr("Seconds, positive values delay subtitles"));
     actions_.addMenuActions(*subtitleDelay, {Id::SubDelayLess, Id::SubDelayMore, Id::SubDelayReset});
     auto *subtitleScale = &menus.subtitleScale;
     subScale_ = numberControl(subtitleScale, "sub-scale", "subScaleSpin", .5, 2,
-        QStringLiteral("字体比例，ASS 保留自带样式"));
+        tr("Font scale, ASS retains its own styles"));
     actions_.addMenuActions(*subtitleScale, {Id::SubScaleUp, Id::SubScaleDown, Id::SubScaleReset});
     for (auto *menu : {audioDelay, subtitleDelay, subtitleScale}) {
         auto *availability = menu->actions().last();
@@ -200,12 +200,12 @@ void MediaControls::showAdjustment(const QString &property)
     // Rapid clicks can update the clamped target before mpv reports the previous step.
     const double value = player_.propertyTarget(property).toDouble();
     if (property == "speed") {
-        surface_.showOsd("rate", QStringLiteral("倍速：%1×").arg(value, 0, 'f', 2));
+        surface_.showOsd("rate", tr("Speed: %1×").arg(value, 0, 'f', 2));
     } else if (property == "sub-scale") {
-        surface_.showOsd("subtitle", QStringLiteral("字幕缩放：%1×").arg(value, 0, 'f', 1));
+        surface_.showOsd("subtitle", tr("Subtitle scale: %1×").arg(value, 0, 'f', 1));
     } else {
-        const auto label = property == "audio-delay" ? QStringLiteral("音频延迟") : QStringLiteral("字幕延迟");
-        surface_.showOsd("delay", QStringLiteral("%1：%2 秒").arg(label).arg(qRound(value * 1000) / 1000.0, 0, 'g', 7));
+        const auto label = property == "audio-delay" ? tr("Audio Delay") : tr("Subtitle Delay");
+        surface_.showOsd("delay", tr("%1: %2 s").arg(label).arg(qRound(value * 1000) / 1000.0, 0, 'g', 7));
     }
 }
 
@@ -215,8 +215,8 @@ void MediaControls::showTrack(const QString &type)
     const auto selected = player_.propertyTarget(audio ? "aid" : "sid").toLongLong();
     for (const auto &track : player_.tracks()) {
         if (track.type != type || track.id != selected) continue;
-        const auto label = audio ? QStringLiteral("音轨") : QStringLiteral("字幕轨道");
-        surface_.showOsd("track", QStringLiteral("%1：%2").arg(label, track.label()));
+        const auto label = audio ? tr("Audio Tracks") : tr("Subtitle Tracks");
+        surface_.showOsd("track", tr("%1: %2").arg(label, track.label()));
         return;
     }
 }
@@ -255,7 +255,7 @@ void MediaControls::tracksMenu(QMenu *menu, QActionGroup *group, const QString &
             refresh();
         });
     }
-    if (menu->actions().isEmpty()) { auto *empty = menu->addAction(type == "audio" ? QStringLiteral("没有可用音轨") : QStringLiteral("没有可用字幕")); empty->setEnabled(false); }
+    if (menu->actions().isEmpty()) { auto *empty = menu->addAction(type == "audio" ? tr("No audio tracks available") : tr("No subtitles available")); empty->setEnabled(false); }
 }
 void MediaControls::refresh()
 {
@@ -274,7 +274,7 @@ void MediaControls::refresh()
     const double speed = player_.mediaProperty("speed").toDouble();
     for (auto [id,rate] : rates) actions_.get(id)->setChecked(std::abs(rate-speed) < .0001);
     actions_.get(PlayerActions::Pitch)->setChecked(player_.mediaProperty("audio-pitch-correction").toBool());
-    rateMenu_->setTitle(QStringLiteral("倍速 · %1×").arg(speed,0,'f',2));
+    rateMenu_->setTitle(tr("Speed · %1×").arg(speed,0,'f',2));
     bar_.setPlaybackRate(speed);
     updateVideoActions();
     updateLoopActions();
@@ -305,7 +305,7 @@ void MediaControls::updateReferenceActions()
     const bool showing = captures_->shownReference() != nullptr;
     toggle->setEnabled(captures_->hasReference() && !video_.fullViewPreviewActive());
     toggle->setChecked(showing);
-    toggle->setText(showing ? QStringLiteral("返回当前画面") : QStringLiteral("查看参考帧"));
+    toggle->setText(showing ? tr("Return to Current View") : tr("Show Reference Frame"));
     actions_.get(PlayerActions::PinReferenceFrame)->setEnabled(captures_->canPinReference());
     actions_.get(PlayerActions::ClearReferenceFrame)->setEnabled(captures_->hasReference());
 }
@@ -314,7 +314,7 @@ void MediaControls::updateReferenceDisplay()
 {
     if (const auto *reference = captures_->shownReference()) {
         surface_.setReferenceFrame(reference->image,
-            QStringLiteral("正在查看参考帧 · %1").arg(PlaybackDialogs::timestamp(reference->position)));
+            tr("Viewing reference frame · %1").arg(PlaybackDialogs::timestamp(reference->position)));
     } else {
         surface_.setReferenceFrame({}, {});
     }
@@ -384,7 +384,7 @@ void MediaControls::jumpToChapter(qsizetype chapter, double origin)
 }
 void MediaControls::loadSubtitle()
 {
-    const auto path = QFileDialog::getOpenFileName(owner(window_),QStringLiteral("加载外挂字幕"),{},QStringLiteral("字幕 (*.srt *.ass *.ssa *.vtt);;所有文件 (*)"));
+    const auto path = QFileDialog::getOpenFileName(owner(window_),tr("Load External Subtitles"),{},tr("Subtitles (*.srt *.ass *.ssa *.vtt);;All files (*)"));
     if (!path.isEmpty()) player_.addSubtitle(path);
 }
 void MediaControls::setCaptureDirectory(const QString &directory)

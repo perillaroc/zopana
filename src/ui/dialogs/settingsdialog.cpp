@@ -21,11 +21,13 @@
 #include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QTableWidget>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 namespace {
@@ -187,7 +189,7 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     : QDialog(parent), activeLanguage_(activeLanguage), draft_(preferences), actions_(actions), apply_(std::move(apply))
 {
     setObjectName("settingsDialog");
-    setWindowTitle(QStringLiteral("设置"));
+    setWindowTitle(tr("Settings"));
     resize(760, 490);
 
     auto *layout = new QVBoxLayout(this);
@@ -198,13 +200,12 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     layout->addLayout(content, 1);
     tree_ = new SettingsTree(this);
     tree_->setObjectName("settingsTree");
-    tree_->setAccessibleName(QStringLiteral("设置分类"));
+    tree_->setAccessibleName(tr("Settings categories"));
     tree_->setHeaderHidden(true);
     tree_->setIndentation(20);
     tree_->setUniformRowHeights(true);
     tree_->setExpandsOnDoubleClick(false);
     tree_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    tree_->setFixedWidth(178);
     content->addWidget(tree_);
     pages_ = new QStackedWidget(this);
     pages_->setObjectName("settingsPages");
@@ -219,8 +220,8 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
         return item;
     };
-    auto *playback = addGroup(QStringLiteral("播放"));
-    auto *video = addGroup(QStringLiteral("画面与窗口"));
+    auto *playback = addGroup(tr("Playback"));
+    auto *video = addGroup(tr("Picture and Window"));
     connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item) {
         if (item->childCount()) item->setExpanded(!item->isExpanded());
         else showPage(SettingsPage(item->data(0, Qt::UserRole).toInt()));
@@ -230,8 +231,8 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         if (current && current->parent() == item) tree_->setCurrentItem(item, 0, QItemSelectionModel::NoUpdate);
     });
 
-    auto *seekPage = addPage(SettingsPage::SeekSteps, playback, QStringLiteral("定位步长"),
-        QStringLiteral("设置每次前进或后退的距离。每档可设 1–3600 秒。"), "seekSettingsPage");
+    auto *seekPage = addPage(SettingsPage::SeekSteps, playback, tr("Seek Steps"),
+        tr("Set how far to seek forward or back. Each step accepts 1–3600 seconds."), "seekSettingsPage");
     auto *seekRows = new QVBoxLayout(seekPage);
     seekRows->setContentsMargins(0, 0, 0, 0);
     seekRows->setSpacing(12);
@@ -241,7 +242,7 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         spin->setObjectName(QString::fromLatin1(name));
         spin->setAccessibleName(label);
         spin->setRange(minimum, maximum);
-        spin->setSuffix(QStringLiteral(" 秒"));
+        spin->setSuffix(tr(" s"));
         spin->setValue(draft_.*field);
         spin->setMaximumWidth(112);
         connect(spin, &QSpinBox::valueChanged, this, [this, field, edited](int seconds) {
@@ -268,13 +269,13 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         seekRows->addLayout(row);
         return spin;
     };
-    seekSmall_ = addStep(0, "seekSmallSpin", QStringLiteral("小步"), &Preferences::seekSmallSeconds, &SettingsEdits::seekSmallSeconds);
-    seekMedium_ = addStep(1, "seekMediumSpin", QStringLiteral("中步"), &Preferences::seekMediumSeconds, &SettingsEdits::seekMediumSeconds);
-    seekLarge_ = addStep(2, "seekLargeSpin", QStringLiteral("大步"), &Preferences::seekLargeSeconds, &SettingsEdits::seekLargeSeconds);
+    seekSmall_ = addStep(0, "seekSmallSpin", tr("Small"), &Preferences::seekSmallSeconds, &SettingsEdits::seekSmallSeconds);
+    seekMedium_ = addStep(1, "seekMediumSpin", tr("Medium"), &Preferences::seekMediumSeconds, &SettingsEdits::seekMediumSeconds);
+    seekLarge_ = addStep(2, "seekLargeSpin", tr("Large"), &Preferences::seekLargeSeconds, &SettingsEdits::seekLargeSeconds);
     seekRows->addStretch();
 
-    auto *skip = addPage(SettingsPage::SkipPlayback, playback, QStringLiteral("跳略播放"),
-        QStringLiteral("新数值在下次打开或重播时使用。关闭总开关会保留数值，设为 0 秒时播放该段。"), "skipSettingsPage");
+    auto *skip = addPage(SettingsPage::SkipPlayback, playback, tr("Skip Intro and Outro"),
+        tr("Changes apply when opening or replaying a file. Turning off skipping keeps your durations. Set a duration to 0 to play that section."), "skipSettingsPage");
     auto *skipForm = formLayout(skip);
     const auto skipCheck = [this](const char *name, const QString &label, bool Preferences::*field, bool SettingsEdits::*edited) {
         auto *check = new QCheckBox(label);
@@ -286,12 +287,12 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         });
         return check;
     };
-    skipEnabled_ = skipCheck("skipEnabledCheck", QStringLiteral("启用跳略播放"), &Preferences::skipEnabled, &SettingsEdits::skipEnabled);
-    introEnabled_ = skipCheck("introEnabledCheck", QStringLiteral("跳过片头"), &Preferences::introEnabled, &SettingsEdits::introEnabled);
-    outroEnabled_ = skipCheck("outroEnabledCheck", QStringLiteral("跳过片尾"), &Preferences::outroEnabled, &SettingsEdits::outroEnabled);
-    introSeconds_ = secondsSpin("introSecondsSpin", QStringLiteral("片头秒数"), 0, Preferences::maxSkipSeconds,
+    skipEnabled_ = skipCheck("skipEnabledCheck", tr("Enable Intro and Outro Skipping"), &Preferences::skipEnabled, &SettingsEdits::skipEnabled);
+    introEnabled_ = skipCheck("introEnabledCheck", tr("Skip Intro"), &Preferences::introEnabled, &SettingsEdits::introEnabled);
+    outroEnabled_ = skipCheck("outroEnabledCheck", tr("Skip Outro"), &Preferences::outroEnabled, &SettingsEdits::outroEnabled);
+    introSeconds_ = secondsSpin("introSecondsSpin", tr("Intro duration"), 0, Preferences::maxSkipSeconds,
         &Preferences::introSeconds, &SettingsEdits::introSeconds);
-    outroSeconds_ = secondsSpin("outroSecondsSpin", QStringLiteral("片尾秒数"), 0, Preferences::maxSkipSeconds,
+    outroSeconds_ = secondsSpin("outroSecondsSpin", tr("Outro duration"), 0, Preferences::maxSkipSeconds,
         &Preferences::outroSeconds, &SettingsEdits::outroSeconds);
     skipForm->addRow(skipEnabled_);
     skipForm->addRow(introEnabled_, introSeconds_);
@@ -306,25 +307,25 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     for (auto *check : {skipEnabled_, introEnabled_, outroEnabled_}) connect(check, &QCheckBox::toggled, this, syncSkip);
     syncSkip();
 
-    auto *history = addPage(SettingsPage::History, playback, QStringLiteral("历史与续播"),
-        QStringLiteral("仅在播放超过 30 秒且距离结尾超过 30 秒时恢复。关闭记录会保留已有记录。"), "historySettingsPage");
+    auto *history = addPage(SettingsPage::History, playback, tr("History and Resume"),
+        tr("Resume is available after 30 seconds of playback with over 30 seconds remaining. Turning off history keeps existing entries."), "historySettingsPage");
     auto *historyForm = formLayout(history);
-    history_ = new QCheckBox(QStringLiteral("记录最近文件和播放进度"));
+    history_ = new QCheckBox(tr("Remember recent files and playback positions"));
     history_->setObjectName("historyEnabledCheck");
     history_->setChecked(draft_.recordHistory);
     historyForm->addRow(history_);
     resume_ = new QComboBox;
     resume_->setObjectName("resumePolicyCombo");
-    resume_->addItems({QStringLiteral("询问是否继续"), QStringLiteral("总是继续有效断点"), QStringLiteral("始终从头播放")});
+    resume_->addItems({tr("Ask before resuming"), tr("Always resume when possible"), tr("Always start over")});
     resume_->setCurrentIndex(draft_.resumePolicy);
-    historyForm->addRow(QStringLiteral("断点策略"), resume_);
-    auto *clearButton = new QPushButton(QStringLiteral("立即清除最近文件和进度"));
+    historyForm->addRow(tr("Resume behavior"), resume_);
+    auto *clearButton = new QPushButton(tr("Clear Recent Files and Positions Now"));
     clearButton->setObjectName("clearHistoryButton");
     auto *clearRow = new QHBoxLayout;
     clearRow->addWidget(clearButton);
     clearRow->addStretch();
     historyForm->addRow(clearRow);
-    auto *historyNote = new QLabel(QStringLiteral("清除后，当前文件将在下次显式打开时恢复记录。"));
+    auto *historyNote = new QLabel(tr("Recording for the current file resumes the next time you open it manually."));
     historyNote->setProperty("secondary", true);
     historyNote->setWordWrap(true);
     historyForm->addRow(historyNote);
@@ -332,30 +333,30 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     connect(resume_, &QComboBox::currentIndexChanged, this, [this] { edits_.resumePolicy = true; });
     connect(clearButton, &QPushButton::clicked, this, [this, clear] {
         clear();
-        message_->setText(QStringLiteral("最近文件和进度已清除。"));
+        message_->setText(tr("Recent files and positions cleared."));
     });
 
-    auto *related = addPage(SettingsPage::RelatedVideos, playback, QStringLiteral("关联视频"),
-        QStringLiteral("打开单个视频时，可将同一文件夹中的其他视频自动加入播放列表。"), "relatedVideosSettingsPage");
+    auto *related = addPage(SettingsPage::RelatedVideos, playback, tr("Related Videos"),
+        tr("When opening a single video, automatically add other videos from the same folder to the playlist."), "relatedVideosSettingsPage");
     auto *relatedForm = formLayout(related);
     relatedVideoMode_ = new QComboBox;
     relatedVideoMode_->setObjectName("relatedVideoModeCombo");
-    relatedVideoMode_->addItems({QStringLiteral("关闭"), QStringLiteral("仅文件名相似的视频"), QStringLiteral("全部视频")});
+    relatedVideoMode_->addItems({tr("Off"), tr("Similar file names only"), tr("All videos")});
     relatedVideoMode_->setCurrentIndex(int(draft_.relatedVideoMode));
-    relatedForm->addRow(QStringLiteral("自动加入列表"), relatedVideoMode_);
+    relatedForm->addRow(tr("Add to playlist"), relatedVideoMode_);
     connect(relatedVideoMode_, &QComboBox::currentIndexChanged, this, [this](int index) {
         draft_.relatedVideoMode = RelatedVideoMode(index);
         edits_.relatedVideoMode = true;
     });
 
-    auto *framing = addPage(SettingsPage::Framing, video, QStringLiteral("旋转与取景"), {}, "framingSettingsPage");
+    auto *framing = addPage(SettingsPage::Framing, video, tr("Rotation and Framing"), {}, "framingSettingsPage");
     auto *framingForm = formLayout(framing);
     rotation_ = new QComboBox;
     rotation_->setObjectName("videoRotationCombo");
     for (int degrees : {0, 90, 180, 270}) rotation_->addItem(QStringLiteral("%1°").arg(degrees));
     rotation_->setCurrentIndex(draft_.userRotationDeg / 90);
-    framingForm->addRow(QStringLiteral("额外旋转"), rotation_);
-    resetViewOnOpen_ = new QCheckBox(QStringLiteral("打开新文件时恢复适窗取景"));
+    framingForm->addRow(tr("Extra rotation"), rotation_);
+    resetViewOnOpen_ = new QCheckBox(tr("Fit the picture to the window when opening a new file"));
     resetViewOnOpen_->setObjectName("resetViewOnOpenCheck");
     resetViewOnOpen_->setChecked(draft_.resetViewOnOpen);
     framingForm->addRow(resetViewOnOpen_);
@@ -368,19 +369,19 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         edits_.resetViewOnOpen = true;
     });
 
-    auto *windowSize = addPage(SettingsPage::WindowSize, video, QStringLiteral("窗口大小"), {}, "windowSizeSettingsPage");
+    auto *windowSize = addPage(SettingsPage::WindowSize, video, tr("Window Size"), {}, "windowSizeSettingsPage");
     auto *sizeForm = formLayout(windowSize);
     sizePolicy_ = new QComboBox;
     sizePolicy_->setObjectName("windowSizePolicyCombo");
-    sizePolicy_->addItems({QStringLiteral("保持窗口大小"), QStringLiteral("按视频比例开窗"), QStringLiteral("适合工作区")});
+    sizePolicy_->addItems({tr("Keep window size"), tr("Size to video scale"), tr("Fit to Work Area")});
     sizePolicy_->setCurrentIndex(int(draft_.sizePolicy));
-    sizeForm->addRow(QStringLiteral("打开视频时"), sizePolicy_);
+    sizeForm->addRow(tr("When opening a video"), sizePolicy_);
     videoScale_ = new QComboBox;
     videoScale_->setObjectName("windowVideoScaleCombo");
     for (int percent : {50, 100, 150, 200}) videoScale_->addItem(QStringLiteral("%1%").arg(percent));
     videoScale_->setCurrentIndex(qRound(draft_.lastVideoScale * 2) - 1);
     videoScale_->setEnabled(draft_.sizePolicy == WindowSizePolicy::VideoScale);
-    sizeForm->addRow(QStringLiteral("视频比例"), videoScale_);
+    sizeForm->addRow(tr("Video scale"), videoScale_);
     connect(sizePolicy_, &QComboBox::currentIndexChanged, this, [this](int index) {
         draft_.sizePolicy = WindowSizePolicy(index);
         edits_.sizePolicy = true;
@@ -391,49 +392,49 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
         edits_.lastVideoScale = true;
     });
 
-    auto *capture = addPage(SettingsPage::Capture, video, QStringLiteral("截图保存"),
-        QStringLiteral("完整画面截图和当前取景截图都以 PNG 保存到此目录。"), "captureSettingsPage");
+    auto *capture = addPage(SettingsPage::Capture, video, tr("Screenshots"),
+        tr("Full frame and current view screenshots are saved as PNG files in this folder."), "captureSettingsPage");
     auto *captureForm = formLayout(capture);
     capture_ = new QLineEdit(draft_.captureDirectory);
     capture_->setObjectName("captureDirectoryEdit");
-    capture_->setAccessibleName(QStringLiteral("截图目录"));
+    capture_->setAccessibleName(tr("Screenshot folder"));
     auto *folder = new QHBoxLayout;
     folder->addWidget(capture_);
-    auto *browse = new QPushButton(QStringLiteral("浏览…"));
+    auto *browse = new QPushButton(tr("Browse…"));
     folder->addWidget(browse);
-    captureForm->addRow(QStringLiteral("截图目录"), folder);
+    captureForm->addRow(tr("Screenshot folder"), folder);
     connect(browse, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getExistingDirectory(this, QStringLiteral("选择截图目录"), capture_->text());
+        const auto path = QFileDialog::getExistingDirectory(this, tr("Choose Screenshot Folder"), capture_->text());
         if (!path.isEmpty()) capture_->setText(path);
     });
     connect(capture_, &QLineEdit::textChanged, this, [this] { edits_.captureDirectory = true; });
 
-    auto *languages = addPage(SettingsPage::Languages, nullptr, QStringLiteral("音频与字幕"),
-        QStringLiteral("使用逗号分隔语言代码。下次打开媒体时依次匹配，留空使用媒体默认。"), "languageSettingsPage");
+    auto *languages = addPage(SettingsPage::Languages, nullptr, tr("Audio and Subtitles"),
+        tr("Enter comma-separated language codes in order of preference. Leave blank to use the default track when opening a file."), "languageSettingsPage");
     auto *languageForm = formLayout(languages);
     audio_ = new QLineEdit(draft_.audioLanguages);
     audio_->setObjectName("audioLanguagesEdit");
-    audio_->setPlaceholderText(QStringLiteral("例如 jpn,eng,zho"));
+    audio_->setPlaceholderText(tr("e.g. jpn,eng,zho"));
     sub_ = new QLineEdit(draft_.subtitleLanguages);
     sub_->setObjectName("subtitleLanguagesEdit");
-    sub_->setPlaceholderText(QStringLiteral("例如 zho,eng"));
-    languageForm->addRow(QStringLiteral("优先音轨语言"), audio_);
-    languageForm->addRow(QStringLiteral("优先字幕语言"), sub_);
+    sub_->setPlaceholderText(tr("e.g. zho,eng"));
+    languageForm->addRow(tr("Preferred audio languages"), audio_);
+    languageForm->addRow(tr("Preferred subtitle languages"), sub_);
     connect(audio_, &QLineEdit::textChanged, this, [this] { edits_.audioLanguages = true; });
     connect(sub_, &QLineEdit::textChanged, this, [this] { edits_.subtitleLanguages = true; });
 
-    auto *shortcuts = addPage(SettingsPage::Shortcuts, nullptr, QStringLiteral("快捷键"),
-        QStringLiteral("选择命令后可录制最多两个组合键。F11、Enter、Esc 和 Tab 保留原有用途。"), "shortcutSettingsPage");
+    auto *shortcuts = addPage(SettingsPage::Shortcuts, nullptr, tr("Shortcuts"),
+        tr("Select a command and record up to two shortcuts. F11, Enter, Esc and Tab are reserved."), "shortcutSettingsPage");
     auto *keysLayout = new QVBoxLayout(shortcuts);
     keysLayout->setContentsMargins(0, 0, 0, 0);
     filter_ = new QLineEdit;
     filter_->setObjectName("shortcutFilter");
-    filter_->setAccessibleName(QStringLiteral("筛选快捷键"));
-    filter_->setPlaceholderText(QStringLiteral("筛选分类、命令或按键"));
+    filter_->setAccessibleName(tr("Filter shortcuts"));
+    filter_->setPlaceholderText(tr("Filter by category, command or key"));
     keysLayout->addWidget(filter_);
     table_ = new QTableWidget(0, 3);
     table_->setObjectName("shortcutTable");
-    table_->setHorizontalHeaderLabels({QStringLiteral("分类"), QStringLiteral("操作"), QStringLiteral("快捷键")});
+    table_->setHorizontalHeaderLabels({tr("Category"), tr("Action"), tr("Shortcut")});
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -449,15 +450,15 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     second_->setObjectName("shortcutSecond");
     for (auto *edit : {first_, second_}) {
         edit->setMaximumSequenceLength(1);
-        edit->setAccessibleName(edit == first_ ? QStringLiteral("第一组合键") : QStringLiteral("第二组合键"));
+        edit->setAccessibleName(edit == first_ ? tr("First shortcut") : tr("Second shortcut"));
         record->addWidget(edit);
     }
     keysLayout->addLayout(record);
     auto *bindingButtons = new QHBoxLayout;
-    setBinding_ = new QPushButton(QStringLiteral("设置绑定"));
+    setBinding_ = new QPushButton(tr("Set Binding"));
     setBinding_->setObjectName("setBindingButton");
-    clearBinding_ = new QPushButton(QStringLiteral("清空此项"));
-    restoreBinding_ = new QPushButton(QStringLiteral("恢复此项"));
+    clearBinding_ = new QPushButton(tr("Clear This Binding"));
+    restoreBinding_ = new QPushButton(tr("Restore Default"));
     for (auto *button : {setBinding_, clearBinding_, restoreBinding_}) bindingButtons->addWidget(button);
     bindingButtons->addStretch();
     keysLayout->addLayout(bindingButtons);
@@ -496,6 +497,16 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     formLayout(interfacePage)->addRow(tr("Interface language"), uiLanguage_);
     connect(uiLanguage_, &QComboBox::currentIndexChanged, this, [this] { edits_.uiLanguage = true; });
 
+    // Leave room for indentation, the selection highlight and the vertical scrollbar.
+    int labelWidth = 0;
+    for (QTreeWidgetItemIterator it(tree_); *it; ++it) {
+        auto *item = *it;
+        const int indent = tree_->indentation() * (item->parent() ? 2 : 1);
+        const QFontMetrics metrics(item->font(0).resolve(tree_->font()));
+        labelWidth = qMax(labelWidth, indent + metrics.horizontalAdvance(item->text(0)));
+    }
+    tree_->setFixedWidth(qMax(178, labelWidth + 24 + tree_->verticalScrollBar()->sizeHint().width()));
+
     auto *footer = new QVBoxLayout;
     footer->setContentsMargins(12, 4, 12, 10);
     footer->setSpacing(4);
@@ -507,13 +518,13 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
         | QDialogButtonBox::Apply | QDialogButtonBox::RestoreDefaults);
     footer->addWidget(buttons);
-    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("确定"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("取消"));
-    buttons->button(QDialogButtonBox::RestoreDefaults)->setText(QStringLiteral("恢复本页默认"));
-    auto *all = buttons->addButton(QStringLiteral("恢复全部设置…"), QDialogButtonBox::ResetRole);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("OK"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
+    buttons->button(QDialogButtonBox::RestoreDefaults)->setText(tr("Reset This Page"));
+    auto *all = buttons->addButton(tr("Reset All Settings…"), QDialogButtonBox::ResetRole);
     all->setObjectName("resetAllSettingsButton");
     applyButton_ = buttons->button(QDialogButtonBox::Apply);
-    applyButton_->setText(QStringLiteral("应用"));
+    applyButton_->setText(tr("Apply"));
     applyButton_->setEnabled(false);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] { this->apply(true); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -583,7 +594,7 @@ void SettingsDialog::resetPage()
 {
     resetFields(page(), Preferences::defaults());
     applyButton_->setEnabled(true);
-    message_->setText(QStringLiteral("本页已恢复默认，点击应用或确定后生效。"));
+    message_->setText(tr("Page defaults restored. Click Apply or OK to save."));
 }
 
 void SettingsDialog::resetFields(SettingsPage page, const Preferences &defaults)
@@ -650,10 +661,10 @@ void SettingsDialog::resetFields(SettingsPage page, const Preferences &defaults)
 
 void SettingsDialog::resetAll()
 {
-    QMessageBox confirmation(QMessageBox::Question, QStringLiteral("恢复全部设置"),
-        QStringLiteral("将恢复全部偏好和快捷键。播放历史、媒体文件和已保存的截图会保留。"),
+    QMessageBox confirmation(QMessageBox::Question, tr("Reset All Settings"),
+        tr("Reset all preferences and shortcuts? Playback history, media files and saved screenshots will be kept."),
         QMessageBox::Cancel, this);
-    auto *reset = confirmation.addButton(QStringLiteral("恢复全部设置"), QMessageBox::AcceptRole);
+    auto *reset = confirmation.addButton(tr("Reset All Settings"), QMessageBox::AcceptRole);
     confirmation.exec();
     if (confirmation.clickedButton() != reset) return;
 
@@ -661,7 +672,7 @@ void SettingsDialog::resetAll()
     for (int index = 0; index < pages_->count(); ++index) resetFields(SettingsPage(index), defaults);
     edits_.resetAll = true;
     applyButton_->setEnabled(true);
-    message_->setText(QStringLiteral("全部设置已恢复默认，点击应用或确定后生效。"));
+    message_->setText(tr("All defaults restored. Click Apply or OK to save."));
 }
 
 void SettingsDialog::populate()
@@ -676,17 +687,17 @@ void SettingsDialog::populate()
         const auto [back, forward] = seekPairs[step];
         const auto steps = [this, &bindings](Id id) {
             auto keys = displayKeys(bindings.value(actions_.get(id)->objectName()).toStringList());
-            return keys.isEmpty() ? QStringLiteral("未绑定") : keys.join(" / ");
+            return keys.isEmpty() ? tr("Not bound") : keys.join(" / ");
         };
         seekBindings_[step]->setText(QStringLiteral("%1　%2").arg(steps(back), steps(forward)));
     }
 
-    static const QMap<QString, QString> groups{
-        {"file", QStringLiteral("文件")}, {"play", QStringLiteral("播放")}, {"seek", QStringLiteral("定位")},
-        {"rate", QStringLiteral("倍速")}, {"frame", QStringLiteral("逐帧")}, {"loop", QStringLiteral("循环")},
-        {"audio", QStringLiteral("音频")}, {"sub", QStringLiteral("字幕")}, {"view", QStringLiteral("画面")},
-        {"window", QStringLiteral("窗口")}, {"queue", QStringLiteral("队列")}, {"capture", QStringLiteral("截图")},
-        {"app", QStringLiteral("应用")}, {"chapter", QStringLiteral("章节")}, {"tracks", QStringLiteral("音频与字幕")}
+    const QMap<QString, QString> groups{
+        {"file", tr("File")}, {"play", tr("Playback")}, {"seek", tr("Seek")},
+        {"rate", tr("Speed")}, {"frame", tr("Frame Step")}, {"loop", tr("Loop")},
+        {"audio", tr("Audio")}, {"sub", tr("Subtitles")}, {"view", tr("Picture")},
+        {"window", tr("Window")}, {"queue", tr("Queue")}, {"capture", tr("Capture")},
+        {"app", tr("Apply")}, {"chapter", tr("Chapters")}, {"tracks", tr("Audio and Subtitles")}
     };
     const auto query = filter_->text().trimmed();
     const auto *old = table_->item(table_->currentRow(), 1);
@@ -699,7 +710,7 @@ void SettingsDialog::populate()
         const auto id = action->objectName();
         const auto keys = bindings.value(id).toStringList();
         const auto native = displayKeys(keys).join(" / ");
-        const auto group = groups.value(id.section('.', 0, 0), QStringLiteral("其他"));
+        const auto group = groups.value(id.section('.', 0, 0), tr("Other"));
         const auto searchable = group + ' ' + id + ' ' + action->text() + ' ' + native + ' ' + keys.join(' ');
         if (!searchable.contains(query, Qt::CaseInsensitive)) continue;
         const int row = table_->rowCount();
@@ -734,15 +745,15 @@ void SettingsDialog::bind()
     for(auto *edit:{first_,second_}) if(!edit->keySequence().isEmpty()) { const auto key=edit->keySequence().toString(QKeySequence::PortableText); if(!keys.contains(key)) keys.append(key); }
     const auto error=actions_.bindingError(id,keys); if(!error.isEmpty()) { message_->setText(error); return; }
     const auto conflicts=actions_.conflicts(id,keys,draft_.shortcuts);
-    if(conflicts.contains("window.fullscreen") || conflicts.contains("window.escape")) { message_->setText(QStringLiteral("与固定的全屏或退出按键冲突，请选择其他组合。")); return; }
+    if(conflicts.contains("window.fullscreen") || conflicts.contains("window.escape")) { message_->setText(tr("This conflicts with a reserved full screen or exit key. Choose another shortcut.")); return; }
     if(!conflicts.isEmpty()) {
         QStringList names; for(const auto &other:conflicts) for(int i=0;i<PlayerActions::Count;++i) { auto *action=actions_.get(PlayerActions::Id(i)); if(action->objectName()==other) names.append(action->text()); }
-        QMessageBox box(QMessageBox::Question,QStringLiteral("快捷键冲突"),QStringLiteral("与以下操作冲突：%1").arg(names.join(QStringLiteral("、"))),QMessageBox::NoButton,this);
-        auto *replace=box.addButton(QStringLiteral("替换原绑定"),QMessageBox::AcceptRole); box.addButton(QStringLiteral("返回修改"),QMessageBox::RejectRole); box.exec(); if(box.clickedButton()!=replace) return;
+        QMessageBox box(QMessageBox::Question,tr("Shortcut Conflict"),tr("Conflicts with: %1").arg(names.join(tr(", "))),QMessageBox::NoButton,this);
+        auto *replace=box.addButton(tr("Replace Binding"),QMessageBox::AcceptRole); box.addButton(tr("Edit Shortcut"),QMessageBox::RejectRole); box.exec(); if(box.clickedButton()!=replace) return;
         const auto bindings=actions_.resolvedBindings(draft_.shortcuts);
         for(const auto &other:conflicts) { auto previous=bindings.value(other).toStringList(); previous.removeIf([&](const QString &old) { for(const auto &key:keys) if(PlayerActions::normalizedKey(key)==PlayerActions::normalizedKey(old)) return true; return false; }); draft_.shortcuts[other]=previous; edits_.shortcuts.insert(other); }
     }
-    draft_.shortcuts[id]=keys; edits_.shortcuts.insert(id); applyButton_->setEnabled(true); message_->setText(QStringLiteral("绑定已加入草稿，应用后生效。")); populate();
+    draft_.shortcuts[id]=keys; edits_.shortcuts.insert(id); applyButton_->setEnabled(true); message_->setText(tr("Shortcut added to the draft. Click Apply to save.")); populate();
 }
 void SettingsDialog::apply(bool close)
 {
@@ -752,14 +763,14 @@ void SettingsDialog::apply(bool close)
         message_->setText(message);
     };
     if (edits_.captureDirectory && !QDir::isAbsolutePath(capture_->text().trimmed())) {
-        invalid(SettingsPage::Capture, capture_, QStringLiteral("截图目录必须为绝对路径。"));
+        invalid(SettingsPage::Capture, capture_, tr("The screenshot folder must be an absolute path."));
         return;
     }
     const QRegularExpression languages(QStringLiteral("^(?:[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)(?:,(?:[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?))*$"));
     for (auto [field, edited] : {std::pair{audio_, edits_.audioLanguages}, {sub_, edits_.subtitleLanguages}}) {
         const auto text = field->text().trimmed();
         if (edited && !text.isEmpty() && !languages.match(text).hasMatch()) {
-            invalid(SettingsPage::Languages, field, QStringLiteral("语言请使用逗号分隔的语言代码，例如 eng,zho。"));
+            invalid(SettingsPage::Languages, field, tr("Enter comma-separated language codes such as eng,zho."));
             return;
         }
     }
@@ -770,7 +781,7 @@ void SettingsDialog::apply(bool close)
     draft_.recordHistory = history_->isChecked();
     draft_.resumePolicy = resume_->currentIndex();
     if (!apply_(draft_, edits_)) {
-        message_->setText(QStringLiteral("保存失败，设置尚未应用。"));
+        message_->setText(tr("Could not save. Settings were not applied."));
         return;
     }
     edits_ = {};

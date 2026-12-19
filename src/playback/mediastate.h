@@ -1,4 +1,5 @@
 #pragma once
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QVariant>
 #include <QVector>
@@ -44,7 +45,7 @@ struct MediaTrack
         if (!language.isEmpty()) parts << language;
         if (!title.isEmpty()) parts << title;
         if (!codec.isEmpty()) parts << codec;
-        parts << (external ? QStringLiteral("外挂") : QStringLiteral("内封"));
+        parts << (external ? QCoreApplication::translate("MediaState", "External") : QCoreApplication::translate("MediaState", "Embedded"));
         return parts.join(" · ");
     }
 };

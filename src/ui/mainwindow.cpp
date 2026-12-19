@@ -106,7 +106,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     layout->setSpacing(0);
     video_ = new VideoWidget(player.handle());
     video_->setObjectName("videoWidget");
-    video_->setAccessibleName(QStringLiteral("视频画面"));
+    video_->setAccessibleName(tr("Video area"));
     auto *splitter = new QSplitter(Qt::Horizontal, central);
     splitter->setObjectName("playerSplitter");
     layout->addWidget(splitter);
@@ -173,7 +173,7 @@ void MainWindow::bindActions()
             const bool wasPaused = player_.pauseTarget();
             player_.togglePaused();
             if (player_.pauseTarget() != wasPaused)
-                surface_->showOsd("playback", player_.pauseTarget() ? QStringLiteral("已暂停") : QStringLiteral("继续播放"));
+                surface_->showOsd("playback", player_.pauseTarget() ? tr("Paused") : tr("Resume"));
         } else if (playlist_->model().currentId()) playlist_->replay();
         else if (playlist_->model().rowCount()) playlistControls_->playSelectionOrFirst();
         else if (!path_.isEmpty()) player_.openFile(path_);
@@ -213,12 +213,12 @@ void MainWindow::bindActions()
     connect(action(PlayerActions::FeatureMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Feature);
         video_->setFocus();
-        surface_->showOsd("mode", QStringLiteral("缩放拖动：滚轮缩放，左键拖动画面"), 2000);
+        surface_->showOsd("mode", tr("Zoom and Pan: scroll to zoom, drag to pan"), 2000);
     });
     connect(action(PlayerActions::StandardMode), &QAction::triggered, video_, [this] {
         video_->setInputMode(VideoWidget::InputMode::Standard);
         video_->setFocus();
-        surface_->showOsd("mode", QStringLiteral("常规播放：滚轮调音量，左键拖动窗口，Ctrl+左键拖动画面"), 2000);
+        surface_->showOsd("mode", tr("Normal Playback: scroll for volume, drag to move the window, Ctrl+drag to pan"), 2000);
     });
     connect(action(PlayerActions::Quit), &QAction::triggered, this, &QWidget::close);
     connect(action(PlayerActions::About), &QAction::triggered, this, [this] {
@@ -241,7 +241,7 @@ void MainWindow::bindPlayback()
     });
     connect(video_, &VideoWidget::viewChanged, this, &MainWindow::updateFraming);
     connect(video_, &VideoWidget::zoomChanged, this, [this](double scale) {
-        surface_->showOsd("zoom", QStringLiteral("画面 %1×").arg(scale, 0, 'f', 2));
+        surface_->showOsd("zoom", tr("Zoom %1×").arg(scale, 0, 'f', 2));
     });
     connect(video_, &VideoWidget::rendererReadyChanged, &player_, &Player::setRendererReady);
     connect(video_, &VideoWidget::playbackToggleRequested, this, [this] {
@@ -270,19 +270,19 @@ void MainWindow::bindPlayback()
     connect(&player_, &Player::pausedChanged, this, [this](bool paused) { paused_ = paused; updatePresentation(); });
     connect(&player_, &Player::volumeChanged, this, [this](double volume) {
         controls_->setVolume(volume);
-        if (audioAvailable_) surface_->showOsd("audio", QStringLiteral("%1 · 音量 %2%").arg(player_.muted() ? QStringLiteral("静音") : QStringLiteral("有声")).arg(qRound(volume)));
+        if (audioAvailable_) surface_->showOsd("audio", tr("%1 · Volume %2%").arg(player_.muted() ? tr("Mute") : tr("Sound on")).arg(qRound(volume)));
     });
     connect(&player_, &Player::mutedChanged, this, [this](bool muted) {
         actions_->setMuted(muted); controls_->setMuted(muted);
-        if (audioAvailable_) surface_->showOsd("audio", muted ? QStringLiteral("已静音") : QStringLiteral("已取消静音"));
+        if (audioAvailable_) surface_->showOsd("audio", muted ? tr("Muted") : tr("Unmuted"));
     });
     connect(&player_, &Player::audioAvailableChanged, this, [this](bool available) {
         audioAvailable_ = available;
         updateVolumeActions();
         if (actions_->get(PlayerActions::SeekGoto)->isEnabled() != player_.canSeek()) updateTimeline();
     });
-    connect(&player_, &Player::seekRequested, this, [this](double target) { surface_->showOsd("seek", QStringLiteral("定位 %1").arg(PlaybackDialogs::timestamp(target))); });
-    connect(&player_, &Player::subtitleLoaded, this, [this](const QString &path) { surface_->showOsd("subtitle", QStringLiteral("已加载字幕：%1").arg(QFileInfo(path).fileName()), 2000); });
+    connect(&player_, &Player::seekRequested, this, [this](double target) { surface_->showOsd("seek", tr("Seek to %1").arg(PlaybackDialogs::timestamp(target))); });
+    connect(&player_, &Player::subtitleLoaded, this, [this](const QString &path) { surface_->showOsd("subtitle", tr("Loaded subtitles: %1").arg(QFileInfo(path).fileName()), 2000); });
     connect(&player_, &Player::videoSizeChanged, this, [this](QSize size) {
         if (state_ != Player::State::Loaded) return;
         windowSize_->setVideoSize(size);
@@ -294,7 +294,7 @@ void MainWindow::bindPlayback()
         if (state_ != Player::State::Loaded) updateRotation();
     });
     connect(&player_, &Player::commandError, this, [this](const QString &message) {
-        surface_->showOsd("error", QStringLiteral("操作失败：%1").arg(message), 3000);
+        surface_->showOsd("error", tr("Action failed: %1").arg(message), 3000);
     });
 }
 
@@ -342,12 +342,12 @@ PlayerMenu *MainWindow::setupTopBar()
 
     menuButton_ = makeButton("moreButton");
     menuButton_->setFixedWidth(32);
-    menuButton_->setAccessibleName(QStringLiteral("主菜单"));
+    menuButton_->setAccessibleName(tr("Main menu"));
     menuButton_->setToolTip(menuButton_->accessibleName());
     menuButton_->setIcon(Theme::icon("ellipsis", palette()));
     auto *menu = new PlayerMenu(menuButton_);
     menu->setObjectName("playerMenu");
-    menu->setAccessibleName(QStringLiteral("主菜单"));
+    menu->setAccessibleName(tr("Main menu"));
     menuButton_->setMenu(menu);
     menuButton_->setPopupMode(QToolButton::InstantPopup);
 
@@ -402,10 +402,10 @@ PlayerMenu *MainWindow::setupTopBar()
     glyphFont.setPixelSize(12);
     for (auto *button : {minimize_, maximize_, close_}) button->setFont(glyphFont);
     minimize_->setText(QStringLiteral("\uE921"));
-    minimize_->setAccessibleName(QStringLiteral("最小化"));
+    minimize_->setAccessibleName(tr("Minimize"));
     minimize_->setToolTip(minimize_->accessibleName());
     close_->setText(QStringLiteral("\uE8BB"));
-    close_->setAccessibleName(QStringLiteral("关闭"));
+    close_->setAccessibleName(tr("Close"));
     close_->setToolTip(close_->accessibleName());
     connect(minimize_, &QToolButton::clicked, this, &QWidget::showMinimized);
     connect(close_, &QToolButton::clicked, this, &QWidget::close);
@@ -438,7 +438,7 @@ void MainWindow::updateWindowButtons()
 {
     const bool maximized = isMaximized() || (isFullScreen() && !fullscreen_->isImmersive());
     maximize_->setText(maximized ? QStringLiteral("\uE923") : QStringLiteral("\uE922"));
-    maximize_->setAccessibleName(maximized ? QStringLiteral("还原窗口") : QStringLiteral("最大化"));
+    maximize_->setAccessibleName(maximized ? tr("Restore Window") : tr("Maximize"));
     maximize_->setToolTip(maximize_->accessibleName());
     minimize_->setVisible(!fullscreen_->isImmersive());
 }
@@ -448,7 +448,7 @@ void MainWindow::updateFraming()
     const bool hasVideo = state_ == Player::State::Loaded && windowSize_->hasVideo();
     const bool showFit = topBar_->width() >= topBarFitWidth && hasVideo
         && (video_->zoomScale() != 1 || video_->viewFocus() != QPointF(.5, .5));
-    showMultiplier(zoomLabel_, QStringLiteral("缩放"), hasVideo ? video_->zoomScale() : 1,
+    showMultiplier(zoomLabel_, tr("Zoom"), hasVideo ? video_->zoomScale() : 1,
                    topBar_->width() >= topBarDetailsWidth);
     if (!showFit && fitButton_->hasFocus()) video_->setFocus();
     fitButton_->setVisible(showFit);
@@ -456,7 +456,7 @@ void MainWindow::updateFraming()
 
 void MainWindow::updateRateLabel()
 {
-    showMultiplier(rateLabel_, QStringLiteral("倍速"), player_.mediaProperty("speed").toDouble(),
+    showMultiplier(rateLabel_, tr("Speed"), player_.mediaProperty("speed").toDouble(),
                    topBar_->width() >= topBarDetailsWidth);
 }
 
@@ -565,7 +565,7 @@ void MainWindow::updateRotation()
     video_->setVideoTransform(ready ? std::optional{player_.videoTransformVersion()} : std::nullopt);
     if (!ready && state_ == Player::State::Loaded) return;
     const int degrees = ready ? player_.mediaProperty("video-rotate").toInt() : player_.userVideoRotation();
-    const auto title = QStringLiteral("额外旋转（%1°）").arg(degrees);
+    const auto title = tr("Extra Rotation (%1°)").arg(degrees);
     if (rotationMenu_->title() == title) return;
     if (ready) surface_->showOsd("rotation", title);
     rotationMenu_->setTitle(title);
@@ -619,19 +619,19 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
     updatePresentation();
     switch (state) {
     case Player::State::Idle:
-        if (!file.isEmpty()) surface_->showOsd("playback", QStringLiteral("已停止"));
+        if (!file.isEmpty()) surface_->showOsd("playback", tr("Stopped"));
         break;
     case Player::State::Loading:
-        surface_->showOsd("loading", QStringLiteral("正在打开… %1").arg(file), 3000);
+        surface_->showOsd("loading", tr("Opening… %1").arg(file), 3000);
         break;
     case Player::State::Loaded:
         surface_->dismissOsd("loading");
         break;
     case Player::State::Ended:
-        surface_->showOsd("playback", QStringLiteral("播放完毕"));
+        surface_->showOsd("playback", tr("Finished"));
         break;
     case Player::State::Error:
-        surface_->showOsd("error", QStringLiteral("无法打开文件：%1\n%2").arg(file, error), 4000);
+        surface_->showOsd("error", tr("Could not open file: %1\n%2").arg(file, error), 4000);
         fullscreen_->revealControls();
         break;
     }

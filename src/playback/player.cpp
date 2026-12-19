@@ -273,7 +273,7 @@ void Player::submitPendingLoad()
                              + ",start=" + QByteArray::number(position_, 'f', 3);
     const char *args[] = {"loadfile", path.constData(), "replace", "-1", options.constData(), nullptr};
     if (!submitControl(Command::Load, args)) {
-        changeState(State::Error, QStringLiteral("无法提交打开请求"));
+        changeState(State::Error, tr("Could not submit the open request"));
         return;
     }
     std::fprintf(stderr, "loadfile submitted: %s (%s)\n", path.constData(), options.constData());
@@ -692,7 +692,7 @@ void Player::handleReply(const mpv_event &event)
                 const auto &result = static_cast<mpv_event_command *>(event.data)->result;
                 selectedEntry_ = mapInteger(result, "playlist_entry_id");
                 if (!selectedEntry_)
-                    changeState(State::Error, QStringLiteral("libmpv returned no playlist entry"));
+                    changeState(State::Error, tr("libmpv returned no playlist entry"));
                 else
                     syncFileState(); // START/LOADED and the command reply may arrive separately.
             }
@@ -748,12 +748,12 @@ void Player::handleReply(const mpv_event &event)
                 if (std::strcmp(node.u.list->keys[i],"data") == 0 && node.u.list->values[i].format == MPV_FORMAT_BYTE_ARRAY) bytes = node.u.list->values[i].u.ba;
             if (bytes && width > 0 && height > 0 && stride > 0 && size_t(stride) >= size_t(width) * 4 && bytes->size >= size_t(stride) * height) {
                 QImage image(width,height,QImage::Format_RGBA8888);
-                if (image.isNull()) { emit commandError(QStringLiteral("无法分配截图内存")); submitPendingLoad(); return; }
+                if (image.isNull()) { emit commandError(tr("Could not allocate memory for the screenshot")); submitPendingLoad(); return; }
                 const auto *source = static_cast<const uchar *>(bytes->data);
                 for (int y = 0; y < height; ++y) std::memcpy(image.scanLine(y),source + qptrdiff(y) * stride,size_t(width)*4);
                 emit sourceImageReady(image, request.generation, request.epoch, request.transformVersion,
                                       request.rotation, request.subject, request.value.toDouble());
-            } else emit commandError(QStringLiteral("截图数据无效"));
+            } else emit commandError(tr("Invalid screenshot data"));
         }
         if (request.command == Command::Volume) {
             const bool newerTarget = volumeTarget_ != volumeInFlight_.value();
@@ -1113,17 +1113,17 @@ void Player::setLoopA()
     if (!canSetLoopPoint()) return;
     const double position = position_;
     setMediaProperty("ab-loop-b","no"); setMediaProperty("ab-loop-a",position);
-    emit notice(QStringLiteral("已设置 A 点：%1 秒").arg(position,0,'f',3), true);
+    emit notice(tr("Point A set at %1 s").arg(position,0,'f',3), true);
 }
 void Player::setLoopB()
 {
     if (!canSetLoopPoint()) return;
     const auto a = propertyTarget("ab-loop-a");
-    if (!a.isValid() || a.toString() == "no") { setLoopA(); emit notice(QStringLiteral("已设置 A，请继续设置 B")); return; }
+    if (!a.isValid() || a.toString() == "no") { setLoopA(); emit notice(tr("Point A set. Set point B next.")); return; }
     const double position = position_;
-    if (position - a.toDouble() < .5) { emit notice(QStringLiteral("B 必须比 A 晚至少 0.5 秒")); return; }
+    if (position - a.toDouble() < .5) { emit notice(tr("Point B must be at least 0.5 seconds after A")); return; }
     setMediaProperty("ab-loop-b",position);
-    emit notice(QStringLiteral("A–B 区间：%1 — %2 秒").arg(a.toDouble(),0,'f',3).arg(position,0,'f',3), true);
+    emit notice(tr("A–B loop: %1 – %2 s").arg(a.toDouble(),0,'f',3).arg(position,0,'f',3), true);
 }
 void Player::clearLoop() { setMediaProperty("ab-loop-a","no"); setMediaProperty("ab-loop-b","no"); }
 bool Player::loopActive() const
@@ -1190,7 +1190,7 @@ void Player::updateChapters()
         const auto title = entry.value("title").toString().trimmed();
         // mpv's Matroska demuxer supplies this placeholder when no title exists.
         const bool unnamed = title.isEmpty() || title == QStringLiteral("(unnamed)");
-        chapters.append({start, unnamed ? QStringLiteral("第 %1 章").arg(i + 1) : title});
+        chapters.append({start, unnamed ? tr("Chapter %1").arg(i + 1) : title});
     }
     std::stable_sort(chapters.begin(), chapters.end(), [](const auto &a, const auto &b) { return a.start < b.start; });
     if (chapters_ == chapters) return;
@@ -1221,7 +1221,7 @@ void Player::restoreStep()
     case 1:
         ++restoreStage_;
         for (const auto &path : recovery_.external) {
-            if (!QFileInfo::exists(path)) { emit notice(QStringLiteral("恢复时找不到外挂字幕：%1").arg(path)); continue; }
+            if (!QFileInfo::exists(path)) { emit notice(tr("Could not restore the external subtitle file: %1").arg(path)); continue; }
             const auto bytes = path.toUtf8(); const char *args[] = {"sub-add",bytes.constData(),"auto",nullptr};
             submitControl(Command::RestoreSubtitle,args,path);
         }
@@ -1240,7 +1240,7 @@ void Player::restoreStep()
             }
             if (!found) {
                 if (type == "sub") issueProperty("sid","no",Command::RestoreProperty);
-                emit notice(QStringLiteral("原轨道不可用，已采用可用选择"));
+                emit notice(tr("The original track is unavailable. Using an available track."));
             }
         }
         if (requests_.isEmpty()) QTimer::singleShot(0,this,&Player::restoreStep);

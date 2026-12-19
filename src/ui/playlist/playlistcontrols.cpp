@@ -18,7 +18,10 @@
 #include <utility>
 
 namespace {
-const auto playlistFileFilter = QStringLiteral("本地片单 (*.m3u8)");
+QString playlistFileFilter()
+{
+    return PlaylistControls::tr("Local playlists (*.m3u8)");
+}
 }
 
 PlaylistControls::PlaylistControls(QWidget &window, PlayerActions &actions, PlaylistController &playlist,
@@ -58,7 +61,7 @@ void PlaylistControls::bindActions()
             [this] { playlist_.model().moveSelected(panel_.selectedIds(), 1); });
     connect(action(PlayerActions::QueueClear), &QAction::triggered, &playlist_, &PlaylistController::clear);
     const auto repeatText = [this] {
-        return QStringLiteral("循环模式：%1").arg(actions_.repeatModeAction(playlist_.repeatMode())->text());
+        return tr("Repeat mode: %1").arg(actions_.repeatModeAction(playlist_.repeatMode())->text());
     };
     for (auto mode : {RepeatMode::None, RepeatMode::One, RepeatMode::All}) {
         connect(actions_.repeatModeAction(mode), &QAction::triggered, this, [this, mode, repeatText] {
@@ -111,12 +114,12 @@ void PlaylistControls::bindScanner()
             [this](bool busy) { actions_.get(PlayerActions::CancelScan)->setEnabled(busy); });
     connect(scanner_, &FolderScanner::canceled, this, [this] {
         folderDrop_.reset();
-        surface_.showOsd("queue", QStringLiteral("已取消文件夹扫描"));
+        surface_.showOsd("queue", tr("Folder scan canceled"));
     });
     connect(scanner_, &FolderScanner::completed, this, [this](const QStringList &paths, int ignored) {
         if (const auto drop = std::exchange(folderDrop_, std::nullopt)) {
             if (paths.isEmpty()) {
-                surface_.showOsd("drop", QStringLiteral("文件夹中没有可导入的视频。"), 3000);
+                surface_.showOsd("drop", tr("No videos to import in this folder."), 3000);
                 return;
             }
             if (!playlist_.addFiles(paths, drop->replace, playlist_.model().rowOf(drop->beforeId)).isEmpty()) {
@@ -130,7 +133,7 @@ void PlaylistControls::bindScanner()
             host_.setVisible(true, false);
         }
         surface_.showOsd("queue",
-                         QStringLiteral("扫描到 %1 个媒体文件，忽略 %2 个其他或不可读文件。").arg(paths.size()).arg(ignored),
+                         tr("Media files found: %1. Other or unreadable files skipped: %2.").arg(paths.size()).arg(ignored),
                          3000);
     });
     actions_.get(PlayerActions::CancelScan)->setEnabled(false);
@@ -162,7 +165,7 @@ void PlaylistControls::updateActions()
     actions_.get(PlayerActions::ClosePlaylist)->setEnabled(host_.visible());
     auto *mode = actions_.get(PlayerActions::PlaylistMode);
     const bool detached = host_.detached();
-    mode->setText(detached ? QStringLiteral("停靠回主窗口") : QStringLiteral("独立窗口"));
+    mode->setText(detached ? tr("Dock to Main Window") : tr("Detach Playlist"));
     mode->setProperty("iconName", detached ? "panel-right-open" : "panel-right-close");
     actions_.refreshIcons();
 }
@@ -177,9 +180,9 @@ void PlaylistControls::openFiles(bool append)
 {
     auto *owner = dialogOwner();
     const auto filter =
-        QStringLiteral("媒体文件 (*.%1);;所有文件 (*)").arg(MediaFiles::mediaExtensions().join(QStringLiteral(" *.")));
+        tr("Media files (*.%1);;All files (*)").arg(MediaFiles::mediaExtensions().join(QStringLiteral(" *.")));
     const QStringList paths = QFileDialog::getOpenFileNames(
-        owner, append ? QStringLiteral("添加媒体文件") : QStringLiteral("打开本地媒体"), {}, filter);
+        owner, append ? tr("Add Media Files") : tr("Open Local Media"), {}, filter);
     if (paths.isEmpty()) return;
     ingestPaths(paths, !append);
     if (owner == &window_) video_.setFocus();
@@ -188,21 +191,21 @@ void PlaylistControls::openFiles(bool append)
 void PlaylistControls::openPlaylistFile(bool append)
 {
     auto *owner = dialogOwner();
-    const auto path = QFileDialog::getOpenFileName(owner, append ? QStringLiteral("追加片单") : QStringLiteral("打开片单"),
-                                                   {}, playlistFileFilter);
+    const auto path = QFileDialog::getOpenFileName(owner, append ? tr("Append Playlist") : tr("Open Playlist"),
+                                                   {}, playlistFileFilter());
     if (!path.isEmpty() && !playlist_.importPlaylist(path, !append).isEmpty()) host_.setVisible(true, false);
 }
 
 void PlaylistControls::exportPlaylistFile()
 {
     auto *owner = dialogOwner();
-    QFileDialog dialog(owner, QStringLiteral("导出片单"), {}, playlistFileFilter);
+    QFileDialog dialog(owner, tr("Export Playlist"), {}, playlistFileFilter());
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix("m3u8");
     if (dialog.exec() != QDialog::Accepted) return;
     const auto path = dialog.selectedFiles().value(0);
     if (QFileInfo(path).suffix().compare(QStringLiteral("m3u8"), Qt::CaseInsensitive) != 0) {
-        surface_.showOsd("queue", QStringLiteral("请使用 .m3u8 作为片单扩展名。"), 3000);
+        surface_.showOsd("queue", tr("Use the .m3u8 extension for playlists."), 3000);
         return;
     }
     playlist_.exportPlaylist(path);
@@ -211,7 +214,7 @@ void PlaylistControls::exportPlaylistFile()
 void PlaylistControls::addFolder()
 {
     auto *owner = dialogOwner();
-    const QString folder = QFileDialog::getExistingDirectory(owner, QStringLiteral("添加文件夹（不含子文件夹）"));
+    const QString folder = QFileDialog::getExistingDirectory(owner, tr("Add Folder (Excluding Subfolders)"));
     if (!folder.isEmpty()) {
         host_.setVisible(true, false);
         scanner_->start(folder);
@@ -225,7 +228,7 @@ void PlaylistControls::ingestUrls(const QList<QUrl> &urls, bool replace, int row
         if (url.isLocalFile()) paths.append(url.toLocalFile());
     }
     const auto ignored = urls.size() - paths.size();
-    if (ignored) surface_.showOsd("drop", QStringLiteral("已跳过 %1 个非本地路径。").arg(ignored), 3000);
+    if (ignored) surface_.showOsd("drop", tr("Skipped %n non-local path(s).", nullptr, int(ignored)), 3000);
     if (std::ranges::any_of(paths, [](const QString &path) { return QFileInfo(path).isDir(); })) {
         scanner_->startDrop(paths);
         folderDrop_ = FolderDrop{replace, playlist_.model().idAt(row)};

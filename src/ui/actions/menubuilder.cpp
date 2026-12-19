@@ -2,89 +2,90 @@
 #include "playeractions.h"
 #include "playermenu.h"
 
+#include <QCoreApplication>
 #include <QAction>
 
 PlayerMenus buildPlayerMenus(PlayerMenu &menu, PlayerActions &actions)
 {
     using Id = PlayerActions::Id;
     menu.addAction(actions.get(Id::Open));
-    auto *file = menu.submenu(QStringLiteral("文件"), "fileMenu", "file-text");
-    auto *recentFiles = file->submenu(QStringLiteral("最近文件"), "recentFilesMenu");
+    auto *file = menu.submenu(QCoreApplication::translate("MenuBuilder", "File"), "fileMenu", "file-text");
+    auto *recentFiles = file->submenu(QCoreApplication::translate("MenuBuilder", "Recent Files"), "recentFilesMenu");
     file->addAction(actions.get(Id::Retry));
     file->addSeparator();
     actions.addMenuActions(*file, {Id::FileLocation, Id::MediaInfo});
 
     menu.addSeparator();
-    auto *play = menu.submenu(QStringLiteral("播放"), "playMenu", "play");
+    auto *play = menu.submenu(QCoreApplication::translate("MenuBuilder", "Playback"), "playMenu", "play");
     actions.addMenuActions(*play, {Id::PlayPause, Id::Stop, Id::Previous, Id::Next});
     play->addSeparator();
-    auto *seek = play->submenu(QStringLiteral("定位"), "seekMenu");
+    auto *seek = play->submenu(QCoreApplication::translate("MenuBuilder", "Seek"), "seekMenu");
     actions.addMenuActions(*seek, {Id::BackSmall, Id::ForwardSmall, Id::BackMedium, Id::ForwardMedium, Id::BackLarge, Id::ForwardLarge});
     seek->addSeparator();
     actions.addMenuActions(*seek, {Id::SeekStart, Id::SeekEnd, Id::SeekGoto, Id::UndoSeek});
     seek->followActionAvailability();
-    auto *chapters = play->submenu(QStringLiteral("章节"), "chaptersMenu");
+    auto *chapters = play->submenu(QCoreApplication::translate("MenuBuilder", "Chapters"), "chaptersMenu");
     actions.addMenuActions(*chapters, {Id::PreviousChapter, Id::NextChapter});
     chapters->addSeparator();
-    auto *rate = play->submenu(QStringLiteral("倍速"), "rateMenu");
-    auto *frames = play->submenu(QStringLiteral("逐帧"), "frameMenu");
+    auto *rate = play->submenu(QCoreApplication::translate("MenuBuilder", "Speed"), "rateMenu");
+    auto *frames = play->submenu(QCoreApplication::translate("MenuBuilder", "Frame Step"), "frameMenu");
     actions.addMenuActions(*frames, {Id::FrameForward, Id::FrameBackward});
     frames->followActionAvailability();
-    auto *loop = play->submenu(QStringLiteral("A–B 循环"), "abLoopMenu");
+    auto *loop = play->submenu(QCoreApplication::translate("MenuBuilder", "A–B Loop"), "abLoopMenu");
     actions.addMenuActions(*loop, {Id::LoopA, Id::LoopB, Id::LoopClear});
     loop->followActionAvailability();
-    auto *skip = play->submenu(QStringLiteral("跳略播放"), "skipPlaybackMenu");
+    auto *skip = play->submenu(QCoreApplication::translate("MenuBuilder", "Skip Intro and Outro"), "skipPlaybackMenu");
     actions.addMenuActions(*skip, {Id::SkipToggle, Id::SkipIntro, Id::SkipOutro});
     skip->addSeparator();
     skip->addAction(actions.get(Id::SkipSettings));
     play->addSeparator();
-    auto *repeat = play->submenu(QStringLiteral("循环模式"), "repeatModeMenu");
+    auto *repeat = play->submenu(QCoreApplication::translate("MenuBuilder", "Repeat Mode"), "repeatModeMenu");
     actions.addRepeatModeActions(*repeat);
     auto *cycle = actions.get(Id::RepeatCycle);
     const auto updateRepeatTitle = [repeat, cycle] {
-        repeat->setTitle(QStringLiteral("循环模式（%1）").arg(cycle->iconText()));
+        repeat->setTitle(QCoreApplication::translate("MenuBuilder", "Repeat Mode (%1)").arg(cycle->iconText()));
     };
     QObject::connect(cycle, &QAction::changed, repeat, updateRepeatTitle);
     updateRepeatTitle();
     play->addAction(actions.get(Id::ShuffleToggle));
 
-    auto *picture = menu.submenu(QStringLiteral("画面"), "pictureMenu", "scan");
+    auto *picture = menu.submenu(QCoreApplication::translate("MenuBuilder", "Picture"), "pictureMenu", "scan");
     actions.addMenuActions(*picture, {Id::ZoomIn, Id::ZoomOut, Id::ResetView});
     picture->addSeparator();
-    auto *mode = picture->submenu(QStringLiteral("鼠标模式"), "inputModeMenu");
+    auto *mode = picture->submenu(QCoreApplication::translate("MenuBuilder", "Mouse Mode"), "inputModeMenu");
     actions.addMenuActions(*mode, {Id::FeatureMode, Id::StandardMode, Id::InputMode});
-    auto *rotation = picture->submenu(QStringLiteral("额外旋转（0°）"), "videoRotationMenu");
+    auto *rotation = picture->submenu(QCoreApplication::translate("MenuBuilder", "Extra Rotation (0°)"), "videoRotationMenu");
     actions.addMenuActions(*rotation, {Id::RotateNext, Id::RotatePrevious, Id::RotateReset});
     rotation->followActionAvailability();
-    auto *reference = picture->submenu(QStringLiteral("参考帧"), "referenceFrameMenu");
+    auto *reference = picture->submenu(QCoreApplication::translate("MenuBuilder", "Reference Frame"), "referenceFrameMenu");
     actions.addMenuActions(*reference, {Id::PinReferenceFrame, Id::ToggleReferenceFrame, Id::ClearReferenceFrame});
     reference->followActionAvailability();
     picture->addSeparator();
-    auto *capture = picture->submenu(QStringLiteral("截图与复制"), "captureMenu");
+    auto *capture = picture->submenu(QCoreApplication::translate("MenuBuilder", "Screenshots and Copy"), "captureMenu");
     actions.addMenuActions(*capture, {Id::CaptureSource, Id::CaptureViewport, Id::CopyViewport});
     capture->addSeparator();
     actions.addMenuActions(*capture, {Id::CaptureFolder, Id::CaptureSettings});
 
-    auto *audio = menu.submenu(QStringLiteral("音频"), "audioMenu", "volume-2");
+    auto *audio = menu.submenu(QCoreApplication::translate("MenuBuilder", "Audio"), "audioMenu", "volume-2");
     actions.addMenuActions(*audio, {Id::Mute, Id::VolumeUp, Id::VolumeDown});
     audio->addSeparator();
-    auto *audioTracks = audio->submenu(QStringLiteral("音轨"), "audioTracksMenu");
+    auto *audioTracks = audio->submenu(QCoreApplication::translate("MenuBuilder", "Audio Tracks"), "audioTracksMenu");
     audio->addAction(actions.get(Id::AudioNext));
-    auto *audioDelay = audio->submenu(QStringLiteral("音频延迟"), "audioDelayMenu");
+    auto *audioDelay = audio->submenu(QCoreApplication::translate("MenuBuilder", "Audio Delay"), "audioDelayMenu");
     audio->addSeparator();
     audio->addAction(actions.get(Id::LanguageSettings));
-    auto *sub = menu.submenu(QStringLiteral("字幕"), "subtitleMenu", "captions");
+    auto *sub = menu.submenu(QCoreApplication::translate("MenuBuilder", "Subtitles"), "subtitleMenu", "captions");
     actions.addMenuActions(*sub, {Id::SubToggle, Id::SubLoad});
     sub->addSeparator();
-    auto *subtitleTracks = sub->submenu(QStringLiteral("字幕轨道"), "subtitleTracksMenu");
+    auto *subtitleTracks = sub->submenu(QCoreApplication::translate("MenuBuilder", "Subtitle Tracks"), "subtitleTracksMenu");
     sub->addAction(actions.get(Id::SubNext));
-    auto *subtitleDelay = sub->submenu(QStringLiteral("字幕延迟"), "subtitleDelayMenu");
-    auto *subtitleScale = sub->submenu(QStringLiteral("字体缩放"), "subtitleScaleMenu");
+    auto *subtitleDelay = sub->submenu(QCoreApplication::translate("MenuBuilder", "Subtitle Delay"), "subtitleDelayMenu");
+    auto *subtitleScale = sub->submenu(QCoreApplication::translate("MenuBuilder", "Font Scale"), "subtitleScaleMenu");
     sub->addSeparator();
     sub->addAction(actions.get(Id::LanguageSettings));
 
     menu.addSeparator();
-    auto *queue = menu.submenu(QStringLiteral("播放列表"), "playlistMenu", "list-ordered");
+    auto *queue = menu.submenu(QCoreApplication::translate("MenuBuilder", "Playlist"), "playlistMenu", "list-ordered");
     actions.addMenuActions(*queue, {Id::QueuePlay, Id::QueueUp, Id::QueueDown, Id::QueueRemove});
     queue->addSeparator();
     actions.addMenuActions(*queue, {Id::Add, Id::AddFolder, Id::CancelScan});
@@ -95,9 +96,9 @@ PlayerMenus buildPlayerMenus(PlayerMenu &menu, PlayerActions &actions)
     actions.addPlaylistFileMenu(*queue);
     queue->addSeparator();
     queue->addAction(actions.get(Id::QueueClear));
-    auto *window = menu.submenu(QStringLiteral("窗口"), "windowMenu", "maximize");
+    auto *window = menu.submenu(QCoreApplication::translate("MenuBuilder", "Window"), "windowMenu", "maximize");
     actions.addMenuActions(*window, {Id::Fullscreen, Id::AlwaysOnTop});
-    auto *sizing = window->submenu(QStringLiteral("窗口大小"), "videoWindowSizeMenu");
+    auto *sizing = window->submenu(QCoreApplication::translate("MenuBuilder", "Window Size"), "videoWindowSizeMenu");
     actions.addMenuActions(*sizing, {Id::Scale50, Id::Scale100, Id::Scale150, Id::Scale200, Id::ScaleFit});
     sizing->followActionAvailability();
     window->addSeparator();
@@ -105,7 +106,7 @@ PlayerMenus buildPlayerMenus(PlayerMenu &menu, PlayerActions &actions)
 
     menu.addSeparator();
     menu.addAction(actions.get(Id::Settings));
-    auto *help = menu.submenu(QStringLiteral("帮助"), "helpMenu", "info");
+    auto *help = menu.submenu(QCoreApplication::translate("MenuBuilder", "Help"), "helpMenu", "info");
     actions.addMenuActions(*help, {Id::Shortcuts, Id::About});
     menu.addSeparator();
     menu.addAction(actions.get(Id::Quit));

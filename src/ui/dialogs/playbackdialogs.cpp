@@ -2,6 +2,7 @@
 #include "playback/player.h"
 #include "ui/actions/playeractions.h"
 
+#include <QCoreApplication>
 #include <QAction>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -43,18 +44,18 @@ std::optional<double> parseTime(const QString &text)
 
 std::optional<double> gotoTime(QWidget *parent, double position, double duration)
 {
-    QDialog dialog(parent); dialog.setObjectName("gotoTimeDialog"); dialog.setWindowTitle(QStringLiteral("跳转时间"));
+    QDialog dialog(parent); dialog.setObjectName("gotoTimeDialog"); dialog.setWindowTitle(QCoreApplication::translate("PlaybackDialogs", "Go to Time"));
     auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(new QLabel(QStringLiteral("输入时:分:秒、分:秒或秒数，可带毫秒小数。")));
+    layout->addWidget(new QLabel(QCoreApplication::translate("PlaybackDialogs", "Enter hh:mm:ss, mm:ss or seconds. Fractional seconds are supported.")));
     auto *edit = new QLineEdit(timestamp(position)); edit->setObjectName("gotoTimeEdit");
-    edit->setAccessibleName(QStringLiteral("目标时间")); layout->addWidget(edit);
-    layout->addWidget(new QLabel(QStringLiteral("范围：%1 — %2").arg(timestamp(0), timestamp(duration))));
+    edit->setAccessibleName(QCoreApplication::translate("PlaybackDialogs", "Target time")); layout->addWidget(edit);
+    layout->addWidget(new QLabel(QCoreApplication::translate("PlaybackDialogs", "Range: %1 – %2").arg(timestamp(0), timestamp(duration))));
     auto *error = new QLabel; error->setObjectName("gotoTimeError"); error->setWordWrap(true); layout->addWidget(error);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel); layout->addWidget(buttons);
     std::optional<double> result;
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         const auto time = parseTime(edit->text());
-        if (!time || *time > duration) { error->setText(QStringLiteral("请输入有效时间，且不超过媒体总时长。")); edit->setFocus(); return; }
+        if (!time || *time > duration) { error->setText(QCoreApplication::translate("PlaybackDialogs", "Enter a valid time within the media duration.")); edit->setFocus(); return; }
         result = time; dialog.accept();
     });
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -87,51 +88,51 @@ static void updateMediaInformation(QTableWidget &table, const Player &player)
             table.setItem(row, 1, new QTableWidgetItem);
         }
         const auto text = value.toString();
-        table.item(row, 1)->setText(text.isEmpty() ? QStringLiteral("未知") : text);
+        table.item(row, 1)->setText(text.isEmpty() ? QCoreApplication::translate("PlaybackDialogs", "Unknown") : text);
         ++row;
     };
 
     const QFileInfo file(player.path());
-    section(QStringLiteral("文件与容器"));
-    field(QStringLiteral("文件"), player.path());
-    field(QStringLiteral("大小（字节）"), file.exists() ? QVariant(file.size()) : QVariant());
-    field(QStringLiteral("容器"), player.mediaProperty("file-format"));
+    section(QCoreApplication::translate("PlaybackDialogs", "File and Container"));
+    field(QCoreApplication::translate("PlaybackDialogs", "File"), player.path());
+    field(QCoreApplication::translate("PlaybackDialogs", "Size (bytes)"), file.exists() ? QVariant(file.size()) : QVariant());
+    field(QCoreApplication::translate("PlaybackDialogs", "Container"), player.mediaProperty("file-format"));
 
     const auto video = player.mediaProperty("video-params").toMap();
-    section(QStringLiteral("视频"));
-    field(QStringLiteral("视频编码/解码器"), player.mediaProperty("video-codec"));
-    field(QStringLiteral("视频宽度"), video.value("w"));
-    field(QStringLiteral("视频高度"), video.value("h"));
-    field(QStringLiteral("容器帧率"), player.mediaProperty("container-fps"));
+    section(QCoreApplication::translate("PlaybackDialogs", "Video"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Video codec/decoder"), player.mediaProperty("video-codec"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Video width"), video.value("w"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Video height"), video.value("h"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Container frame rate"), player.mediaProperty("container-fps"));
 
-    section(QStringLiteral("像素与色彩"));
-    field(QStringLiteral("像素格式"), video.value("pixelformat"));
-    field(QStringLiteral("色彩基色"), video.value("primaries"));
-    field(QStringLiteral("传递函数"), video.value("gamma"));
-    field(QStringLiteral("色彩矩阵"), video.value("colormatrix"));
+    section(QCoreApplication::translate("PlaybackDialogs", "Pixels and Color"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Pixel format"), video.value("pixelformat"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Color primaries"), video.value("primaries"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Transfer function"), video.value("gamma"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Color matrix"), video.value("colormatrix"));
 
     const auto audio = player.mediaProperty("audio-params").toMap();
-    section(QStringLiteral("音频"));
-    field(QStringLiteral("音频编码"), player.mediaProperty("audio-codec-name"));
-    field(QStringLiteral("采样率"), audio.value("samplerate"));
-    field(QStringLiteral("声道"), audio.value("hr-channels"));
+    section(QCoreApplication::translate("PlaybackDialogs", "Audio"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Audio codec"), player.mediaProperty("audio-codec-name"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Sample rate"), audio.value("samplerate"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Channels"), audio.value("hr-channels"));
 
-    section(QStringLiteral("播放与同步"));
-    field(QStringLiteral("倍速"), player.mediaProperty("speed"));
-    field(QStringLiteral("音频延迟"), player.mediaProperty("audio-delay"));
-    field(QStringLiteral("字幕延迟"), player.mediaProperty("sub-delay"));
+    section(QCoreApplication::translate("PlaybackDialogs", "Playback and Sync"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Speed"), player.mediaProperty("speed"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Audio Delay"), player.mediaProperty("audio-delay"));
+    field(QCoreApplication::translate("PlaybackDialogs", "Subtitle Delay"), player.mediaProperty("sub-delay"));
 }
 
 void mediaInformation(QWidget *parent, const Player &player)
 {
     QDialog dialog(parent);
     dialog.setObjectName("mediaInfoDialog");
-    dialog.setWindowTitle(QStringLiteral("媒体信息"));
+    dialog.setWindowTitle(QCoreApplication::translate("PlaybackDialogs", "Media Information"));
     auto *layout = new QVBoxLayout(&dialog);
     auto *table = new QTableWidget(0, 2);
     table->setObjectName("mediaInfoTable");
-    table->setAccessibleName(QStringLiteral("当前媒体实际信息"));
-    table->setHorizontalHeaderLabels({QStringLiteral("属性"), QStringLiteral("实际值")});
+    table->setAccessibleName(QCoreApplication::translate("PlaybackDialogs", "Current media information"));
+    table->setHorizontalHeaderLabels({QCoreApplication::translate("PlaybackDialogs", "Property"), QCoreApplication::translate("PlaybackDialogs", "Value")});
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setWordWrap(false);
     table->verticalHeader()->hide();
@@ -155,29 +156,33 @@ void mediaInformation(QWidget *parent, const Player &player)
 
 void shortcuts(QWidget *parent, const PlayerActions &actions)
 {
-    QDialog dialog(parent); dialog.setObjectName("shortcutsDialog"); dialog.setWindowTitle(QStringLiteral("快捷键帮助"));
+    QDialog dialog(parent); dialog.setObjectName("shortcutsDialog"); dialog.setWindowTitle(QCoreApplication::translate("PlaybackDialogs", "Keyboard Shortcuts"));
     auto *layout = new QVBoxLayout(&dialog);
-    auto *explanation = new QLabel(QStringLiteral("定位步长快捷键也可在进度条上使用。进度条的 PageUp / PageDown 移动 10 秒，Home / End 跳到开头或结尾。\nTab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖动画面，双击视频区播放或暂停。"));
+    auto *explanation = new QLabel(QCoreApplication::translate("PlaybackDialogs", "Seek shortcuts also work on the progress bar. PageUp / PageDown move 10 seconds. Home / End jump to the start or end.\nTab moves focus. Esc closes one layer at a time. Ctrl+scroll zooms, Ctrl+drag pans, and double-clicking the video plays or pauses."));
     explanation->setWordWrap(true); layout->addWidget(explanation);
     auto *table = new QTableWidget(PlayerActions::Count, 4); table->setObjectName("shortcutsTable");
-    table->setHorizontalHeaderLabels({QStringLiteral("操作"), QStringLiteral("快捷键"), QStringLiteral("作用域"), QStringLiteral("允许长按")});
+    table->setHorizontalHeaderLabels({QCoreApplication::translate("PlaybackDialogs", "Action"), QCoreApplication::translate("PlaybackDialogs", "Shortcut"), QCoreApplication::translate("PlaybackDialogs", "Scope"), QCoreApplication::translate("PlaybackDialogs", "Repeat")});
     table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setAccessibleName(QStringLiteral("当前快捷键")); table->verticalHeader()->hide();
+    table->setAccessibleName(QCoreApplication::translate("PlaybackDialogs", "Current shortcuts")); table->verticalHeader()->hide();
     const auto defaults = actions.defaultBindings();
     for (int i = 0; i < PlayerActions::Count; ++i) {
         auto *action = actions.get(PlayerActions::Id(i)); QStringList keys;
         for (const auto &key : action->shortcuts()) keys.append(key.toString(QKeySequence::NativeText));
         const auto id = PlayerActions::Id(i);
         const auto scope = PlayerActions::isRelativeSeek(id)
-            ? QStringLiteral("观看 / 进度条") : PlayerActions::scopeLabel(PlayerActions::shortcutScope(action));
+            ? QCoreApplication::translate("PlaybackDialogs", "Video / Progress Bar") : PlayerActions::scopeLabel(PlayerActions::shortcutScope(action));
         const bool hold = id == PlayerActions::HoldFullView;
         const bool menuOnly = !hold && id != PlayerActions::OrderRandom && defaults.value(action->objectName()).toStringList().isEmpty();
-        const auto unassigned = menuOnly ? QStringLiteral("菜单入口") : QStringLiteral("未分配");
+        const auto unassigned = menuOnly ? QCoreApplication::translate("PlaybackDialogs", "Menu only") : QCoreApplication::translate("PlaybackDialogs", "Unassigned");
         const QStringList columns{action->text(), keys.isEmpty() ? unassigned : keys.join(" / "),
-            scope, hold ? QStringLiteral("按住生效") : action->autoRepeat() ? QStringLiteral("是") : QStringLiteral("否")};
+            scope, hold ? QCoreApplication::translate("PlaybackDialogs", "While held") : action->autoRepeat() ? QCoreApplication::translate("PlaybackDialogs", "Yes") : QCoreApplication::translate("PlaybackDialogs", "No")};
         for (int column = 0; column < columns.size(); ++column) table->setItem(i, column, new QTableWidgetItem(columns[column]));
     }
-    table->resizeColumnsToContents(); table->horizontalHeader()->setStretchLastSection(true); layout->addWidget(table);
+    table->resizeColumnsToContents();
+    for (int column = 0; column < 3; ++column)
+        table->setColumnWidth(column, table->columnWidth(column) + 10);
+    table->horizontalHeader()->setStretchLastSection(true);
+    layout->addWidget(table);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close); layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     dialog.resize(780, 570); dialog.exec();

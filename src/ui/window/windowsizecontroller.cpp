@@ -174,10 +174,10 @@ void WindowSizeController::resizeForVideo()
     if (limited) {
         ui_.surface.showOsd(
             "window-size",
-            QStringLiteral("请求 %1%，受窗口或工作区限制，实际 %2%").arg(qRound(scale * 100)).arg(qRound(actual * 100)));
+            tr("Requested %1%, limited to %2% by the window or work area").arg(qRound(scale * 100)).arg(qRound(actual * 100)));
     } else if (requested) {
-        ui_.surface.showOsd("window-size", scale == 0 ? QStringLiteral("窗口已适合工作区")
-                                                      : QStringLiteral("窗口 %1%").arg(qRound(scale * 100)));
+        ui_.surface.showOsd("window-size", scale == 0 ? tr("Window fitted to work area")
+                                                      : tr("Window %1%").arg(qRound(scale * 100)));
     }
     if (requested) ui_.video.setFocus();
 }

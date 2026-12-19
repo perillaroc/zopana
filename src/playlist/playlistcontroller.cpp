@@ -18,7 +18,7 @@ PlaylistController::PlaylistController(Player &player, QObject *parent, std::opt
         else advanceAfterCompletion(playback);
     });
     connect(&player_, &Player::pausedChanged, this, [this](bool paused) {
-        if (player_.itemId() == model_.currentId()) model_.setStatus(model_.currentId(), paused ? QStringLiteral("已暂停") : QStringLiteral("正在播放"));
+        if (player_.itemId() == model_.currentId()) model_.setStatus(model_.currentId(), paused ? tr("Paused") : tr("Playing"));
     });
     connect(&player_, &Player::durationChanged, this, [this](double seconds) {
         const auto id = player_.itemId();
@@ -66,7 +66,7 @@ void PlaylistController::insertRelatedVideos(const QStringList &paths)
     if (added.isEmpty()) return;
     if (shuffleEnabled_) bag_.append(added);
     emit changed();
-    emit message(QStringLiteral("已自动加入 %1 个关联视频。").arg(added.size()));
+    emit message(tr("Added %n related video(s) automatically.", nullptr, int(added.size())));
 }
 
 void PlaylistController::resumePendingAdvance()
@@ -90,8 +90,8 @@ QList<quint64> PlaylistController::importPlaylist(const QString &fileName, bool 
         return {};
     }
     QStringList skipped;
-    if (contents.networkPaths) skipped.append(QStringLiteral("%1 个网络或非本地地址").arg(contents.networkPaths));
-    if (contents.invalidPaths) skipped.append(QStringLiteral("%1 个无效路径").arg(contents.invalidPaths));
+    if (contents.networkPaths) skipped.append(tr("%n non-local URL(s)", nullptr, int(contents.networkPaths)));
+    if (contents.invalidPaths) skipped.append(tr("%n invalid path(s)", nullptr, int(contents.invalidPaths)));
     return addFiles(contents.paths, replace, -1, ImportKind::Playlist, skipped);
 }
 
@@ -104,7 +104,7 @@ bool PlaylistController::exportPlaylist(const QString &fileName)
         paths.append(model_.index(row).data(PlaylistModel::PathRole).toString());
     const auto error = PlaylistFile::write(fileName, paths);
     if (!error.isEmpty()) {
-        emit message(QStringLiteral("无法保存片单。%1").arg(error));
+        emit message(tr("Could not save the playlist. %1").arg(error));
         return false;
     }
     emit message(tr("Exported %n item(s) to the local playlist.", nullptr, int(paths.size())));
@@ -156,7 +156,7 @@ QList<quint64> PlaylistController::addFiles(const QStringList &paths, bool repla
         if (player_.state() == Player::State::Loaded) {
             for (const auto &path : subtitles) player_.addSubtitle(path);
         } else {
-            notices.append(QStringLiteral("请先打开媒体，再添加字幕。"));
+            notices.append(tr("Open a media file before adding subtitles."));
         }
     } else if (!subtitles.isEmpty()) {
         QStringList matching;
@@ -171,14 +171,14 @@ QList<quint64> PlaylistController::addFiles(const QStringList &paths, bool repla
         unmatched = int(subtitles.size() - matching.size());
     }
 
-    if (folders) skipped.append(QStringLiteral("%1 个文件夹").arg(folders));
-    if (unreadable) skipped.append(QStringLiteral("%1 个缺失或不可读的文件").arg(unreadable));
-    if (unsupported) skipped.append(QStringLiteral("%1 个格式不受支持的文件").arg(unsupported));
-    if (duplicates) skipped.append(QStringLiteral("%1 个重复路径").arg(duplicates));
-    if (unmatched) skipped.append(QStringLiteral("%1 个未匹配的字幕").arg(unmatched));
-    if (!skipped.isEmpty()) notices.append(QStringLiteral("已跳过 %1。").arg(skipped.join(QStringLiteral("、"))));
-    else if (kind == ImportKind::Playlist && ids.isEmpty()) notices.append(QStringLiteral("片单中没有可导入的本地媒体。"));
-    if (folders) notices.append(QStringLiteral("可用「添加文件夹」导入其中的媒体。"));
+    if (folders) skipped.append(tr("%n folder(s)", nullptr, int(folders)));
+    if (unreadable) skipped.append(tr("%n missing or unreadable file(s)", nullptr, int(unreadable)));
+    if (unsupported) skipped.append(tr("%n unsupported file(s)", nullptr, int(unsupported)));
+    if (duplicates) skipped.append(tr("%n duplicate path(s)", nullptr, int(duplicates)));
+    if (unmatched) skipped.append(tr("%n unmatched subtitle file(s)", nullptr, int(unmatched)));
+    if (!skipped.isEmpty()) notices.append(tr("Skipped %1.").arg(skipped.join(tr(", "))));
+    else if (kind == ImportKind::Playlist && ids.isEmpty()) notices.append(tr("No local media to import from this playlist."));
+    if (folders) notices.append(tr("Use Add Folder to import media from folders."));
     if (!notices.isEmpty()) emit message(notices.join(' '));
 
     if (!ids.isEmpty()) {
@@ -259,7 +259,7 @@ void PlaylistController::sortItemRead(quint64 request, const QString &path, cons
     if (!sortJob_ || sortJob_->probeRequest != request) return;
     if (result.failedToStart) {
         cancelSort();
-        emit message(QStringLiteral("无法启动排序信息读取，已保留当前顺序。"));
+        emit message(tr("Could not start reading sort information. Kept the current order."));
         return;
     }
     const auto &job = *sortJob_;
@@ -306,7 +306,7 @@ void PlaylistController::sortVersionsChecked(quint64 request, const QVector<int>
     if (!sortJob_ || sortJob_->probeRequest != request) return;
     if (!verified) {
         cancelSort();
-        emit message(QStringLiteral("无法核对排序信息，已保留当前顺序。"));
+        emit message(tr("Could not verify sort information. Kept the current order."));
         return;
     }
     if (sortJob_->checkingCache && !changed.isEmpty()) {
@@ -506,7 +506,7 @@ void PlaylistController::advanceAutomatically()
     if (!target) {
         const bool hadFailure = skippedFailure_;
         resetAdvance();
-        emit message(hadFailure ? QStringLiteral("没有可继续播放的项目，已停止自动续播。") : QStringLiteral("播放列表已结束"));
+        emit message(hadFailure ? tr("No playable items left. Automatic playback stopped.") : tr("End of playlist"));
         emit changed();
         return;
     }
@@ -551,7 +551,7 @@ void PlaylistController::scheduleAdvance(Player::PlaybackIdentity playback, Play
         if (state == Player::State::Ended ? !player_.ownsCompletion(playback) : playback != player_.playbackIdentity()) return;
         if (state == Player::State::Error && repeatMode_ == RepeatMode::One) {
             resetAdvance();
-            emit message(QStringLiteral("无法播放当前项目，已停止单个循环。"));
+            emit message(tr("Could not play the current item. Repeat One stopped."));
             return;
         }
         advanceAutomatically();
@@ -564,24 +564,24 @@ void PlaylistController::session(quint64 generation, quint64 id, Player::State s
     const auto playback = player_.playbackIdentity();
     QString status;
     switch (state) {
-    case Player::State::Loading: status = QStringLiteral("正在打开"); break;
+    case Player::State::Loading: status = tr("Opening"); break;
     case Player::State::Loaded:
-        status = QStringLiteral("正在播放");
+        status = tr("Playing");
         pendingHistoryEntry_ = false;
-        if (!player_.lastLoadWasRecovery() && skippedFailure_) emit message(QStringLiteral("已跳过无法播放的文件"));
+        if (!player_.lastLoadWasRecovery() && skippedFailure_) emit message(tr("Skipped an unplayable file"));
         resetAdvance();
         break;
     case Player::State::Idle:
-        status = QStringLiteral("已停止");
+        status = tr("Stopped");
         pendingHistoryEntry_ = false;
         resetAdvance();
         break;
     case Player::State::Ended:
-        status = QStringLiteral("播放完毕");
+        status = tr("Finished");
         pendingHistoryEntry_ = false;
         break;
     case Player::State::Error:
-        status = QStringLiteral("打开失败");
+        status = tr("Failed to open");
         if (std::exchange(pendingHistoryEntry_, false) && history_.value(historyPosition_) == id) {
             history_.removeAt(historyPosition_);
             --historyPosition_;

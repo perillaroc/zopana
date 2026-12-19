@@ -52,7 +52,7 @@ void SessionController::bindActions()
             preferences_.*field = enabled;
             updateSkipSettings();
             settingsTimer_.start();
-            const auto label = field == &Preferences::skipEnabled ? QStringLiteral("跳略播放") : action->text();
+            const auto label = field == &Preferences::skipEnabled ? tr("Skip Intro and Outro") : action->text();
             ui_.surface.showToggleOsd(label, enabled);
         });
     };
@@ -165,7 +165,7 @@ void SessionController::applySettings()
     if (!ignored.isEmpty())
         QTimer::singleShot(0, this, [this] {
             ui_.surface.showOsd("settings",
-                                QStringLiteral("已保留有效的自定义快捷键。无效或冲突的按键已调整，可在设置中查看当前绑定。"),
+                                tr("Valid custom shortcuts were kept. Invalid or conflicting bindings were adjusted. Review them in Settings."),
                                 5000);
         });
 }
@@ -231,7 +231,7 @@ void SessionController::settingsError(const QString &message, bool runtimeChange
 {
     if (settingsErrorReported_) return;
     settingsErrorReported_ = true;
-    const auto text = runtimeChanged ? message + QStringLiteral("\n未保存的偏好在重启后会丢失。") : message;
+    const auto text = runtimeChanged ? message + tr("\nUnsaved preferences will be lost on restart.") : message;
     ui_.surface.showOsd("storage", text, 5000);
 }
 
@@ -367,14 +367,14 @@ void SessionController::rebuildRecent()
         const auto path = entry.path;
         auto *action = ui_.recent.addAction(QStringLiteral("%1. %2").arg(index + 1).arg(file.fileName().replace('&', "&&")));
         action->setToolTip(path + (file.isFile()
-                                       ? entry.matchesFile() ? QString() : QStringLiteral("\n文件已变化，旧断点不会恢复")
-                                       : QStringLiteral("\n文件不存在")));
+                                       ? entry.matchesFile() ? QString() : tr("\nThe file has changed. The saved position will be ignored.")
+                                       : tr("\nFile not found")));
         action->setEnabled(file.isFile());
         connect(action, &QAction::triggered, this, [this, path] { window_.ingestPaths({path}, true); });
         ++index;
     }
     if (!index) {
-        auto *action = ui_.recent.addAction(QStringLiteral("暂无最近文件"));
+        auto *action = ui_.recent.addAction(tr("No recent files"));
         action->setEnabled(false);
     }
 }
@@ -383,7 +383,7 @@ void SessionController::clearHistory()
 {
     playback_.clearHistory();
     rebuildRecent();
-    ui_.surface.showOsd("history", QStringLiteral("最近文件和播放进度已清除"), 2500);
+    ui_.surface.showOsd("history", tr("Recent files and playback positions cleared"), 2500);
 }
 
 void SessionController::updateSkipSettings()
@@ -391,9 +391,9 @@ void SessionController::updateSkipSettings()
     ui_.actions.get(PlayerActions::SkipToggle)->setChecked(preferences_.skipEnabled);
     auto *intro = ui_.actions.get(PlayerActions::SkipIntro);
     intro->setChecked(preferences_.introEnabled);
-    intro->setText(QStringLiteral("跳过片头（%1 秒）").arg(preferences_.introSeconds));
+    intro->setText(tr("Skip Intro (%1 s)").arg(preferences_.introSeconds));
     auto *outro = ui_.actions.get(PlayerActions::SkipOutro);
     outro->setChecked(preferences_.outroEnabled);
-    outro->setText(QStringLiteral("跳过片尾（%1 秒）").arg(preferences_.outroSeconds));
+    outro->setText(tr("Skip Outro (%1 s)").arg(preferences_.outroSeconds));
     if (!preferences_.skipEnabled) playback_.disableSkipping();
 }

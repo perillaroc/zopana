@@ -5,6 +5,7 @@
 #include "ui/actions/playeractions.h"
 #include "ui/theme.h"
 
+#include <QCoreApplication>
 #include <QAction>
 #include <QMainWindow>
 #include <QToolButton>
@@ -20,10 +21,10 @@ struct ModeInfo {
 ModeInfo info(TopmostMode mode)
 {
     switch (mode) {
-    case TopmostMode::Off: return {QStringLiteral("关闭"), "pin-tilted", TopmostMode::Always};
-    case TopmostMode::Always: return {QStringLiteral("总在最前"), "pin", TopmostMode::Playing};
-    case TopmostMode::Playing: return {QStringLiteral("播放总在最前"), "pin-play", TopmostMode::Fullscreen};
-    case TopmostMode::Fullscreen: return {QStringLiteral("全屏总在最前"), "pin-fullscreen", TopmostMode::Off};
+    case TopmostMode::Off: return {QCoreApplication::translate("TopmostController", "Off"), "pin-tilted", TopmostMode::Always};
+    case TopmostMode::Always: return {QCoreApplication::translate("TopmostController", "Always"), "pin", TopmostMode::Playing};
+    case TopmostMode::Playing: return {QCoreApplication::translate("TopmostController", "While playing"), "pin-play", TopmostMode::Fullscreen};
+    case TopmostMode::Fullscreen: return {QCoreApplication::translate("TopmostController", "In full screen"), "pin-fullscreen", TopmostMode::Off};
     }
     Q_UNREACHABLE();
 }
@@ -66,8 +67,8 @@ void TopmostController::refreshIcon()
 void TopmostController::updateButton()
 {
     const auto current = info(mode_);
-    const auto name = QStringLiteral("窗口置顶：%1").arg(current.label);
-    const auto next = QStringLiteral("单击切换到「%1」").arg(info(current.next).label);
+    const auto name = tr("Always on top: %1").arg(current.label);
+    const auto next = tr("Click to switch to “%1”").arg(info(current.next).label);
     button_.setAccessibleName(name);
     button_.setAccessibleDescription(next);
     button_.setToolTip(name + '\n' + next);
@@ -90,7 +91,7 @@ void TopmostController::syncWindow()
         const auto onTop = [hwnd] { return (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
         constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
         if (onTop() != pinned && !SetWindowPos(hwnd, pinned ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, flags)) {
-            ui_.surface.showOsd("error", QStringLiteral("无法更改窗口置顶状态"));
+            ui_.surface.showOsd("error", tr("Could not change the always-on-top setting"));
         }
         window.overrideWindowFlags(window.windowFlags().setFlag(Qt::WindowStaysOnTopHint, onTop()));
     }
