@@ -13,7 +13,7 @@ function Expand-VerifiedArchive {
     $appDir = Join-Path $extract 'zopana-windows-x64'
     $exe = Join-Path $appDir 'zopana.exe'
     $requiredFiles = 'zopana.exe','README.txt','qt.conf','Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','Qt6OpenGL.dll','Qt6OpenGLWidgets.dll','Qt6Svg.dll','platforms/qwindows.dll','libmpv-2.dll',
-        'iconengines/qsvgicon.dll','notices/lucide-LICENSE.txt','notices/SOURCES.txt','notices/libmpv-LICENSE.LGPL','notices/LGPL-3.0-only.txt','notices/GPL-3.0-only.txt',
+        'opengl32sw.dll','iconengines/qsvgicon.dll','notices/lucide-LICENSE.txt','notices/SOURCES.txt','notices/libmpv-LICENSE.LGPL','notices/LGPL-3.0-only.txt','notices/GPL-3.0-only.txt',
         'notices/qtbase-6.11.3.spdx.json','notices/qtsvg-6.11.3.spdx.json','notices/qttranslations-6.11.3.spdx.json',
         'notices/qttranslations-BSD-3-Clause.txt','notices/manifest.json'
     foreach ($file in $requiredFiles) {

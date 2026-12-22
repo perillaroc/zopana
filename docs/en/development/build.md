@@ -11,6 +11,8 @@ zopana uses C++20, Qt Widgets, and libmpv. It builds on Windows with MSVC x64.
 | Qt | Qt 6.11.3 `msvc2022_64` kit with Widgets, OpenGL, OpenGLWidgets, SVG, Concurrent, LinguistTools (including `lupdate` and `lrelease`) and Qt Translations (including `qtbase_zh_CN.qm`). | [Qt installer](https://www.qt.io/development/download-qt-installer-oss) |
 | Playback engine | libmpv 0.42.0 Windows x64 LGPL SDK, client API 2.6. | [mpv 0.42.0 release](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) |
 
+If you install Qt from individual archives as CI does, extract both `qttools` and `qtdeclarative`. The translation tool `lupdate.exe` loads `Qt6Qml.dll` from `qtdeclarative`. Run `& "$qt/bin/lupdate.exe" -version` to verify that it starts. The player does not need this DLL in its distribution.
+
 Run these commands in PowerShell with the Visual Studio 2022 **x64** developer environment loaded. You can open **x64 Native Tools Command Prompt for VS 2022** from the Start menu and run `powershell -NoProfile`.
 
 ## Prepare the libmpv SDK

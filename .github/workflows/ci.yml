@@ -33,7 +33,8 @@ jobs:
           $qtRoot = Join-Path $env:RUNNER_TEMP 'zopana-qt/6.11.3/msvc2022_64'
           $sevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
 
-          foreach ($module in 'qtbase', 'qtsvg', 'qttools', 'qttranslations', 'opengl32sw') {
+          # lupdate.exe from qttools loads Qt6Qml.dll from qtdeclarative.
+          foreach ($module in 'qtbase', 'qtsvg', 'qtdeclarative', 'qttools', 'qttranslations', 'opengl32sw') {
               $archive = @($archives -like "$module-*.7z")
               if ($archive.Count -ne 1) { throw "Expected one Qt archive for $module." }
               $url = "$feed/$packageName/$($package.Version)$($archive[0])"
@@ -45,11 +46,15 @@ jobs:
               if ((Get-FileHash -LiteralPath $file -Algorithm SHA1).Hash -ne $expected) {
                   throw "Qt archive checksum mismatch: $module"
               }
-              & $sevenZip x $file "-o$qtRoot" -y -bso0 -bsp0
+              # The standalone Mesa archive has no bin/ directory.
+              $destination = if ($module -eq 'opengl32sw') { Join-Path $qtRoot 'bin' } else { $qtRoot }
+              & $sevenZip x $file "-o$destination" -y -bso0 -bsp0
               if ($LASTEXITCODE -ne 0) { throw "Could not extract Qt archive: $module" }
           }
 
           @('[Paths]', 'Prefix=..') | Set-Content -LiteralPath (Join-Path $qtRoot 'bin/qt.conf') -Encoding ASCII
+          & (Join-Path $qtRoot 'bin/lupdate.exe') -version
+          if ($LASTEXITCODE -ne 0) { throw "Qt lupdate could not start (exit $LASTEXITCODE). Check the qttools and qtdeclarative archives." }
           "QT_ROOT_DIR=$qtRoot" >> $env:GITHUB_ENV
 
       - name: Download and verify libmpv 0.42.0 LGPL
