@@ -132,6 +132,43 @@ void VideoWidget::restoreView(double scale, QPointF focus)
     update();
 }
 
+bool VideoWidget::canUseSavedViews() const
+{
+    return !fitOnly_ && !selectingZoom_ && !fullViewPreview_ && !gestureActive() && !zoomTimer_.isActive()
+        && videoTransform_ && canCaptureTransform(*videoTransform_);
+}
+
+bool VideoWidget::hasSavedView(ViewSlot slot) const
+{
+    return savedViews_[static_cast<size_t>(slot)].has_value();
+}
+
+bool VideoWidget::saveView(ViewSlot slot)
+{
+    if (!canUseSavedViews()) return false;
+    savedViews_[static_cast<size_t>(slot)] = SavedView{zoomScale(), viewFocus()};
+    emit savedViewsChanged();
+    return true;
+}
+
+bool VideoWidget::recallView(ViewSlot slot)
+{
+    const auto saved = savedViews_[static_cast<size_t>(slot)];
+    if (!canUseSavedViews() || !saved) return false;
+    const double previous = zoomScale();
+    if (saved->scale == previous && saved->focus == viewFocus()) return true;
+    restoreView(saved->scale, saved->focus);
+    if (previous != zoomScale()) emit zoomChanged(zoomScale());
+    return true;
+}
+
+void VideoWidget::clearSavedViews()
+{
+    if (!hasSavedView(ViewSlot::First) && !hasSavedView(ViewSlot::Second)) return;
+    savedViews_ = {};
+    emit savedViewsChanged();
+}
+
 bool VideoWidget::beginFullViewPreview(FullViewInput input)
 {
     if (fitOnly_ || fullViewPreview_ || dragTarget_ == DragTarget::Selection

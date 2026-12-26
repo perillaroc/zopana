@@ -125,6 +125,7 @@ public:
         lifecycle();
         for (const auto mode : {Id::FeatureMode, Id::StandardMode}) playback(mode);
         bufferFallback();
+        savedViews();
         framing();
         fullViewPreview();
         window_.close();
@@ -634,6 +635,52 @@ private:
         require(video_->zoomScale() > 1 && video_->canUndoSelection(), "selection works after renderer recovery");
         action(Id::UndoSelection)->trigger();
         require(fitted(), "the first recovered selection can be undone");
+        small_->close();
+    }
+
+    void savedViews()
+    {
+        using Slot = VideoWidget::ViewSlot;
+        showSmall();
+        tabs()->setCurrentIndex(1);
+        require(until([&] { return player_.paused() && video_->canUseSavedViews(); })
+            && !video_->recallView(Slot::First) && !video_->recallView(Slot::Second),
+            "both positions start empty on a paused video");
+        const auto time = player_.position();
+        video_->restoreView(2, {.26, .46});
+        const auto first = video_->grabFramebuffer();
+        require(!first.isNull() && video_->saveView(Slot::First) && !video_->hasSavedView(Slot::Second),
+                "saving a left crop only fills the first position");
+        video_->restoreView(8, {.74, .53});
+        const auto second = video_->grabFramebuffer();
+        require(first != second && video_->saveView(Slot::Second), "save a different right crop at 8x");
+        QSignalSpy zoomChanges(video_, &VideoWidget::zoomChanged);
+        for (int i = 0; i < 3; ++i) {
+            require(video_->recallView(Slot::First) && zoom()->value() == 200
+                && label("controlZoomValue")->text() == QStringLiteral("2.00×") && video_->grabFramebuffer() == first,
+                "recall the first crop pixel for pixel and update the F7 readout");
+            require(video_->recallView(Slot::Second) && zoom()->value() == 800
+                && label("controlZoomValue")->text() == QStringLiteral("8.00×") && video_->grabFramebuffer() == second,
+                "recall the second crop pixel for pixel and update the F7 readout");
+        }
+        require(zoomChanges.size() == 6 && player_.paused() && player_.position() == time,
+                "each change emits one zoom update and leaves the playback clock alone");
+        require(first.save(output_.filePath("position-1.png")) && second.save(output_.filePath("position-2.png")),
+                "save both paused crops");
+        video_->resetView();
+        require(video_->saveView(Slot::First) && video_->recallView(Slot::Second) && video_->grabFramebuffer() == second
+            && video_->recallView(Slot::First) && fitted(), "overwrite one position without changing the other");
+        video_->setSelectingZoom(true);
+        require(!video_->saveView(Slot::First) && !video_->recallView(Slot::Second), "selection blocks both operations");
+        video_->setSelectingZoom(false);
+        require(video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey)
+            && !video_->saveView(Slot::First) && !video_->recallView(Slot::Second), "never store the temporary preview");
+        video_->cancelFullViewPreview();
+        video_->zoomSteps(1);
+        require(!video_->canUseSavedViews() && until([&] { return video_->canUseSavedViews(); }),
+                "wait for the end of animated zoom");
+        video_->clearSavedViews();
+        video_->resetView();
         small_->close();
     }
 

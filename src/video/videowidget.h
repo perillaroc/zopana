@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QOpenGLWidget>
 #include <QTimer>
+#include <array>
 #include <memory>
 #include <optional>
 
@@ -18,6 +19,7 @@ class VideoWidget final : public QOpenGLWidget
     Q_OBJECT
 
 public:
+    enum class ViewSlot { First, Second };
     enum class InputMode { Feature, Standard };
     enum class FullViewInput { ViewingKey, ControlMouse, ControlKey };
     struct Framing {
@@ -38,6 +40,11 @@ public:
     void setVideoSize(QSize displaySize, int rotation = 0);
     void setVideoTransform(std::optional<quint64> version);
     void restoreView(double scale, QPointF focus);
+    bool canUseSavedViews() const;
+    bool hasSavedView(ViewSlot slot) const;
+    bool saveView(ViewSlot slot);
+    bool recallView(ViewSlot slot);
+    void clearSavedViews();
     bool selectingZoom() const { return selectingZoom_; }
     void setSelectingZoom(bool active);
     bool canUndoSelection() const { return selectionUndo_.has_value(); }
@@ -70,6 +77,7 @@ signals:
     void windowMoveRequested();
     void zoomChanged(double scale);
     void viewChanged();
+    void savedViewsChanged();
     void zoomSelectionChanged();
     void selectionOutlineChanged(QRectF bounds);
 
@@ -125,6 +133,7 @@ private:
         FullViewInput input;
         SavedView saved;
     };
+    std::array<std::optional<SavedView>, 2> savedViews_;
     std::optional<SavedView> selectionUndo_;
     std::optional<FullViewPreview> fullViewPreview_;
     ViewGeometry zoomStart_;

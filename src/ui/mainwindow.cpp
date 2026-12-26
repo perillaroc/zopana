@@ -613,6 +613,8 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
     static_cast<WindowTitle *>(title_)->setTitle(file.isEmpty() ? QCoreApplication::applicationName() : file);
     updateRateLabel();
     if (state != Player::State::Loaded) {
+        // A renderer reload temporarily detaches the same media.
+        if (!player_.recovering()) video_->clearSavedViews();
         windowSize_->setVideoSize({});
         audioAvailable_ = false;
         controls_->cancelSeekPreview(); video_->cancelInput(); zoomLabel_->hide();
