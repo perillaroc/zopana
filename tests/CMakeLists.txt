@@ -133,7 +133,7 @@ gui_test(packaging.runtime packaging/run-runtime.ps1)
 
 # Opt in only after checking that the test needs no system keyboard input,
 # shared clipboard, or physical pointer positioning on the input desktop.
-# Keep the external launch and CloseMainWindow check on the interactive desktop.
+# External UI Automation and CloseMainWindow checks need the interactive desktop.
 foreach(name IN ITEMS interface.main_window interface.topmost interface.resize interface.about interface.control_window
         playlist.queue playlist.lifecycle playlist.metadata playlist.sort playlist.file_io i18n.language
         settings.dialog_history settings.restart settings.fullscreen_restart settings.abrupt_exit
@@ -141,6 +141,6 @@ foreach(name IN ITEMS interface.main_window interface.topmost interface.resize i
         playback.rendering playback.seek playback.frame_step playback.reference_images
         playback.render_timeout playback.slow_settings playback.rotation playback.repeat
         playback.repeat_controls playback.completion playback.skip playback.integration
-        packaging.languages packaging.runtime)
+        packaging.runtime)
     set_property(TEST "gui.${name}" APPEND PROPERTY LABELS background)
 endforeach()

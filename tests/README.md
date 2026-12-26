@@ -35,7 +35,7 @@ python tests/gui/run-background.py ctest $build -R 'control_window|renderer_reco
 python tests/gui/run-background.py ctest $build --log "$build/background.log" --junit "$build/background.xml"
 ```
 
-后台桌面不会切换当前输入桌面。音频设备、GPU 和同一窗口站的剪贴板仍共享。需要真实鼠标位置、系统按键或剪贴板的用例留在前台。便携包启动测试通过外部进程请求关闭主窗，在非输入桌面曾出现退出超时，也保留在前台。用 `ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure` 单独运行这些用例，完整桌面回归仍用上面的 `-L gui` 命令。新增用例须确认不占用用户输入或剪贴板，并在独立桌面验证后再在 [CMake 注册表](CMakeLists.txt)中标记 `background`。
+后台桌面不会切换当前输入桌面。音频设备、GPU 和同一窗口站的剪贴板仍共享。需要真实鼠标位置、系统按键或剪贴板的用例留在前台。便携包语言检查通过 Windows UI Automation 读取另一个进程的控件名称，启动检查通过外部进程请求关闭主窗。在非输入桌面遇到过控件读取失败和退出超时，因此这两项也留在前台。用 `ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure` 单独运行这些用例，完整桌面回归仍用上面的 `-L gui` 命令。新增用例须确认不占用用户输入或剪贴板，并在独立桌面验证后再在 [CMake 注册表](CMakeLists.txt)中标记 `background`。
 
 [画面取景基准](gui/benchmarks/README.md)也支持这个入口。同一组数据使用同一种桌面环境，后台的缓冲交换耗时不能代表显示器呈现时间。
 

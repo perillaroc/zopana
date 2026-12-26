@@ -17,18 +17,22 @@ foreach ($language in 'en', 'zh-CN') {
     $player = [Diagnostics.Process]::Start($exe, "--validation-profile ""$profile""")
     try {
         $names = @()
+        $foundWindow = $false
         $startup = [Diagnostics.Stopwatch]::StartNew()
         do {
             Start-Sleep -Milliseconds 200
             $player.Refresh()
             if ($player.HasExited) { throw "Player exited before startup ($language)" }
             if ($player.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+            $foundWindow = $true
             $root = [Windows.Automation.AutomationElement]::FromHandle($player.MainWindowHandle)
             $names = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
                 ForEach-Object { $_.Current.Name }
             if ($names -contains $expected[0] -and $names -contains $expected[1]) { break }
         } while ($startup.Elapsed.TotalSeconds -lt 15)
         $names | Set-Content -LiteralPath "$profile/controls.txt" -Encoding utf8
+        if (!$foundWindow) { throw "No packaged player window found within 15 seconds ($language)" }
+        if (!$names) { throw "UI Automation returned no packaged player controls ($language)" }
         if ($names -notcontains $expected[0] -or $names -notcontains $expected[1]) {
             throw "Incorrect packaged interface language ($language)"
         }

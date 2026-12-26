@@ -68,7 +68,12 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         window.raise();
         window.activateWindow();
         ui.video.setFocus();
-        require(QTest::qWaitFor([&] { return window.isActiveWindow() && ui.video.hasFocus(); }), "video has focus");
+        // After a modal dialog closes, widget focus can precede native window
+        // focus. Qt dispatches window shortcuts only after both have returned.
+        require(QTest::qWaitFor([&] {
+            return window.isActiveWindow() && ui.video.hasFocus()
+                && QApplication::focusWindow() == window.windowHandle();
+        }), "main window and video have focus");
     };
     focus();
     require(QTest::qWaitFor([&] { return ui.video.rendererReady(); }), "video renderer ready");
