@@ -24,6 +24,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QOpenGLFramebufferObject>
 #include <QPushButton>
 #include <QScreen>
 #include <QSignalSpy>
@@ -38,6 +39,30 @@
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
+
+// Use the real retry loop without exhausting the desktop's graphics memory.
+class VideoBufferProbe
+{
+public:
+    static QSize replace(VideoWidget &video, bool failAll)
+    {
+        video.makeCurrent();
+        video.bufferForSize_ = {};
+        video.prepareVideoBuffer(failAll ? reject : limited);
+        const auto size = video.videoBuffer_ ? video.videoBuffer_->size() : QSize{};
+        video.doneCurrent();
+        video.update();
+        return size;
+    }
+
+private:
+    static std::unique_ptr<QOpenGLFramebufferObject> reject(QSize) { return {}; }
+    static std::unique_ptr<QOpenGLFramebufferObject> limited(QSize size)
+    {
+        if (size.width() > 512 || size.height() > 512) return {};
+        return std::make_unique<QOpenGLFramebufferObject>(size);
+    }
+};
 
 namespace {
 using Id = PlayerActions::Id;
@@ -99,6 +124,7 @@ public:
     {
         lifecycle();
         for (const auto mode : {Id::FeatureMode, Id::StandardMode}) playback(mode);
+        bufferFallback();
         framing();
         fullViewPreview();
         window_.close();
@@ -526,6 +552,88 @@ private:
         require(until([&] { return loopTime("controlSetB") == QStringLiteral("—") && !player_.loopActive(); }), "setting A again clears the old B");
         loopClear->click();
         require(until([&] { return emptyLoop(); }), "clear removes both endpoint labels");
+        small_->close();
+    }
+
+    void bufferFallback()
+    {
+        showSmall();
+        tabs()->setCurrentIndex(1);
+        activate(&window_);
+        video_->setFocus();
+        auto *outline = window_.findChild<QWidget *>("viewOutline");
+        for (const auto scale : {.1, 1., 8.}) {
+            video_->restoreView(scale, {.5, .5});
+            if (scale >= 1) video_->panBy({-1e6, -1e6});
+            const auto previous = video_->framing();
+            require(video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "inspect the extreme pan limit");
+            const auto rect = video_->fullViewOutline();
+            require(scale < 1 ? rect.isEmpty() && !outline->isVisible()
+                    : outline->isVisible() && near(rect.width(), 16 / scale, .001) && near(rect.height(), 16 / scale, .001),
+                "hide a complete picture or project only the remaining 16-DIP corner");
+            video_->cancelFullViewPreview();
+            require(!outline->isVisible() && previous == video_->framing(), "release restores even an off-screen center");
+        }
+        video_->resetView();
+        const auto initial = video_->framing();
+        video_->setZoomScale(2);
+        const auto crop = video_->framing();
+        const auto reduced = VideoBufferProbe::replace(*video_, false);
+        require(reduced == initial.displaySize / 2 && !video_->grabFramebuffer().isNull()
+            && video_->framing() == crop && !video_->fitOnly() && zoom()->isEnabled(),
+            "a smaller texture preserves the requested crop");
+
+        const auto start = video_->rect().center();
+        const auto end = start + QPoint(70, 50);
+        const auto draw = [&] {
+            video_->setSelectingZoom(true);
+            QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, start);
+            dragMove(video_, end);
+            require(outline->isVisible(), "the selection outline is visible");
+        };
+        draw();
+        activate(small_);
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
+        require(!video_->selectingZoom() && !outline->isVisible() && video_->framing() == crop,
+                "switching windows during a selection cancels the drag");
+        activate(&window_);
+        video_->setFocus();
+        draw();
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
+        require(video_->canUndoSelection(), "a reduced texture still supports selection");
+        draw();
+        require(VideoBufferProbe::replace(*video_, true).isEmpty(), "reject all candidate texture sizes");
+        const auto direct = video_->grabFramebuffer();
+        require(until([&] { return video_->fitOnly() && !video_->selectingZoom() && !outline->isVisible()
+            && !zoom()->isEnabled() && !action(Id::ZoomIn)->isEnabled(); }), "the direct renderer clears an active selection");
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
+        video_->zoomSteps(4);
+        video_->setZoomScale(4);
+        video_->panBy({30, 30});
+        video_->setSelectingZoom(true);
+        require(fitted() && video_->framing() == initial && !video_->selectingZoom() && !video_->canUndoSelection()
+            && !video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey) && video_->fullViewOutline().isEmpty(),
+            "direct rendering stays at fit and reports no stale crop or outline");
+        for (const auto id : {Id::ZoomIn, Id::ZoomOut, Id::ResetView, Id::ZoomToSelection, Id::UndoSelection, Id::HoldFullView})
+            require(!action(id)->isEnabled(), "framing commands are disabled without a video texture");
+        require(label("controlZoomValue")->text() == QStringLiteral("1.00×") && !button("controlCenter")->isEnabled()
+            && !button("panLeft")->isEnabled() && window_.findChild<QLabel *>("playerOsd")->text().contains(QStringLiteral("暂不可用")),
+            "the controls and notification explain fit-only rendering");
+        require(!direct.isNull() && action(Id::CaptureViewport)->isEnabled() && action(Id::CaptureSource)->isEnabled()
+            && window_.findChild<CaptureService *>()->viewportImage() == direct
+            && direct.save(output_.filePath("direct-fit.png")) && small_->grab().save(output_.filePath("direct-controls.png")),
+            "the fitted frame remains available for capture");
+
+        player_.setRendererReady(false);
+        player_.setRendererReady(true);
+        require(until([&] { return !video_->fitOnly() && player_.paused() && zoom()->isEnabled()
+            && action(Id::ZoomToSelection)->isEnabled(); }) && fitted() && !outline->isVisible(),
+            "recovery retries allocation for the same video size without a stale outline");
+        draw();
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
+        require(video_->zoomScale() > 1 && video_->canUndoSelection(), "selection works after renderer recovery");
+        action(Id::UndoSelection)->trigger();
+        require(fitted(), "the first recovered selection can be undone");
         small_->close();
     }
 

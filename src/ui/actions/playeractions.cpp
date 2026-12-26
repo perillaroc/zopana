@@ -717,9 +717,10 @@ void PlayerActions::setMediaState(bool loaded, bool paused, bool replayable, boo
     get(PlayPause)->setEnabled(loaded || replayable);
     get(PlayPause)->setText(loaded && !paused ? tr("Pause") : replayable ? tr("Replay") : tr("Play"));
     get(PlayPause)->setProperty("iconName", loaded && !paused ? "pause" : "play");
-    get(ResetView)->setEnabled(hasVideo);
+    const bool canFrame = hasVideo && !video_->fitOnly();
+    for (auto id : {ResetView, ZoomIn, ZoomOut}) get(id)->setEnabled(canFrame);
     get(Stop)->setEnabled(loaded);
-    for (auto id : {ZoomIn, ZoomOut, Scale50, Scale100, Scale150, Scale200, ScaleFit}) get(id)->setEnabled(hasVideo);
+    for (auto id : {Scale50, Scale100, Scale150, Scale200, ScaleFit}) get(id)->setEnabled(hasVideo);
     for (auto id : {RotateNext, RotatePrevious, RotateReset}) get(id)->setEnabled(!loaded || hasVideo);
     get(ResetView)->setStatusTip(hasVideo ? tr("Fit and center the full picture") : tr("No video to reset"));
     get(Retry)->setEnabled(retryable);

@@ -5,6 +5,7 @@
 #include <QSizeF>
 
 #include <algorithm>
+#include <cmath>
 
 // Coordinates are logical pixels within the video widget, including letterboxing.
 class ViewGeometry
@@ -21,6 +22,24 @@ public:
     double scale() const { return scale_; }
     QPointF focus() const { return focus_; }
     QPointF topLeft() const { return topLeft_; }
+
+    QRect pictureBounds(QSize pixels) const
+    {
+        if (!valid() || pixels.isEmpty()) return {};
+        const auto frame = frameSize();
+        const double dx = pixels.width() / viewport_.width();
+        const double dy = pixels.height() / viewport_.height();
+        const auto pixelEdge = [](double edge) {
+            // A round trip through normalized focus can put an exact half-pixel
+            // on either side of the tie. Keep qRound's tie rule in both cases.
+            const double half = std::floor(edge) + .5;
+            return qRound(std::abs(edge - half) < 1e-8 ? half : edge);
+        };
+        const int left = pixelEdge(topLeft_.x() * dx);
+        const int top = pixelEdge(topLeft_.y() * dy);
+        return {left, top, pixelEdge((topLeft_.x() + frame.width()) * dx) - left,
+                           pixelEdge((topLeft_.y() + frame.height()) * dy) - top};
+    }
 
     QSizeF frameSize() const
     {
@@ -46,7 +65,9 @@ public:
         const QRectF viewport(QPointF{}, viewport_);
         const QRectF picture(topLeft_, frameSize());
         const auto visible = viewport.intersected(picture);
-        if (visible.isEmpty() || visible == picture) return {};
+        // Compare the corners. Subtracting large offsets to recover the width
+        // of a very narrow picture can change its size by a rounding error.
+        if (visible.isEmpty() || qFuzzyCompare(visible, picture)) return {};
         const auto fitSize = picture.size() / scale_;
         const auto fitOrigin = viewport.center() - QPointF(fitSize.width(), fitSize.height()) / 2;
         return {fitOrigin + (visible.topLeft() - topLeft_) / scale_, visible.size() / scale_};

@@ -59,6 +59,10 @@ Switching views works during playback or while paused and preserves undo seek. F
 
 **Copy Current View** and **Current View Screenshot** capture the picture you are looking at. A screenshot of a reference uses that frame's timestamp in its filename. **Full Frame Screenshot** captures the full current video frame.
 
+### When zoom and pan are unavailable
+
+If the graphics device cannot allocate a video texture, Zopana tries a lower resolution so you can keep zooming and panning. If every size fails, the player shows the full picture centered at 1× and disables framing controls. Screenshots still work. Zopana retries when you reopen the file, the video dimensions change, or the renderer recovers. You can select a new detail after recovery.
+
 ## Rotate the picture {#video-rotation}
 
 In the control window, the **Zoom and Pan** tab lets you automatically rotate landscape videos 90° clockwise.

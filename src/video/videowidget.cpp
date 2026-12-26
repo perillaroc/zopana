@@ -32,6 +32,13 @@ void *getGlProcAddress(void *context, const char *name)
     return reinterpret_cast<void *>(static_cast<QOpenGLContext *>(context)->getProcAddress(name));
 }
 
+std::unique_ptr<QOpenGLFramebufferObject> createVideoBuffer(QSize pixels)
+{
+    QOpenGLFramebufferObjectFormat format;
+    format.setInternalTextureFormat(GL_RGBA8);
+    return std::make_unique<QOpenGLFramebufferObject>(pixels, format);
+}
+
 QPointF rotatedFocus(QPointF point, int degrees)
 {
     switch ((degrees % 360 + 360) % 360) {
@@ -83,6 +90,12 @@ void VideoWidget::setVideoSize(QSize displaySize, int rotation)
     if (displaySize_.isEmpty()) {
         hasFrame_ = false;
         selectionUndo_.reset();
+        // Retry a failed allocation even if the next file has the same dimensions.
+        if (fitOnly_) {
+            bufferForSize_ = {};
+            fitOnly_ = false;
+            emit fitOnlyChanged(false);
+        }
     }
     emit viewChanged();
     update();
@@ -107,11 +120,12 @@ QPointF VideoWidget::viewFocus() const
 VideoWidget::Framing VideoWidget::framing() const
 {
     const QSize pixels = size() * devicePixelRatioF();
-    return {pixels, displaySize_, pictureBounds(pixels, view_), view_.scale(), rotation_};
+    return {pixels, displaySize_, view_.pictureBounds(pixels), view_.scale(), rotation_};
 }
 
 void VideoWidget::restoreView(double scale, QPointF focus)
 {
+    if (fitOnly_) return;
     cancelGestures();
     view_.setFocus(scale, rotatedFocus(focus, rotation_));
     emit viewChanged();
@@ -120,7 +134,7 @@ void VideoWidget::restoreView(double scale, QPointF focus)
 
 bool VideoWidget::beginFullViewPreview(FullViewInput input)
 {
-    if (fullViewPreview_ || dragTarget_ == DragTarget::Selection
+    if (fitOnly_ || fullViewPreview_ || dragTarget_ == DragTarget::Selection
         || !videoTransform_ || !canCaptureTransform(*videoTransform_)) return false;
     fullViewPreview_ = FullViewPreview{input, {zoomScale(), viewFocus()}};
     restoreView(1, {0.5, 0.5});
@@ -174,7 +188,7 @@ void VideoWidget::setSelectingZoom(bool active)
 {
     if (selectingZoom_ == active) return;
     if (active) {
-        if (!videoTransform_ || !canCaptureTransform(*videoTransform_) || gestureActive()) return;
+        if (fitOnly_ || !videoTransform_ || !canCaptureTransform(*videoTransform_) || gestureActive()) return;
         cancelFullViewPreview();
         zoomTimer_.stop();
         setCursor(Qt::CrossCursor);
@@ -242,7 +256,7 @@ void VideoWidget::wheelEvent(QWheelEvent *event)
     const double steps = event->pixelDelta().isNull() ? event->angleDelta().y() / 120.0
                                                       : event->pixelDelta().y() / 60.0;
     const bool zooming = usesPictureControls(event->modifiers());
-    if (steps == 0 || (zooming && (!hasFrame_ || !view_.valid()))) {
+    if (steps == 0 || (zooming && !canAdjustView())) {
         event->ignore();
         return;
     }
@@ -256,7 +270,7 @@ void VideoWidget::wheelEvent(QWheelEvent *event)
 
 void VideoWidget::setZoomScale(double scale)
 {
-    if (!canCapture() || gestureActive() || !std::isfinite(scale)) return;
+    if (!canAdjustView() || gestureActive() || !std::isfinite(scale)) return;
     setSelectingZoom(false);
     cancelFullViewPreview();
     zoomTimer_.stop();
@@ -272,7 +286,7 @@ void VideoWidget::zoomSteps(double steps) { zoomAt({width() / 2.0, height() / 2.
 
 void VideoWidget::zoomAt(QPointF pointer, double steps)
 {
-    if (!hasFrame_ || !view_.valid() || gestureActive()) return;
+    if (!canAdjustView() || gestureActive()) return;
     setSelectingZoom(false);
     cancelFullViewPreview();
     const bool continuing = zoomTimer_.isActive() && (zoomTarget_ - view_.scale()) * steps > 0;
@@ -323,7 +337,7 @@ void VideoWidget::mousePressEvent(QMouseEvent *event)
         return;
     }
     const bool pan = usesPictureControls(event->modifiers());
-    if (event->button() != Qt::LeftButton || (pan && (!hasFrame_ || !view_.valid()))) {
+    if (event->button() != Qt::LeftButton || (pan && !canAdjustView())) {
         QOpenGLWidget::mousePressEvent(event);
         return;
     }
@@ -365,11 +379,11 @@ bool VideoWidget::withinClickDistance(QPointF position) const
 void VideoWidget::finishSelection(QPointF position)
 {
     setSelectingZoom(false);
-    if (withinClickDistance(position)) return;
+    if (fitOnly_ || withinClickDistance(position)) return;
     auto next = view_;
     if (!next.zoomToSelection({dragPosition_, position})) return;
     const QSize pixels = size() * devicePixelRatioF();
-    if (pictureBounds(pixels, next) == pictureBounds(pixels, view_)) return;
+    if (next.pictureBounds(pixels) == view_.pictureBounds(pixels)) return;
     selectionUndo_ = SavedView{zoomScale(), viewFocus()};
     view_ = next;
     if (selectionUndo_->scale != view_.scale()) emit zoomChanged(view_.scale());
@@ -411,12 +425,13 @@ QRectF VideoWidget::fullViewOutline() const
 
 bool VideoWidget::canPanBy(QPointF delta) const
 {
+    if (fitOnly_) return false;
     return fullViewPreview_ ? viewBeforePreview().canPanBy(delta) : view_.canPanBy(delta);
 }
 
 void VideoWidget::panBy(QPointF delta)
 {
-    if (!canCapture() || gestureActive()) return;
+    if (!canAdjustView() || gestureActive()) return;
     setSelectingZoom(false);
     cancelFullViewPreview();
     zoomTimer_.stop();
@@ -550,7 +565,7 @@ bool VideoWidget::renderFrame(int fbo, QSize pixels)
     return result >= 0;
 }
 
-void VideoWidget::prepareVideoBuffer()
+void VideoWidget::prepareVideoBuffer(BufferAllocator allocate)
 {
     if (bufferForSize_ == displaySize_)
         return;
@@ -562,11 +577,9 @@ void VideoWidget::prepareVideoBuffer()
     QSize pixels = displaySize_;
     if (pixels.width() > maxSize || pixels.height() > maxSize)
         pixels.scale(maxSize, maxSize, Qt::KeepAspectRatio);
-    QOpenGLFramebufferObjectFormat format;
-    format.setInternalTextureFormat(GL_RGBA8);
     while (!pixels.isEmpty()) {
-        auto candidate = std::make_unique<QOpenGLFramebufferObject>(pixels, format);
-        if (candidate->isValid()) {
+        auto candidate = allocate(pixels);
+        if (candidate && candidate->isValid()) {
             videoBuffer_ = std::move(candidate);
             break;
         }
@@ -576,19 +589,25 @@ void VideoWidget::prepareVideoBuffer()
         std::fputs("Cannot allocate a video texture; displaying fit-to-window video\n", stderr);
     else if (pixels != displaySize_)
         std::fprintf(stderr, "Video texture reduced to %dx%d\n", pixels.width(), pixels.height());
-}
 
-QRect VideoWidget::pictureBounds(QSize pixels, const ViewGeometry &view) const
-{
-    if (!view.valid() || size().isEmpty()) return {};
-    const auto origin = view.topLeft();
-    const auto frame = view.frameSize();
-    const double dx = double(pixels.width()) / width();
-    const double dy = double(pixels.height()) / height();
-    const int left = qRound(origin.x() * dx);
-    const int top = qRound(origin.y() * dy);
-    return {left, top, qRound((origin.x() + frame.width()) * dx) - left,
-                       qRound((origin.y() + frame.height()) * dy) - top};
+    const bool fitOnly = !videoBuffer_;
+    if (fitOnly_ == fitOnly) return;
+    fitOnly_ = fitOnly;
+    if (fitOnly_) {
+        // Direct rendering bypasses the blit, so the actual image is always fitted.
+        zoomTimer_.stop();
+        dragTarget_ = DragTarget::None;
+        fullViewPreview_.reset();
+        selectionUndo_.reset();
+        view_.reset();
+    }
+    // Updating controls and reference layers can request a repaint. Leave paintGL first.
+    QMetaObject::invokeMethod(this, [this, fitOnly] {
+        if (fitOnly != fitOnly_) return;
+        if (fitOnly) setSelectingZoom(false);
+        emit viewChanged();
+        emit fitOnlyChanged(fitOnly);
+    }, Qt::QueuedConnection);
 }
 
 void VideoWidget::paintGL()
@@ -613,7 +632,7 @@ void VideoWidget::paintGL()
         return;
     }
 
-    prepareVideoBuffer();
+    prepareVideoBuffer(createVideoBuffer);
     if (!videoBuffer_) {
         if (renderFrame(static_cast<int>(destination), pixels)) paintedTransform_ = videoTransform_;
         return;
@@ -629,7 +648,7 @@ void VideoWidget::paintGL()
     if (bufferHasFrame_) {
         // Composite one complete view of the full-resolution frame. GL clips
         // the destination at the viewport edges while preserving its scale.
-        const auto picture = pictureBounds(pixels, view_);
+        const auto picture = view_.pictureBounds(pixels);
         const int top = pixels.height() - picture.y();
         gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, videoBuffer_->handle());
         gl->glBlitFramebuffer(0, 0, source.width(), source.height(),

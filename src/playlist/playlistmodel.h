@@ -19,6 +19,7 @@ public:
         std::optional<PlaylistFileInfo> file;
         PlaylistMetadata metadata;
         std::optional<double> playbackDuration;
+        QSize playbackVideoSize;
     };
     enum Role { IdRole = Qt::UserRole + 1, PathRole, StatusRole, TitleRole, PlaybackDurationRole, CurrentRole };
     explicit PlaylistModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
@@ -40,6 +41,7 @@ public:
     void setCurrent(quint64 id);
     void setStatus(quint64 id, const QString &status, const QString &error = {});
     void setPlaybackDuration(quint64 id, double seconds);
+    void setPlaybackVideoSize(quint64 id, QSize size);
     void setSubtitles(quint64 id, const QStringList &paths);
     void moveSelected(const QList<quint64> &ids, int direction);
     void setReadingMetadata(quint64 id);

@@ -4,7 +4,7 @@
 
 ## 多语言回归
 
-`headless.i18n.language` 和 `headless.i18n.catalogs` 检查偏好、回退、嵌入资源、单复数和空译文。`gui.i18n.language` 在 100%、150%、200% 下分别执行英文 → 简中 → 英文，逐次启动新进程，在 `reports/i18n.language-*/` 保存窗口截图。既有中文文案断言使用显式简中译表。`gui.packaging.languages` 用独立配置验证便携 ZIP 中实际播放器的两种界面语言。
+`headless.i18n.language` 和 `headless.i18n.catalogs` 检查偏好、回退、嵌入资源、单复数和空译文。`gui.i18n.language` 在 100%、125%、150%、200% 下分别执行英文 → 简中 → 英文，逐次启动新进程，在 `reports/i18n.language-*/` 保存窗口截图。既有中文文案断言使用显式简中译表。`gui.packaging.languages` 用独立配置验证便携 ZIP 中实际播放器的两种界面语言。
 
 ## 构建和运行
 
@@ -42,6 +42,10 @@ ctest --test-dir $build -L gui -j 1 --output-on-failure
 `gui.interface.topmost` 在 100%、125%、150% 缩放下检查顶栏四种置顶图标、播放与暂停、窗口焦点、最大化与沉浸式全屏切换、Windows 实际置顶状态和模式保存。`gui.settings.restart` 和 `gui.settings.fullscreen_restart` 检查关闭窗口后重启能否恢复全屏置顶模式。
 
 `gui.playback.reference_images` 在同一段标记视频中核对固定参考帧、取消框选、提交、撤销和临时全图预览。它比较完整画面 PNG、当前取景 PNG 和传给复制动作的像素，不访问系统剪贴板。`gui.playback.reference_frame` 还会把图像写入系统剪贴板并读回。桌面拒绝访问时，单独记录该项和两个 `gui.interface.clipboard_*` 用例，在具备剪贴板权限的会话中复测。
+
+`gui.playback.rotation` 使用相同四档缩放。每档在横片、竖片、非方形像素、旋转元数据、正方形和三种外挂字幕下分别验证四个角度的框选、全图轮廓、释放和撤销。`results.json` 的 `selections` 记录逻辑选区投影误差换算成的物理像素数。`gui.interface.control_window` 在测试进程内模拟纹理缩小和全部分配失败，检查适窗降级与同尺寸恢复。`gui.playback.integration` 的 32 轮混合操作包含替换参考帧、框选、预览与撤销，保留每四轮的资源检查点。
+
+`gui.playback.integration` 还会读回每个文件的 `vd-lavc-threads`，分别检查首次打开、小视频重播、渲染恢复、换到 4K 和重播 4K。比较第 12 轮与第 32 轮暂停后的资源采样，进程私有内存增量上限为 32 MiB。若超限，保留 `stress.json` 的八组数据，并分别复测连续换片和单片取景。[重播解码规则](../docs/development/reference.md#replay-threads)
 
 合成素材共用工作区 `test-media/`。新工作区可在空目录依次生成下列四个素材库，已有库可直接复用。
 

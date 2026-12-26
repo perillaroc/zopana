@@ -319,6 +319,10 @@ Skip outro  %1 – %2</source>
         <translation>常规播放：滚轮调音量，左键拖动窗口，Ctrl+左键拖动画面</translation>
     </message>
     <message>
+        <source>Showing the full frame. Zoom and pan are unavailable.</source>
+        <translation>当前仅显示适窗全图，缩放和平移暂不可用。</translation>
+    </message>
+    <message>
         <source>Zoom %1×</source>
         <translation>画面 %1×</translation>
     </message>

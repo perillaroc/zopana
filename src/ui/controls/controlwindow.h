@@ -52,6 +52,7 @@ private:
     QSlider *zoom_;
     QWidget *framingPage_, *framingControls_;
     QToolButton *fullViewButton_;
+    QToolButton *centerButton_;
     std::array<QToolButton *, 4> panButtons_{};
     std::optional<QPointF> dragPosition_;
     QTimer noticeTimer_;

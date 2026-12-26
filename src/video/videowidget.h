@@ -33,6 +33,7 @@ public:
     ~VideoWidget() override;
 
     bool rendererReady() const { return renderer_ != nullptr; }
+    bool fitOnly() const { return fitOnly_; }
     void setInputMode(InputMode mode);
     void setVideoSize(QSize displaySize, int rotation = 0);
     void setVideoTransform(std::optional<quint64> version);
@@ -63,6 +64,7 @@ public:
 
 signals:
     void rendererReadyChanged(bool ready);
+    void fitOnlyChanged(bool fitOnly);
     void volumeStepsRequested(double steps);
     void playbackToggleRequested();
     void windowMoveRequested();
@@ -87,8 +89,10 @@ private:
     void releaseRenderer();
     ViewGeometry viewBeforePreview() const;
     void cancelGestures();
-    void prepareVideoBuffer();
-    QRect pictureBounds(QSize pixels, const ViewGeometry &view) const;
+    bool canAdjustView() const { return !fitOnly_ && canCapture(); }
+    friend class VideoBufferProbe;
+    using BufferAllocator = std::unique_ptr<QOpenGLFramebufferObject> (*)(QSize);
+    void prepareVideoBuffer(BufferAllocator allocate);
     bool renderFrame(int fbo, QSize pixels);
     void skipFrame();
     void advanceZoom();
@@ -107,6 +111,7 @@ private:
     std::unique_ptr<QOpenGLFramebufferObject> videoBuffer_;
     QSize bufferForSize_;
     bool bufferHasFrame_ = false;
+    bool fitOnly_ = false;
     std::optional<quint64> videoTransform_, paintedTransform_;
 
     QSize displaySize_;

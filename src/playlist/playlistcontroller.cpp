@@ -24,6 +24,10 @@ PlaylistController::PlaylistController(Player &player, QObject *parent, std::opt
         const auto id = player_.itemId();
         if (player_.state() == Player::State::Loaded && id && id == model_.currentId()) model_.setPlaybackDuration(id, seconds);
     });
+    connect(&player_, &Player::videoSizeChanged, this, [this](QSize size) {
+        const auto id = player_.itemId();
+        if (id && id == model_.currentId() && player_.videoTransformReady()) model_.setPlaybackVideoSize(id, size);
+    });
     connect(&model_, &QAbstractItemModel::rowsMoved, this, [this] { emit changed(); });
     connect(&model_, &QAbstractItemModel::rowsAboutToBeInserted, this, &PlaylistController::manualOrder);
     connect(&model_, &QAbstractItemModel::rowsAboutToBeRemoved, this, &PlaylistController::manualOrder);
@@ -481,12 +485,13 @@ void PlaylistController::start(quint64 id, bool automatic, bool record)
     const auto *item = model_.item(id); if (!item) return;
     const QString path = item->path;
     const auto subtitles = item->subtitles;
+    const auto previousSize = item->playbackVideoSize;
     if (!automatic) resetAdvance();
     pendingHistoryEntry_ = shuffleEnabled_ && record && rememberRandomItem(id);
     const auto before = model_.currentId();
     if (before != id) model_.setStatus(before, {});
     model_.setCurrent(id); emit selectItem(id);
-    player_.openFile(path, id, subtitles, automatic); emit changed();
+    player_.openFile(path, id, subtitles, automatic, previousSize); emit changed();
 }
 void PlaylistController::play(quint64 id) { start(id, false); }
 void PlaylistController::replay()

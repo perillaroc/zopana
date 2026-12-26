@@ -33,7 +33,8 @@ public:
     const QString &runtimeVersion() const { return runtimeVersion_; }
     void setRendererReady(bool ready);
     void setInteractiveResize(bool active);
-    void openFile(const QString &path, quint64 itemId = 0, const QStringList &subtitles = {}, bool automatic = false);
+    void openFile(const QString &path, quint64 itemId = 0, const QStringList &subtitles = {}, bool automatic = false,
+                  QSize previousVideoSize = {});
     quint64 itemId() const { return itemId_; }
     uint64_t generation() const { return generation_; }
     quint64 renderEpoch() const { return renderEpoch_; }
@@ -197,6 +198,7 @@ private:
     quint64 renderEpoch_ = 1, observationId_ = 0, nextObservation_ = 1;
     quint64 audioClockObservation_ = 0;
     quint64 itemId_ = 0;
+    bool limitReplayThreads_ = false;
     QHash<uint64_t, Request> requests_;
     QTimer seekTimer_, seekTimeout_;
     std::optional<Seek> pendingSeek_, submittedSeek_;

@@ -24,7 +24,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $exe, "$buildPath/libmpv-2.dll" |
 $validationLock = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
 if (!$validationLock.WaitOne(0)) { $validationLock.Dispose(); throw 'Another UI validation run is active.' }
 try {
-    foreach ($percent in 100, 150, 200) {
+    foreach ($percent in 100, 125, 150, 200) {
         $dpr = ($percent / 100.0).ToString('G17', [Globalization.CultureInfo]::InvariantCulture)
         $env:QT_SCALE_FACTOR = (($percent / 100.0) / $NativeDpr).ToString('G17', [Globalization.CultureInfo]::InvariantCulture)
         $log = Join-Path $runPath "dpr-$percent.log"

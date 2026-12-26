@@ -37,6 +37,10 @@ The field names use the QSettings `group/key` format.
 | Capture directory | `capture/directory` | The `zopana` subfolder under Windows Pictures. |
 | Playback history and resume policy | `history/enabled`, `history/resumePolicy` | `false`, `0` (ask). `1` always resumes and `2` starts from the beginning. |
 
+## Decoder threads on playlist replay {#replay-threads}
+
+Zopana uses software decoding. On first open, libmpv chooses the decoder thread count. Each playlist entry keeps its last confirmed picture dimensions in memory. When the longer side is at most 1280 pixels, the shorter side at most 720, and Qt reports more than eight available logical processors, replaying the entry passes `vd-lavc-threads=8` to that file's `loadfile` command. This limits memory growth during repeated switches. In all other cases libmpv chooses the count. A detected change to the file version clears the dimensions. Settings and history files omit them.
+
 ## Updating translations {#translations}
 
 Write interface strings in English. Use `tr()` in a QObject with `Q_OBJECT`, `QCoreApplication::translate()` with a stable context in free functions, and `QT_TRANSLATE_NOOP` for static tables. Keep identifiers and shortcut scopes independent of translated text. Use `%n` for item counts.

@@ -16,7 +16,7 @@ $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($
 if (Test-Path -LiteralPath $out) { throw 'Choose a fresh report directory.' }
 $media = Join-Path $out 'media'
 $null = New-Item -ItemType Directory -Path $media
-Copy-Item -LiteralPath "$fixtures/网格 multi.mkv","$fixtures/换片 C.mkv","$fixtures/audio.m4a" -Destination $media
+Copy-Item -LiteralPath "$fixtures/网格 multi.mkv","$fixtures/换片 C.mkv","$fixtures/audio.m4a","$fixtures/motion-4k.mp4" -Destination $media
 function New-Fixture([string[]]$MediaArguments) {
     & ffmpeg.exe -nostdin -hide_banner -loglevel error -n @MediaArguments
     if ($LASTEXITCODE) { throw 'Could not create the test fixture.' }

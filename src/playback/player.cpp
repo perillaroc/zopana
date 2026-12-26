@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QRegularExpression>
+#include <QThread>
 #include <QTimer>
 
 #include <algorithm>
@@ -192,7 +193,8 @@ void Player::setRendererReady(bool ready)
     queueLoad(true);
 }
 
-void Player::openFile(const QString &path, quint64 itemId, const QStringList &subtitles, bool automatic)
+void Player::openFile(const QString &path, quint64 itemId, const QStringList &subtitles, bool automatic,
+                      QSize previousVideoSize)
 {
     if (closing_ || !handle_ || path.isEmpty())
         return;
@@ -214,6 +216,11 @@ void Player::openFile(const QString &path, quint64 itemId, const QStringList &su
     emit fileOpening();
     path_ = path;
     itemId_ = itemId;
+    // Recreating a large decoder thread pool on every switch grows private memory
+    // in an active GL window. Keep automatic threading on first play and above 720p.
+    limitReplayThreads_ = !previousVideoSize.isEmpty() && QThread::idealThreadCount() > 8
+        && std::max(previousVideoSize.width(), previousVideoSize.height()) <= 1280
+        && std::min(previousVideoSize.width(), previousVideoSize.height()) <= 720;
     resetLoopsPending_ = true;
     position_ = 0;
     paused_ = false;
@@ -269,8 +276,9 @@ void Player::submitPendingLoad()
         return;
     loadPending_ = false;
     const QByteArray path = path_.toUtf8();
-    const QByteArray options = QByteArray("pause=") + ((recovering_ || startHeld_ || pauseTarget_) ? "yes" : "no")
-                             + ",start=" + QByteArray::number(position_, 'f', 3);
+    QByteArray options = QByteArray("pause=") + ((recovering_ || startHeld_ || pauseTarget_) ? "yes" : "no")
+                       + ",start=" + QByteArray::number(position_, 'f', 3);
+    if (limitReplayThreads_) options += ",vd-lavc-threads=8";
     const char *args[] = {"loadfile", path.constData(), "replace", "-1", options.constData(), nullptr};
     if (!submitControl(Command::Load, args)) {
         changeState(State::Error, tr("Could not submit the open request"));

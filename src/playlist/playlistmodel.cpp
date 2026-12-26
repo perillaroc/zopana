@@ -139,6 +139,11 @@ void PlaylistModel::setPlaybackDuration(quint64 id, double seconds)
     items_[row].playbackDuration = seconds;
     emit dataChanged(index(row), index(row), {PlaybackDurationRole, Qt::ToolTipRole, Qt::AccessibleDescriptionRole});
 }
+void PlaylistModel::setPlaybackVideoSize(quint64 id, QSize size)
+{
+    const int row = rowOf(id);
+    if (row >= 0 && !size.isEmpty()) items_[row].playbackVideoSize = size;
+}
 void PlaylistModel::setSubtitles(quint64 id, const QStringList &paths) { const int row = rowOf(id); if (row >= 0) items_[row].subtitles = paths; }
 void PlaylistModel::moveSelected(const QList<quint64> &ids, int direction)
 {
@@ -167,6 +172,7 @@ void PlaylistModel::setMetadata(quint64 id, const PlaylistFileInfo &file, const 
     if (versionChanged) {
         item.file = file;
         item.metadata = {};
+        item.playbackVideoSize = {};
     }
     if (media) item.metadata = *media;
     if (versionChanged || media) {

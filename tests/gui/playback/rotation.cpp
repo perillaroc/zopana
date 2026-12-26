@@ -178,9 +178,10 @@ public:
         standardDrag();
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
         const Sample square{"square.mp4",{722,722}}, wide{"wide-1080.mp4",{1920,1080}};
+        const Sample portrait{"portrait.mp4",{540,960}};
         keepWindowSize(wide, rotated);
         autoRotation(grid, rotated, square);
-        for (const auto &sample : {grid, sar, rotated, square}) rotationMatrix(sample);
+        for (const auto &sample : {grid, portrait, sar, rotated, square}) rotationMatrix(sample);
         subtitles(rotated);
         takeView(rotated);
         pendingCaptures(grid);
@@ -497,6 +498,46 @@ private:
         return QFileInfo(sample.file).completeBaseName()+QString("-%1").arg(angle,3,10,QLatin1Char('0'));
     }
 
+    void checkSelection(const QString &path)
+    {
+        auto *outline = window_.findChild<QWidget *>("viewOutline");
+        // Sample immediately before the drag, after any asynchronous source capture.
+        const auto fitted = frame();
+        const auto before = video_->framing();
+        const auto position = player_.position();
+        const auto size = QSizeF(video_->size());
+        // Match the viewport aspect ratio to make the inverse projection exact.
+        const QRectF drag(QPointF(.4 * size.width(), .38 * size.height()), size / 6);
+        const auto mouse = [&](QEvent::Type type, QPointF point) {
+            QMouseEvent event(type, point, video_->mapToGlobal(point), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(video_, &event);
+        };
+        video_->setSelectingZoom(true);
+        mouse(QEvent::MouseButtonPress, drag.bottomRight());
+        mouse(QEvent::MouseMove, drag.topLeft());
+        require(outline->isVisible() && video_->framing() == before, "rectangle drag only changes the overlay");
+        mouse(QEvent::MouseButtonRelease, drag.topLeft());
+        const auto crop = frame();
+        require(!outline->isVisible() && qFuzzyCompare(video_->zoomScale(), 6.) && crop != fitted,
+            "the selected area fills the viewport at 6x");
+        require(video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "start full-frame preview of the selected detail");
+        const auto bounds = video_->fullViewOutline();
+        const auto error = std::max({std::abs(bounds.left() - drag.left()), std::abs(bounds.top() - drag.top()),
+            std::abs(bounds.right() - drag.right()), std::abs(bounds.bottom() - drag.bottom())}) * dpr_;
+        record("selections", {{"folder", path}, {"maxEdgeErrorPx", error}, {"rotation", before.rotation}});
+        require(outline->isVisible() && error <= 1, "the preview projects the selected detail to within one physical pixel");
+        require(frame() == fitted, "the preview framebuffer is identical to the fitted picture before the drag");
+        if (path.startsWith("portrait-") || path.endsWith("-srt"))
+            require(video_->parentWidget()->grab(video_->geometry()).save(output_.filePath(path + "/outline.png")),
+                "retain a composite preview on portrait and subtitled videos");
+        video_->cancelFullViewPreview();
+        require(!outline->isVisible() && frame() == crop, "release restores the exact crop");
+        video_->undoSelection();
+        require(video_->framing() == before && frame() == fitted && player_.paused() && player_.position() == position,
+            "undo restores the fitted pixels, orientation and paused time");
+    }
+
     void rotationMatrix(const Sample &sample)
     {
         open(sample);
@@ -512,6 +553,7 @@ private:
                 {"viewportSize",dimensions(screen.size())},{"pictureBounds",rectangle(pictureBounds(screen))},{"folder",path}});
             require(unrotated.size() == sample.unrotated && unrotated == baseline && corners(full)==corners(screen),
                 "full-frame PNG has the confirmed direction and SAR without the viewport crop");
+            checkSelection(path);
         }
     }
 
@@ -548,6 +590,7 @@ private:
                 require(text.width()>2*text.height() && text.center().y()>pictureBounds(screen).center().y()
                     && full == QImage(output_.filePath(path+"/full.png")).convertToFormat(QImage::Format_RGB32),
                     "subtitle remains horizontal and below center; full-frame PNG excludes it");
+                checkSelection(shotPath);
             }
         }
         set("sub-visibility","yes");
@@ -862,12 +905,26 @@ private:
         const auto generation = player_.generation();
         const auto epoch = player_.renderEpoch();
         for (int cycle = 0; cycle < 3; ++cycle) {
+            auto *outline = window_.findChild<QWidget *>("viewOutline");
+            const auto end = video_->rect().center() + QPoint(110, 70);
+            if (cycle == 0) {
+                video_->setSelectingZoom(true);
+                QTest::mousePress(video_, Qt::LeftButton);
+                QMouseEvent move(QEvent::MouseMove, end, video_->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(video_, &move);
+            } else if (cycle == 1) {
+                video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
+            }
+            require(outline->isVisible() == (cycle < 2), "exercise recovery during selection, preview and ordinary playback");
             QSignalSpy restored(&player_, &Player::restored);
             player_.setRendererReady(false);
             player_.setRendererReady(true);
             require(until([&] { return restored.count() == 1 && player_.paused() && player_.videoTransformReady()
                 && video_->canCaptureTransform(player_.videoTransformVersion()) && player_.videoRotation() == 180; }),
                 "renderer recovery restores orientation before the confirmed frame");
+            if (cycle == 0) QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
+            require(!outline->isVisible() && !video_->selectingZoom() && !video_->fullViewPreviewActive(),
+                "neither kind of outline survives renderer recovery");
         }
         require(player_.generation() == generation && player_.renderEpoch() == epoch + 3
             && std::abs(player_.position()-position) < .05 && video_->zoomScale() == 2

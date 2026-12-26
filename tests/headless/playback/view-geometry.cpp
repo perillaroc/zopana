@@ -58,6 +58,39 @@ void fullViewBounds()
     check(view.visibleAreaAtFit() == QRectF(259.375, 125, 281.25, 250), "rotated portrait spans only the visible width");
     view.setSizes({1600, 1000}, {1080, 1920});
     check(view.visibleAreaAtFit() == QRectF(518.75, 250, 562.5, 500), "resizing preserves fractional coordinates");
+
+    view.setSizes({1070, 129}, {25, 7838});
+    view.setFocus(.1, {.5, .5});
+    check(view.visibleAreaAtFit().isEmpty(), "a subpixel-wide picture entirely within the window needs no outline");
+    view.moveTo({1070, 50});
+    check(!view.visibleAreaAtFit().isEmpty(), "the same narrow picture is outlined when partly outside");
+}
+
+void restoredPixelEdges()
+{
+    ViewGeometry view;
+    check(view.pictureBounds({1000, 625}).isEmpty(), "no physical picture without a viewport");
+    view.setSizes({800, 500}, {1920, 1080});
+    view.setFocus(3, {.5, .5});
+    view.moveTo({-801, -444});
+    const auto crop = view.pictureBounds({1000, 625});
+    const auto focus = view.focus();
+    view.reset();
+    view.setFocus(3, focus);
+    check(crop == QRect(-1001, -555, 3000, 1688) && view.pictureBounds({1000, 625}) == crop,
+          "a 125% half-pixel edge survives full preview and restore");
+    view.moveTo({-801, -444.000001});
+    check(view.pictureBounds({1000, 625}).height() == 1687, "a real move past the rounding boundary still counts");
+
+    view.reset();
+    view.moveTo({-114, 161});
+    const auto rotated = view.pictureBounds({1200, 750});
+    const QPointF opposite(1, 1);
+    const auto original = opposite - view.focus();
+    view.reset();
+    view.setFocus(1, opposite - original);
+    check(rotated.top() == 242 && view.pictureBounds({1200, 750}) == rotated,
+          "a 150% half-pixel edge survives the 180-degree focus conversion");
 }
 }
 
@@ -65,6 +98,7 @@ void runChecks(const QDir &)
 {
     selectionBounds();
     fullViewBounds();
+    restoredPixelEdges();
     ViewGeometry geometry;
     geometry.setSizes({800, 500}, {1920, 1080});
     check(geometry.canPanBy({1, 0}) && geometry.canPanBy({0, -1}), "both axes can pan at fit");

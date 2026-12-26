@@ -350,9 +350,9 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
         arrows->addWidget(button, direction.row, direction.column);
         connect(button, &QToolButton::clicked, this, [this, delta = direction.delta] { video_.panBy(delta * 12); });
     }
-    auto *center = iconButton("controlCenter", "crosshair", tr("Center Picture"));
-    connect(center, &QToolButton::clicked, &video_, &VideoWidget::centerView);
-    arrows->addWidget(center, 1, 1);
+    centerButton_ = iconButton("controlCenter", "crosshair", tr("Center Picture"));
+    connect(centerButton_, &QToolButton::clicked, &video_, &VideoWidget::centerView);
+    arrows->addWidget(centerButton_, 1, 1);
     panRow->addLayout(arrows);
     panPad_ = new QLabel(tr("Drag to pan · Scroll to zoom"));
     panPad_->setObjectName("controlPanPad");
@@ -480,9 +480,13 @@ void ControlWindow::updateView()
 {
     using Input = VideoWidget::FullViewInput;
     viewReady_ = viewAvailable();
-    if (!viewReady_) cancelPan();
+    const bool canFrame = viewReady_ && !video_.fitOnly();
+    if (!canFrame) cancelPan();
     framingControls_->setEnabled(viewReady_);
-    fullViewButton_->defaultAction()->setEnabled(viewReady_);
+    zoom_->setEnabled(canFrame);
+    centerButton_->setEnabled(canFrame);
+    panPad_->setEnabled(canFrame);
+    fullViewButton_->defaultAction()->setEnabled(canFrame);
     fullViewButton_->setDown(video_.fullViewPreviewActive(Input::ControlMouse) || video_.fullViewPreviewActive(Input::ControlKey));
     const QSignalBlocker blocker(zoom_);
     zoom_->setValue(qRound(video_.zoomScale() * 100));

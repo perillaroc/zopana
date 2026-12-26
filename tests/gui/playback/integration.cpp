@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QPushButton>
@@ -33,6 +34,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
 #include <cmath>
 #include <cstdio>
@@ -318,6 +320,14 @@ public:
         report.require(ids.size() == 2, "two long media for mixed stress");
         player.setVolume(5);
         waitMedia(ids[0], player.generation());
+        const auto checkThreads = [&](bool smallReplay) {
+            int64_t threads = -1;
+            const int expected = smallReplay && QThread::idealThreadCount() > 8 ? 8 : 0;
+            const int result = mpv_get_property(player.handle(), "vd-lavc-threads", MPV_FORMAT_INT64, &threads);
+            report.require(result == 0 && threads == expected,
+                           QString("per-file software decoder threads %1, expected %2").arg(threads).arg(expected));
+        };
+        checkThreads(false);
         QJsonArray samples;
         QSet<GLuint> framebuffers;
         auto *const context = video.context();
@@ -353,6 +363,8 @@ public:
                         "latest cut played with one intro and requested angle");
             report.require(completions.value(prior + 1).isEmpty() && video.context() == context && context->isValid() &&
                            video.defaultFramebufferObject() != 0 && window.videoContextValid(), "no stale completion; viewport has a live framebuffer");
+            if (i < 3) checkThreads(i != 1); // A replay, B first open, A replay.
+            exerciseFraming();
             if (i % 4 == 3) {
                 player.setPaused(true);
                 report.wait([&] { return player.paused(); }, "paused checkpoint");
@@ -381,10 +393,61 @@ public:
                        late["privateMiB"].toDouble() <= early["privateMiB"].toDouble() + 32,
                        "resources bounded after two warm-up checkpoints");
         rebuildContext();
+        checkThreads(true);
+        const auto large = queue.addFiles({file("motion-4k.mp4")}, true);
+        report.require(large.size() == 1, "4K clip follows a small replay");
+        waitMedia(large.first(), player.generation());
+        checkThreads(false);
+        queue.play(large.first());
+        waitMedia(large.first(), player.generation());
+        checkThreads(false);
     }
 
 private:
     QString file(const char *name) const { return fixtures.absoluteFilePath(QString::fromUtf8(name)); }
+    void exerciseFraming()
+    {
+        const auto initial = video.framing();
+        QSignalSpy swaps(&video, &QOpenGLWidget::frameSwapped);
+        auto *const outline = window.findChild<QWidget *>("viewOutline");
+        auto *const reference = window.findChild<QWidget *>("referenceFrameImage");
+        report.require(outline && reference, "framing layers exist");
+        const auto present = [&](bool box, bool pinned) {
+            swaps.clear();
+            video.update();
+            report.wait([&] { return !swaps.isEmpty(); }, "framing state reached a window swap");
+            report.require(outline->isVisible() == box && reference->isVisible() == pinned,
+                           "visible outline and reference match the active framing state");
+        };
+        report.wait([&] { return actions.get(Actions::PinReferenceFrame)->isEnabled(); }, "ready to replace a reference");
+        trigger(Actions::PinReferenceFrame);
+        trigger(Actions::ToggleReferenceFrame);
+        trigger(Actions::PinReferenceFrame);
+        report.require(actions.get(Actions::ToggleReferenceFrame)->isChecked(), "reference replacement keeps the reference on screen");
+        present(false, true);
+        const auto start = video.rect().center();
+        const auto end = start + QPoint(60, 45);
+        video.setSelectingZoom(true);
+        QTest::mousePress(&video, Qt::LeftButton, Qt::NoModifier, start);
+        QMouseEvent move(QEvent::MouseMove, end, video.mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&video, &move);
+        present(true, true);
+        QTest::mouseRelease(&video, Qt::LeftButton, Qt::NoModifier, end);
+        present(false, false);
+        const auto crop = video.framing();
+        report.require(!actions.get(Actions::ClearReferenceFrame)->isEnabled() && video.canUndoSelection()
+            && video.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey) && !video.fullViewOutline().isEmpty(),
+            "selection clears the reference and projects the crop");
+        present(true, false);
+        video.cancelFullViewPreview();
+        present(false, false);
+        report.require(video.framing() == crop, "releasing the full frame restores the selected crop");
+        trigger(Actions::UndoSelection);
+        present(false, false);
+        report.require(video.framing() == initial && !video.canUndoSelection(),
+            "selection undo leaves the original view without an overlay");
+    }
+
     void trigger(Actions::Id id)
     {
         auto *action = actions.get(id);

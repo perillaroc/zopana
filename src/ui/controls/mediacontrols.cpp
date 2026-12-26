@@ -313,7 +313,6 @@ void MediaControls::updateVideoActions()
 {
     captureReady_ = captures_->canCaptureViewport();
     if (!captureReady_) actions_.get(PlayerActions::ZoomToSelection)->setChecked(false);
-    actions_.get(PlayerActions::ZoomToSelection)->setEnabled(captureReady_);
     actions_.get(PlayerActions::CaptureSource)->setEnabled(captureReady_);
     for (auto id : {PlayerActions::CaptureViewport, PlayerActions::CopyViewport})
         actions_.get(id)->setEnabled(captureReady_ || captures_->shownReference());
@@ -323,7 +322,9 @@ void MediaControls::updateVideoActions()
 
 void MediaControls::updateFramingActions()
 {
-    actions_.get(PlayerActions::UndoSelection)->setEnabled(captureReady_ && video_.canUndoSelection());
+    const bool canFrame = captureReady_ && !video_.fitOnly();
+    actions_.get(PlayerActions::ZoomToSelection)->setEnabled(canFrame);
+    actions_.get(PlayerActions::UndoSelection)->setEnabled(canFrame && video_.canUndoSelection());
     auto *toggle = actions_.get(PlayerActions::ToggleReferenceFrame);
     const bool showing = captures_->shownReference() != nullptr;
     toggle->setEnabled(captures_->hasReference() && !video_.fullViewPreviewActive());

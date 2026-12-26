@@ -37,6 +37,10 @@
 | 截图目录 | `capture/directory` | Windows 图片目录的 `zopana` 子目录 |
 | 播放历史及断点策略 | `history/enabled`、`history/resumePolicy` | `false`、`0`（询问；`1` 总是继续，`2` 从头） |
 
+## 队列重播的解码线程 {#replay-threads}
+
+播放器使用软件解码。首次打开时，libmpv 自动选择解码线程数。播放过的队列条目会在内存里记住上次确认的画面尺寸。若长边不超过 1280、短边不超过 720，且 Qt 报告可用逻辑处理器超过 8 个，重播该条目时通过 `loadfile` 单独指定 `vd-lavc-threads=8`，减少反复切换视频时的内存增长。其他情况仍由 libmpv 选择。检测到文件版本改变时清除尺寸记录。尺寸不写入设置或历史文件。
+
 ## 维护翻译 {#translations}
 
 界面文案用英文编写。带 `Q_OBJECT` 的类使用 `tr()`，自由函数使用带固定上下文的 `QCoreApplication::translate()`，静态表用 `QT_TRANSLATE_NOOP` 标记。标识符和快捷键作用域与显示文字分开，项目数量使用 `%n`。

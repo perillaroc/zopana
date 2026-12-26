@@ -241,6 +241,13 @@ void MainWindow::bindPlayback()
         if (auto *handle = windowHandle(); handle && !isFullScreen()) handle->startSystemMove();
     });
     connect(video_, &VideoWidget::viewChanged, this, &MainWindow::updateFraming);
+    connect(video_, &VideoWidget::fitOnlyChanged, this, [this](bool fitOnly) {
+        updatePresentation();
+        if (fitOnly && state_ == Player::State::Loaded)
+            surface_->showOsd("fitOnly", tr("Showing the full frame. Zoom and pan are unavailable."), 5000);
+        else
+            surface_->dismissOsd("fitOnly");
+    });
     connect(video_, &VideoWidget::zoomChanged, this, [this](double scale) {
         surface_->showOsd("zoom", tr("Zoom %1×").arg(scale, 0, 'f', 2));
     });
