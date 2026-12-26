@@ -1,0 +1,45 @@
+param(
+    [Parameter(Mandatory)] [string]$BuildDir,
+    [Parameter(Mandatory)] [string]$FixtureDir,
+    [Parameter(Mandatory)] [string]$ReportDir,
+    [Parameter(Mandatory)] [string]$Revision,
+    [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
+)
+
+$ErrorActionPreference = 'Stop'
+$build = (Resolve-Path -LiteralPath $BuildDir).Path
+$fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
+$exe = Join-Path $build 'zopana_framing_trace.exe'
+$reports = (New-Item -ItemType Directory -Path $ReportDir).FullName
+$env:PATH = "$QtRoot/bin;$env:PATH"
+$env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
+$env:QT_SCALE_FACTOR_ROUNDING_POLICY = 'PassThrough'
+$env:QT_SCALE_FACTOR = '1'
+
+$inputs = foreach ($path in $exe, "$build/libmpv-2.dll", "$fixtures/grid.mp4", "$fixtures/motion-4k.mp4") {
+    [ordered]@{ name = Split-Path -Leaf $path; sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
+}
+[ordered]@{
+    revision = $Revision
+    time = (Get-Date).ToString('o')
+    inputs = $inputs
+    graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentRefreshRate)
+} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$reports/environment.json" -Encoding utf8
+
+$lock = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
+try {
+    if (!$lock.WaitOne(0)) { throw 'Another desktop validation is active.' }
+    try {
+        foreach ($media in 'grid', '4k') {
+            foreach ($panel in 'hidden', 'open') {
+                $output = Join-Path $reports "$media-$panel"
+                & $exe $fixtures $output $media $panel 2>&1 | Out-File -LiteralPath "$output.log" -Encoding utf8
+                if ($LASTEXITCODE) {
+                    Get-Content -LiteralPath "$output.log" -Tail 15
+                    throw "$media-$panel failed ($LASTEXITCODE)"
+                }
+                Write-Output "PASS $media-$panel"
+            }
+        }
+    } finally { $lock.ReleaseMutex() }
+} finally { $lock.Dispose() }

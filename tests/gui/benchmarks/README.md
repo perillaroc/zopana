@@ -1,5 +1,16 @@
 # 播放性能对照
 
+## 画面取景
+
+使用[测试环境](../../README.md)中的 Release 构建和基础素材库，在已解锁的桌面串行运行。单独构建测量程序，每次使用新目录。`Revision` 填写构建这份程序时的提交，切换源码后比较旧程序时也沿用原值。
+
+```powershell
+cmake --build $build --target zopana_framing_trace
+& ./tests/gui/benchmarks/run-framing.ps1 -BuildDir $build -FixtureDir $fixtures -QtRoot $qt -Revision (git rev-parse HEAD) -ReportDir "$build/reports/framing-1"
+```
+
+每次启动使用独立配置和静音的正式主窗，初始大小为 960 × 640 逻辑像素。分别暂停网格片、播放 4K 样片，并各测 F7 收起和显示「缩放与平移」页。保留 `environment.json` 中的构建标识、文件哈希与驱动信息，以及四个目录下的 `results.json`。比较前核对 Qt、libmpv、实际解码器、渲染器、刷新率、窗口 DPI、有效 DPR 和视频区物理尺寸。
+
 ## 主窗口拖边缩放
 
 在[测试环境](../../README.md)中单独构建 `zopana_resize_trace`。它复用播放器的主窗口和会话，使用新的配置和历史目录，静音启动。这个工具需要交互操作，默认构建和 CTest 不运行。以下示例在仓库根目录执行，沿用构建时的 `$build`、`$qt` 和 `$fixtures`。
