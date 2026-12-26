@@ -621,10 +621,12 @@ struct Probe
         video->resetView();
         prime(1.04);
         const auto fit = viewport();
+        actions->get(Id::SaveView2)->trigger();
         video->restoreView(8, {.505, .46});
         prime(.96);
         player.seek(1);
         at(1, "seek to the green marker and establish an undo point");
+        actions->get(Id::SaveView1)->trigger();
         const auto green = viewport();
         check(greenMarker(green).isValid() && green.size() == video->framing().viewportPixels
             && video->zoomScale() == 8 && player.canUndoSeek(), "the 90-degree 8× crop contains the green marker");
@@ -653,6 +655,11 @@ struct Probe
         const auto blue = viewport();
         check(!blue.isNull() && blue != green && !greenMarker(blue).isValid(),
             "the next frame differs from the pinned green-marker frame");
+
+        const auto beforeRecall = requests.size();
+        actions->get(Id::RecallView1)->trigger();
+        check(requests.size() == beforeRecall && viewport() == blue && player.paused() && near(player.position(), 1.04)
+            && toggle->isEnabled(), "recall after a step shows the new marker and preserves the unchanged reference");
 
         // Keep testing the reference lifecycle even if the desktop denies clipboard access.
         QStringList clipboardFailures;
@@ -765,6 +772,16 @@ struct Probe
         pin->trigger();
         toggle->trigger();
         check(visible() && viewport() == blue, "explicit repinning works after selection undo");
+        QSignalSpy invalidated(captures, &CaptureService::referenceInvalidated);
+        actions->get(Id::SaveView1)->trigger();
+        actions->get(Id::RecallView1)->trigger();
+        check(visible() && viewport() == blue && invalidated.isEmpty(), "saving or recalling the same view retains a shown reference");
+        actions->get(Id::RecallView2)->trigger();
+        check(noReference() && invalidated.size() == 1 && viewport() == fit, "changing the visible crop invalidates the reference once");
+        actions->get(Id::RecallView1)->trigger();
+        check(noReference() && viewport() == blue && invalidated.size() == 1, "recalling the crop shows the current frame only");
+        pin->trigger();
+        toggle->trigger();
         player.setPaused(false);
         check(until([&] { return !player.paused() && player.position() > 1.16; }) && visible() && viewport() == blue,
             "live playback advances while the pinned frame remains visible");

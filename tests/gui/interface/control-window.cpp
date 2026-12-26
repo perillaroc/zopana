@@ -142,6 +142,8 @@ public:
         require(until([&] { return zoom()->isEnabled() && player_.videoRotation() == 90; })
             && video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5, .5),
             "a new process starts at 1× centered with the saved 90° rotation");
+        require(!video_->hasSavedView(VideoWidget::ViewSlot::First) && !video_->hasSavedView(VideoWidget::ViewSlot::Second),
+                "saved views do not persist across processes");
         require(!action(Id::UndoSelection)->isEnabled() && !video_->canUndoSelection(),
                 "selection undo is never restored across processes");
         require(action(Id::ZoomToSelection)->shortcut() == QKeySequence(Qt::Key_Z)
@@ -545,10 +547,26 @@ private:
             && loopB->accessibleDescription().contains(PlaybackDialogs::timestamp(b)); })
             && player_.paused() && near(player_.position(), b, .001) && !label("controlLoopNotice")->isVisible(),
             "valid B shows milliseconds on the endpoint button and preserves the paused frame");
+        const auto priorView = video_->framing();
+        action(Id::SaveView1)->trigger();
+        video_->restoreView(2, {.7, .5});
+        action(Id::SaveView2)->trigger();
+        QSignalSpy requests(&player_, &Player::requestSubmitted);
+        action(Id::RecallView1)->trigger();
+        require(video_->framing() == priorView && requests.isEmpty() && player_.paused() && player_.loopActive()
+            && loopTime("controlSetA") == PlaybackDialogs::timestamp(a) && loopTime("controlSetB") == PlaybackDialogs::timestamp(b),
+            "in both input modes, recalling a paused view leaves both loop points alone");
         require(small_->grab().save(output_.filePath(mode == Id::FeatureMode ? "playback.png" : "playback-standard.png")), "save playback tab evidence");
         play->click();
         require(osd->isVisible() && osd->text() == QStringLiteral("继续播放"), "play replaces the loop notice with the resume action");
         require(until([&] { return !player_.paused() && player_.position() < b - 1; }), "resuming from the small window plays the A–B interval");
+        requests.clear();
+        action(Id::RecallView2)->trigger();
+        const double playingAt = player_.position();
+        require(video_->zoomScale() == 2 && requests.isEmpty() && player_.loopActive() && !player_.paused()
+            && until([&] { return player_.position() > playingAt; }), "playing recall issues no command and the loop keeps running");
+        action(Id::RecallView1)->trigger();
+        video_->clearSavedViews();
         play->click();
         require(until([&] { return player_.paused(); }), "pause again from the small window");
         loopA->click();
@@ -707,6 +725,26 @@ private:
         video_->zoomSteps(1);
         require(!go->isEnabled() && !video_->canUseSavedViews() && until([&] { return video_->canUseSavedViews() && go->isEnabled(); }),
                 "wait for the end of animated zoom");
+        const auto normal = window_.size();
+        window_.resize(770, 560);
+        for (int angle : {90, 180, 270, 0}) {
+            action(Id::RotateNext)->trigger();
+            require(until([&] { return player_.videoRotation() == angle && action(Id::RecallView2)->isEnabled(); }),
+                    "wait for the new orientation before recalling");
+            video_->resetView();
+            action(Id::RecallView2)->trigger();
+            require(video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.74, .53),
+                    "restore the unrotated content point at every angle in a resized window");
+        }
+        window_.resize(normal);
+        activate(&window_);
+        action(Id::Fullscreen)->trigger();
+        require(until([&] { return window_.isFullScreen() && video_->canUseSavedViews(); }), "saved views available fullscreen");
+        video_->resetView();
+        action(Id::RecallView2)->trigger();
+        require(video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.74, .53), "fullscreen preserves a saved focus");
+        action(Id::Fullscreen)->trigger();
+        require(until([&] { return !window_.isFullScreen(); }), "leave fullscreen after recall");
         video_->clearSavedViews();
         video_->resetView();
         small_->close();
@@ -785,7 +823,14 @@ private:
             player_.seekFrom(origin + 3, origin);
             require(until([&] { return !player_.seekInProgress() && undoSeek->isEnabled()
                 && near(player_.position(), origin + 3); }), "record a seek before changing the view");
+            action(Id::SaveView1)->trigger();
             selectAround(center);
+            action(Id::SaveView2)->trigger();
+            const auto selectedView = video_->framing();
+            action(Id::RecallView1)->trigger();
+            require(fitted() && undo->isEnabled() && undoSeek->isEnabled(), "recall does not consume either undo record");
+            action(Id::RecallView2)->trigger();
+            require(video_->framing() == selectedView, "return to the selection at the current time");
             require(undo->isEnabled() && undoSeek->isEnabled(), "both independent undo actions are enabled");
             const auto detail = video_->framing();
             const auto returnInTime = [&] {
@@ -805,6 +850,9 @@ private:
         selectAround(center);
         QTest::keyClick(video_, Qt::Key_R);
         require(fitted() && undo->isEnabled(), "R still fits the video without consuming selection undo");
+        action(Id::RecallView2)->trigger();
+        require(!fitted() && undo->isEnabled(), "R retains the saved selection and its independent undo");
+        video_->resetView();
     }
 
     void framing()
@@ -1007,6 +1055,8 @@ private:
                 "audio leaves both hold-to-fit inputs disabled");
         require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled(),
                 "audio disables selection in both windows");
+        require(!video_->hasSavedView(VideoWidget::ViewSlot::First) && !video_->hasSavedView(VideoWidget::ViewSlot::Second),
+                "saved views do not persist across processes");
         require(!action(Id::UndoSelection)->isEnabled() && !video_->canUndoSelection(), "switching files clears selection undo");
         auto *play = button("controlPlayPause");
         require(!play->isVisible(), "the framing tab has no shared playback row");
@@ -1247,6 +1297,7 @@ private:
         QTest::keyRelease(video_, Qt::Key_W);
         video_->restoreView(8, focus);
 
+        action(Id::SaveView1)->trigger();
         const auto other = queue_->addFiles({fixtures_.filePath("grid.mp4")}, false).value(0);
         QTest::keyPress(video_, Qt::Key_W);
         queue_->play(other);
@@ -1254,6 +1305,9 @@ private:
                 "switching clips inherits the pre-preview framing");
         QTest::keyRelease(video_, Qt::Key_W);
         require(unchanged(), "an old shortcut release leaves the new clip alone");
+        require(!action(Id::RecallView1)->isEnabled() && !video_->hasSavedView(VideoWidget::ViewSlot::First),
+                "inheriting the crop does not copy a saved position");
+        action(Id::SaveView2)->trigger();
 
         auto preferences = session_.preferences();
         preferences.resetViewOnOpen = true;
@@ -1266,14 +1320,22 @@ private:
                 "Fit on open resets a clip change during a mouse hold");
         QTest::mouseRelease(hold, Qt::LeftButton);
         require(fitted(), "the old mouse release leaves the new clip at fit");
+        require(!action(Id::RecallView2)->isEnabled() && !video_->hasSavedView(VideoWidget::ViewSlot::Second),
+                "opening at fit clears saved positions too");
 
         video_->restoreView(8, focus);
+        action(Id::SaveView1)->trigger();
         QTest::mousePress(hold, Qt::LeftButton);
         player_.setRendererReady(false);
+        require(!action(Id::RecallView1)->isEnabled() && !action(Id::SaveView2)->isEnabled(),
+                "saved views are unavailable during recovery");
         require(unchanged() && !hold->isDown() && !hold->isEnabled(), "renderer recovery clears the preview");
         player_.setRendererReady(true);
         require(until([&] { return hold->isEnabled(); }) && unchanged(), "the recovered renderer shows the saved framing");
         QTest::mouseRelease(hold, Qt::LeftButton);
+        video_->resetView();
+        action(Id::RecallView1)->trigger();
+        require(unchanged(), "renderer recovery preserves the saved position independently of current framing");
         video_->resetView();
         video_->setSelectingZoom(true);
         const auto center = video_->rect().center();
@@ -1284,10 +1346,18 @@ private:
         QTest::mousePress(hold, Qt::LeftButton);
         player_.stop();
         require(!video_->canUndoSelection() && !action(Id::UndoSelection)->isEnabled(), "stopping clears selection undo");
+        require(!video_->hasSavedView(VideoWidget::ViewSlot::First) && !video_->hasSavedView(VideoWidget::ViewSlot::Second),
+                "stop discards both saved views");
         require(!hold->isDown() && !hold->isEnabled() && unchanged(), "stopping clears the preview and disables the control");
         QTest::mouseRelease(hold, Qt::LeftButton);
         preferences.resetViewOnOpen = false;
         require(session_.applyPreferences(preferences) && unchanged(), "retain the 8× framing before exiting with inheritance enabled");
+        queue_->play(ids_[0]);
+        require(until([&] { return action(Id::SaveView1)->isEnabled() && player_.itemId() == ids_[0]; })
+            && !action(Id::RecallView1)->isEnabled() && !action(Id::RecallView2)->isEnabled(),
+            "reopening the same video after stop starts with both positions empty");
+        action(Id::SaveView1)->trigger();
+        require(action(Id::RecallView1)->isEnabled(), "exit with a filled position to test restart isolation");
     }
 
     QDir fixtures_, output_;
