@@ -115,6 +115,8 @@ public:
         require(until([&] { return zoom()->isEnabled() && player_.videoRotation() == 90; })
             && video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5, .5),
             "a new process starts at 1× centered with the saved 90° rotation");
+        require(!action(Id::UndoSelection)->isEnabled() && !video_->canUndoSelection(),
+                "selection undo is never restored across processes");
         window_.close();
         player_.shutdown();
     }
@@ -529,6 +531,10 @@ private:
     {
         auto *menu = window_.findChild<QMenu *>("pictureMenu");
         auto *select = action(Id::ZoomToSelection);
+        auto *undo = action(Id::UndoSelection);
+        auto *undoButton = button("controlUndoSelection");
+        require(menu->actions().contains(undo) && undoButton->defaultAction() == undo && !undo->isEnabled()
+            && !undoButton->icon().isNull(), "the picture menu and F7 share the initially disabled selection undo");
         auto *outline = window_.findChild<QWidget *>("viewOutline");
         video_->resetView();
         const auto before = video_->framing();
@@ -569,8 +575,9 @@ private:
         select->trigger();
         video_->cancelInput();
         selectAround(center);
-        video_->undoSelection();
-        require(!video_->canUndoSelection() && video_->framing() == first && video_->viewFocus() == firstFocus,
+        require(undoButton->isEnabled(), "selection undo is enabled in F7");
+        undoButton->click();
+        require(!video_->canUndoSelection() && !undo->isEnabled() && video_->framing() == first && video_->viewFocus() == firstFocus,
                 "undo returns to the first detail after preview, cancellation, a click and a no-op");
         video_->undoSelection();
         require(video_->framing() == first, "there is no second undo");
@@ -582,10 +589,37 @@ private:
         selectAround(center);
         require(changes.isEmpty() && player_.paused() && near(player_.position(), time, .001),
                 "a centered selection at 8x leaves the view and paused frame untouched");
-        video_->undoSelection();
+        undo->trigger();
         require(video_->zoomScale() == 8 && video_->viewFocus() == oldFocus && !video_->canUndoSelection(),
                 "undo also restores a same-scale recentering at 8x");
         video_->resetView();
+
+        auto *undoSeek = action(Id::UndoSeek);
+        for (bool seekFirst : {true, false}) {
+            const auto origin = player_.position();
+            player_.seekFrom(origin + 3, origin);
+            require(until([&] { return !player_.seekInProgress() && undoSeek->isEnabled()
+                && near(player_.position(), origin + 3); }), "record a seek before changing the view");
+            selectAround(center);
+            require(undo->isEnabled() && undoSeek->isEnabled(), "both independent undo actions are enabled");
+            const auto detail = video_->framing();
+            const auto returnInTime = [&] {
+                undoSeek->trigger();
+                require(until([&] { return !player_.seekInProgress() && !undoSeek->isEnabled()
+                    && near(player_.position(), origin); }), "undo the seek and return to the paused time");
+            };
+            if (seekFirst) {
+                returnInTime();
+                require(undo->isEnabled() && video_->framing() == detail, "seek undo preserves selection undo and framing");
+            }
+            undo->trigger();
+            require(video_->framing() == before && !undo->isEnabled() && undoSeek->isEnabled() != seekFirst
+                && near(player_.position(), seekFirst ? origin : origin + 3), "selection undo leaves seek history and time untouched");
+            if (!seekFirst) returnInTime();
+        }
+        selectAround(center);
+        QTest::keyClick(video_, Qt::Key_R);
+        require(fitted() && undo->isEnabled(), "R still fits the video without consuming selection undo");
     }
 
     void framing()
@@ -788,6 +822,7 @@ private:
                 "audio leaves both hold-to-fit inputs disabled");
         require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled(),
                 "audio disables selection in both windows");
+        require(!action(Id::UndoSelection)->isEnabled() && !video_->canUndoSelection(), "switching files clears selection undo");
         auto *play = button("controlPlayPause");
         require(!play->isVisible(), "the framing tab has no shared playback row");
         tabs()->setCurrentIndex(0);
@@ -1038,8 +1073,16 @@ private:
         player_.setRendererReady(true);
         require(until([&] { return hold->isEnabled(); }) && unchanged(), "the recovered renderer shows the saved framing");
         QTest::mouseRelease(hold, Qt::LeftButton);
+        video_->resetView();
+        video_->setSelectingZoom(true);
+        const auto center = video_->rect().center();
+        QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, center - QPoint(40, 40));
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, center + QPoint(40, 40));
+        require(action(Id::UndoSelection)->isEnabled(), "a selection is available to undo before stopping");
+        video_->restoreView(8, focus);
         QTest::mousePress(hold, Qt::LeftButton);
         player_.stop();
+        require(!video_->canUndoSelection() && !action(Id::UndoSelection)->isEnabled(), "stopping clears selection undo");
         require(!hold->isDown() && !hold->isEnabled() && unchanged(), "stopping clears the preview and disables the control");
         QTest::mouseRelease(hold, Qt::LeftButton);
         preferences.resetViewOnOpen = false;

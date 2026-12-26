@@ -1363,6 +1363,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
         <translation>框选放大</translation>
     </message>
     <message>
+        <source>Undo Selection Zoom</source>
+        <translation>撤销取景</translation>
+    </message>
+    <message>
         <source>Ascending</source>
         <translation>正序</translation>
     </message>
@@ -1397,6 +1401,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <message>
         <source>Drag a rectangle on the video to zoom in. Press Esc to cancel.</source>
         <translation>在视频上拖出矩形来放大，按 Esc 取消。</translation>
+    </message>
+    <message>
+        <source>Return to the view before the last selection</source>
+        <translation>回到上次框选放大前的取景</translation>
     </message>
     <message>
         <source>Hold to view the full frame. Release to return to your previous view</source>

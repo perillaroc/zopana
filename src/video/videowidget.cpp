@@ -80,8 +80,10 @@ void VideoWidget::setVideoSize(QSize displaySize, int rotation)
     bufferHasFrame_ = false;
     view_.setSizes(size(), displaySize_);
     if (rotationChanged) view_.setFocus(view_.scale(), rotatedFocus(focus, rotation_));
-    if (displaySize_.isEmpty())
+    if (displaySize_.isEmpty()) {
         hasFrame_ = false;
+        selectionUndo_.reset();
+    }
     emit viewChanged();
     update();
 }

@@ -369,6 +369,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     padLayout->addWidget(panPad_, 1);
     auto *viewTools = new QHBoxLayout;
     viewTools->addWidget(actionButton(actions, Id::ZoomToSelection, "controlZoomToSelection"));
+    viewTools->addWidget(actionButton(actions, Id::UndoSelection, "controlUndoSelection"));
     viewTools->addStretch();
     viewTools->addWidget(fullViewButton_);
     padLayout->addLayout(viewTools);

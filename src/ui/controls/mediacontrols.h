@@ -22,7 +22,7 @@ public:
     void setCaptureDirectory(const QString &directory);
 private:
     void updateVideoActions();
-    void updateReferenceActions();
+    void updateFramingActions();
     void updateReferenceDisplay();
     void updateFrameActions();
     void updateLoopActions();

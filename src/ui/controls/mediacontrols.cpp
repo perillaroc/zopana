@@ -94,6 +94,7 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         surface_.showOsd("media", tr("A–B loop cleared"));
     });
     connect(action(PlayerActions::CaptureSource), &QAction::triggered, captures_, &CaptureService::source);
+    connect(action(PlayerActions::UndoSelection), &QAction::triggered, &video_, &VideoWidget::undoSelection);
     auto *select = action(PlayerActions::ZoomToSelection);
     connect(select, &QAction::triggered, this, [this, select](bool checked) {
         if (checked) {
@@ -153,14 +154,14 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(&player_, &Player::videoTransformChanged, this, queueRefresh);
     connect(&player_, &Player::seekableChanged, this, queueRefresh);
     connect(&player_, &Player::seekActivityChanged, this, &MediaControls::updateFrameActions);
-    connect(&player_, &Player::seekActivityChanged, this, &MediaControls::updateReferenceActions);
+    connect(&player_, &Player::seekActivityChanged, this, &MediaControls::updateFramingActions);
     connect(&player_, &Player::pausedChanged, this, &MediaControls::updateFrameActions);
     connect(&player_, &Player::seekActivityChanged, this, &MediaControls::updateLoopActions);
     connect(&player_, &Player::durationChanged, this, &MediaControls::updateLoopActions);
     connect(&player_, &Player::audioAvailableChanged, this, &MediaControls::updateLoopActions);
     connect(&player_, &Player::mediaChanged, this, &MediaControls::updateVideoActions);
     connect(&player_, &Player::videoTransformChanged, this, &MediaControls::updateVideoActions);
-    connect(&video_, &VideoWidget::viewChanged, this, &MediaControls::updateReferenceActions);
+    connect(&video_, &VideoWidget::viewChanged, this, &MediaControls::updateFramingActions);
     connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
         if (captures_->canCaptureViewport() != captureReady_) updateVideoActions();
     });
@@ -317,11 +318,12 @@ void MediaControls::updateVideoActions()
     for (auto id : {PlayerActions::CaptureViewport, PlayerActions::CopyViewport})
         actions_.get(id)->setEnabled(captureReady_ || captures_->shownReference());
     updateFrameActions();
-    updateReferenceActions();
+    updateFramingActions();
 }
 
-void MediaControls::updateReferenceActions()
+void MediaControls::updateFramingActions()
 {
+    actions_.get(PlayerActions::UndoSelection)->setEnabled(captureReady_ && video_.canUndoSelection());
     auto *toggle = actions_.get(PlayerActions::ToggleReferenceFrame);
     const bool showing = captures_->shownReference() != nullptr;
     toggle->setEnabled(captures_->hasReference() && !video_.fullViewPreviewActive());
