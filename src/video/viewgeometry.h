@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointF>
+#include <QRectF>
 #include <QSizeF>
 
 #include <algorithm>
@@ -35,6 +36,20 @@ public:
         viewport_ = viewport;
         display_ = display;
         placeAtFocus();
+    }
+
+    // Both rectangles use widget-local logical pixels in the displayed orientation.
+    // A saved focus can be outside the picture, so project the actual visible edges.
+    QRectF visibleAreaAtFit() const
+    {
+        if (!valid()) return {};
+        const QRectF viewport(QPointF{}, viewport_);
+        const QRectF picture(topLeft_, frameSize());
+        const auto visible = viewport.intersected(picture);
+        if (visible.isEmpty() || visible == picture) return {};
+        const auto fitSize = picture.size() / scale_;
+        const auto fitOrigin = viewport.center() - QPointF(fitSize.width(), fitSize.height()) / 2;
+        return {fitOrigin + (visible.topLeft() - topLeft_) / scale_, visible.size() / scale_};
     }
 
     void setFocus(double scale, QPointF focus)

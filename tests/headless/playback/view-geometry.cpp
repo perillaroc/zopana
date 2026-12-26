@@ -2,8 +2,37 @@
 #include "video/viewgeometry.h"
 #include "ui/window/windowsizing.h"
 
+namespace {
+void fullViewBounds()
+{
+    ViewGeometry view;
+    check(view.visibleAreaAtFit().isEmpty(), "no outline without a valid picture");
+    view.setSizes({800, 500}, {1920, 1080});
+    check(view.visibleAreaAtFit().isEmpty(), "a fitted landscape picture has no outline");
+    view.setFocus(2, {.5, .5});
+    check(view.visibleAreaAtFit() == QRectF(200, 125, 400, 250), "whole viewport projects into the fit picture");
+    view.setFocus(1, {.5, .5});
+    view.moveTo({100, 0});
+    check(view.visibleAreaAtFit() == QRectF(0, 25, 700, 450), "exclude both letterbox and exposed margin");
+    view.setFocus(.1, {.5, .5});
+    check(view.visibleAreaAtFit().isEmpty(), "no outline when zoomed out and entirely visible");
+    view.moveTo({1e5, 1e5});
+    check(view.visibleAreaAtFit() == QRectF(0, 25, 160, 160), "small picture clipped at two edges");
+    view.setFocus(8, {.5, .5});
+    view.moveTo({-1e5, -1e5});
+    check(view.visibleAreaAtFit() == QRectF(798, 473, 2, 2), "two-pixel corner at maximum zoom");
+
+    view.setSizes({800, 500}, {1080, 1920});
+    view.setFocus(2, {.5, .5});
+    check(view.visibleAreaAtFit() == QRectF(259.375, 125, 281.25, 250), "rotated portrait spans only the visible width");
+    view.setSizes({1600, 1000}, {1080, 1920});
+    check(view.visibleAreaAtFit() == QRectF(518.75, 250, 562.5, 500), "resizing preserves fractional coordinates");
+}
+}
+
 void runChecks(const QDir &)
 {
+    fullViewBounds();
     ViewGeometry geometry;
     geometry.setSizes({800, 500}, {1920, 1080});
     check(geometry.canPanBy({1, 0}) && geometry.canPanBy({0, -1}), "both axes can pan at fit");
