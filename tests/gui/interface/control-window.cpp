@@ -307,6 +307,8 @@ private:
         auto *toggle = action(Id::ControlWindowToggle);
         auto *toolbar = window_.findChild<QToolButton *>("controlWindowButton");
         auto *view = window_.findChild<QMenu *>("windowMenu");
+        require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled(),
+                "selection requires a video frame");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "the hold action and button are disabled before video is available");
         require(small_->isWindow() && !small_->isVisible() && view->actions().contains(toggle) && toolbar->defaultAction() == toggle
@@ -535,6 +537,22 @@ private:
         auto *right = button("panRight");
         auto *left = button("panLeft");
         auto *pad = small_->findChild<QWidget *>("controlPanPad");
+        auto *select = button("controlZoomToSelection");
+        auto *region = action(Id::ZoomToSelection);
+        require(select->defaultAction() == region && !select->icon().isNull() && select->isEnabled()
+            && window_.findChild<QMenu *>("pictureMenu")->actions().contains(region),
+            "the picture menu and F7 share the zoom selection action");
+        require(until([&] { return select->isVisible() && select->isEnabled() && video_->canCapture(); }),
+                "the selection button is ready");
+        QTest::mouseClick(select, Qt::LeftButton);
+        require(until([&] { return video_->hasFocus() && video_->selectingZoom(); }),
+                "the video has focus after clicking selection in F7");
+        require(video_->selectingZoom() && select->isChecked() && video_->cursor().shape() == Qt::CrossCursor,
+                "selection remains armed when focus returns from F7");
+        QTest::mouseClick(video_, Qt::LeftButton);
+        require(!region->isChecked() && !video_->selectingZoom() && video_->cursor().shape() != Qt::CrossCursor,
+                "a click consumes the one-shot selection and restores the cursor");
+        activate(small_);
         button("controlFit")->click();
         require(fitted() && right->isEnabled() && left->isEnabled() && button("panUp")->isEnabled()
             && button("panDown")->isEnabled() && pad->isEnabled(), "all pan directions are available at 1×");
@@ -704,6 +722,8 @@ private:
             && !zoom()->isEnabled() && !pad->isEnabled() && emptyLoop(), "switching to audio cancels the gesture and clears framing and loop state");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "audio leaves both hold-to-fit inputs disabled");
+        require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled(),
+                "audio disables selection in both windows");
         auto *play = button("controlPlayPause");
         require(!play->isVisible(), "the framing tab has no shared playback row");
         tabs()->setCurrentIndex(0);

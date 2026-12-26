@@ -37,6 +37,8 @@ public:
     void setVideoSize(QSize displaySize, int rotation = 0);
     void setVideoTransform(std::optional<quint64> version);
     void restoreView(double scale, QPointF focus);
+    bool selectingZoom() const { return selectingZoom_; }
+    void setSelectingZoom(bool active);
     bool beginFullViewPreview(FullViewInput input);
     void endFullViewPreview(FullViewInput input);
     void cancelFullViewPreview();
@@ -64,6 +66,7 @@ signals:
     void windowMoveRequested();
     void zoomChanged(double scale);
     void viewChanged();
+    void zoomSelectionChanged();
 
 protected:
     void initializeGL() override;
@@ -118,7 +121,8 @@ private:
     QPointF zoomPointer_;
     double zoomTarget_ = 1;
     InputMode inputMode_ = InputMode::Feature;
-    enum class DragTarget { None, Picture, Window };
+    enum class DragTarget { None, Picture, Window, Selection };
+    bool selectingZoom_ = false;
     DragTarget dragTarget_ = DragTarget::None;
     bool suppressRelease_ = false;
     QPointF dragPosition_;

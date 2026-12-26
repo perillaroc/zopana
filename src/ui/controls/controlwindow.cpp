@@ -367,7 +367,11 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     fullViewButton_->installEventFilter(this);
     auto *padLayout = new QVBoxLayout;
     padLayout->addWidget(panPad_, 1);
-    padLayout->addWidget(fullViewButton_, 0, Qt::AlignRight);
+    auto *viewTools = new QHBoxLayout;
+    viewTools->addWidget(actionButton(actions, Id::ZoomToSelection, "controlZoomToSelection"));
+    viewTools->addStretch();
+    viewTools->addWidget(fullViewButton_);
+    padLayout->addLayout(viewTools);
     panRow->addLayout(padLayout, 1);
 
     auto *referenceRow = controlRow(*rows, 2, tr("Reference Frame"));

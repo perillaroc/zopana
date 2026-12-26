@@ -94,6 +94,25 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         surface_.showOsd("media", tr("A–B loop cleared"));
     });
     connect(action(PlayerActions::CaptureSource), &QAction::triggered, captures_, &CaptureService::source);
+    auto *select = action(PlayerActions::ZoomToSelection);
+    connect(select, &QAction::triggered, this, [this, select](bool checked) {
+        if (checked) {
+            window_.activateWindow();
+            video_.setFocus(Qt::ShortcutFocusReason);
+            if (!video_.hasFocus()) return;
+        }
+        video_.setSelectingZoom(checked);
+        select->setChecked(video_.selectingZoom());
+    });
+    // When invoked from F7, arm only after the native window activation has settled.
+    connect(qApp, &QApplication::focusChanged, this, [this, select](QWidget *, QWidget *now) {
+        if (now != &video_ || !video_.hasFocus() || !select->isChecked() || video_.selectingZoom()) return;
+        video_.setSelectingZoom(select->isEnabled());
+        select->setChecked(video_.selectingZoom());
+    }, Qt::QueuedConnection);
+    connect(&video_, &VideoWidget::zoomSelectionChanged, this, [this, select] {
+        select->setChecked(video_.selectingZoom());
+    });
     connect(action(PlayerActions::CaptureViewport), &QAction::triggered, captures_, &CaptureService::viewport);
     connect(action(PlayerActions::CopyViewport), &QAction::triggered, this, [this] {
         const auto image = captures_->viewportImage();
@@ -292,6 +311,8 @@ void MediaControls::refresh()
 void MediaControls::updateVideoActions()
 {
     captureReady_ = captures_->canCaptureViewport();
+    if (!captureReady_) actions_.get(PlayerActions::ZoomToSelection)->setChecked(false);
+    actions_.get(PlayerActions::ZoomToSelection)->setEnabled(captureReady_);
     actions_.get(PlayerActions::CaptureSource)->setEnabled(captureReady_);
     for (auto id : {PlayerActions::CaptureViewport, PlayerActions::CopyViewport})
         actions_.get(id)->setEnabled(captureReady_ || captures_->shownReference());

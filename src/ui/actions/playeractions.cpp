@@ -155,7 +155,8 @@ constexpr Definition definitions[] = {
     {"tracks.languageSettings", QT_TRANSLATE_NOOP("PlayerActions", "Preferred Language Settings…"), ""},
     {"window.opacity.up", QT_TRANSLATE_NOOP("PlayerActions", "Increase Window Opacity"), ""},
     {"window.opacity.down", QT_TRANSLATE_NOOP("PlayerActions", "Decrease Window Opacity"), ""},
-    {"window.opacity.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Toggle Full Opacity"), ""}
+    {"window.opacity.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Toggle Full Opacity"), ""},
+    {"view.zoomToSelection", QT_TRANSLATE_NOOP("PlayerActions", "Zoom to Selection"), "zoom-selection"}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -235,6 +236,10 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     };
     view(PlayPause, {QKeySequence(Qt::Key_Space)});
     view(ResetView, {QKeySequence(Qt::Key_R)});
+    view(ZoomToSelection, {});
+    get(ZoomToSelection)->setCheckable(true);
+    get(ZoomToSelection)->setEnabled(false);
+    get(ZoomToSelection)->setToolTip(tr("Drag a rectangle on the video to zoom in. Press Esc to cancel."));
     view(HoldFullView, {});
     get(HoldFullView)->setEnabled(false);
     get(HoldFullView)->setStatusTip(tr("Hold to view the full frame. Release to return to your previous view"));

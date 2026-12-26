@@ -89,6 +89,7 @@ void VideoWidget::setVideoSize(QSize displaySize, int rotation)
 void VideoWidget::setVideoTransform(std::optional<quint64> version)
 {
     if (videoTransform_ == version) return;
+    setSelectingZoom(false);
     videoTransform_ = version;
     paintedTransform_.reset();
     if (version) bufferHasFrame_ = false;
@@ -163,11 +164,28 @@ void VideoWidget::cancelGestures()
     zoomTimer_.stop();
     dragTarget_ = DragTarget::None;
     suppressRelease_ = false;
+    setSelectingZoom(false);
+}
+
+void VideoWidget::setSelectingZoom(bool active)
+{
+    if (selectingZoom_ == active) return;
+    if (active) {
+        if (!videoTransform_ || !canCaptureTransform(*videoTransform_) || gestureActive()) return;
+        cancelFullViewPreview();
+        zoomTimer_.stop();
+        setCursor(Qt::CrossCursor);
+    } else {
+        if (dragTarget_ == DragTarget::Selection) dragTarget_ = DragTarget::None;
+        unsetCursor();
+    }
+    selectingZoom_ = active;
+    emit zoomSelectionChanged();
 }
 
 bool VideoWidget::cancelInput()
 {
-    const bool active = gestureActive() || fullViewPreview_.has_value();
+    const bool active = gestureActive() || selectingZoom_ || fullViewPreview_.has_value();
     cancelFullViewPreview();
     cancelGestures();
     return active;
@@ -291,6 +309,12 @@ void VideoWidget::advanceZoom()
 void VideoWidget::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::RightButton) cancelGestures();
+    if (selectingZoom_ && event->button() == Qt::LeftButton) {
+        dragTarget_ = DragTarget::Selection;
+        dragPosition_ = event->position();
+        event->accept();
+        return;
+    }
     const bool pan = usesPictureControls(event->modifiers());
     if (event->button() != Qt::LeftButton || (pan && (!hasFrame_ || !view_.valid()))) {
         QOpenGLWidget::mousePressEvent(event);
@@ -316,7 +340,7 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
     }
     if (dragTarget_ == DragTarget::Picture)
         dragTo(event->position());
-    else if (!withinClickDistance(event->position())) {
+    else if (dragTarget_ == DragTarget::Window && !withinClickDistance(event->position())) {
         dragTarget_ = DragTarget::None;
         emit windowMoveRequested();
     }
@@ -373,6 +397,11 @@ void VideoWidget::moveViewTo(QPointF position)
 
 void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::LeftButton && dragTarget_ == DragTarget::Selection) {
+        setSelectingZoom(false);
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && suppressRelease_) {
         suppressRelease_ = false; event->accept(); return;
     }
