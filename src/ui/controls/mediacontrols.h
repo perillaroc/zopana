@@ -23,6 +23,7 @@ public:
 private:
     void updateVideoActions();
     void updateFramingActions();
+    void updateSavedViewActions();
     void updateReferenceDisplay();
     void updateFrameActions();
     void updateLoopActions();

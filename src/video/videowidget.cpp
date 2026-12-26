@@ -132,9 +132,16 @@ void VideoWidget::restoreView(double scale, QPointF focus)
     update();
 }
 
+void VideoWidget::setControlGestureActive(bool active)
+{
+    if (controlGestureActive_ == active) return;
+    controlGestureActive_ = active;
+    emit viewInteractionChanged();
+}
+
 bool VideoWidget::canUseSavedViews() const
 {
-    return !fitOnly_ && !selectingZoom_ && !fullViewPreview_ && !gestureActive() && !zoomTimer_.isActive()
+    return !controlGestureActive_ && !fitOnly_ && !selectingZoom_ && !fullViewPreview_ && !gestureActive() && !zoomTimer_.isActive()
         && videoTransform_ && canCaptureTransform(*videoTransform_);
 }
 
@@ -215,8 +222,10 @@ void VideoWidget::resetView()
 
 void VideoWidget::cancelGestures()
 {
-    zoomTimer_.stop();
+    stopZoom();
+    const bool dragging = gestureActive();
     dragTarget_ = DragTarget::None;
+    if (dragging) emit viewInteractionChanged();
     suppressRelease_ = false;
     setSelectingZoom(false);
 }
@@ -227,7 +236,7 @@ void VideoWidget::setSelectingZoom(bool active)
     if (active) {
         if (fitOnly_ || !videoTransform_ || !canCaptureTransform(*videoTransform_) || gestureActive()) return;
         cancelFullViewPreview();
-        zoomTimer_.stop();
+        stopZoom();
         setCursor(Qt::CrossCursor);
     } else {
         if (dragTarget_ == DragTarget::Selection) dragTarget_ = DragTarget::None;
@@ -310,7 +319,7 @@ void VideoWidget::setZoomScale(double scale)
     if (!canAdjustView() || gestureActive() || !std::isfinite(scale)) return;
     setSelectingZoom(false);
     cancelFullViewPreview();
-    zoomTimer_.stop();
+    stopZoom();
     const double previous = view_.scale();
     view_.zoomAt({width() / 2.0, height() / 2.0}, scale);
     if (view_.scale() == previous) return;
@@ -330,7 +339,7 @@ void VideoWidget::zoomAt(QPointF pointer, double steps)
     const double base = continuing ? zoomTarget_ : view_.scale();
     const double target = ViewGeometry::clampScale(base * std::pow(1.15, steps));
     if (target == view_.scale()) {
-        zoomTimer_.stop();
+        stopZoom();
         return;
     }
     if (continuing && target == zoomTarget_ && pointer == zoomPointer_)
@@ -343,7 +352,15 @@ void VideoWidget::zoomAt(QPointF pointer, double steps)
     if (!zoomTimer_.isActive()) {
         sinceZoomFrame_.start();
         zoomTimer_.start();
+        emit viewInteractionChanged();
     }
+}
+
+void VideoWidget::stopZoom()
+{
+    if (!zoomTimer_.isActive()) return;
+    zoomTimer_.stop();
+    emit viewInteractionChanged();
 }
 
 void VideoWidget::advanceZoom()
@@ -357,7 +374,7 @@ void VideoWidget::advanceZoom()
     view_ = zoomStart_;
     view_.zoomAt(zoomPointer_, scale);
     if (progress == 1)
-        zoomTimer_.stop();
+        stopZoom();
     emit zoomChanged(view_.scale());
     emit viewChanged();
     update();
@@ -380,10 +397,11 @@ void VideoWidget::mousePressEvent(QMouseEvent *event)
     }
     if (pan) {
         cancelFullViewPreview();
-        zoomTimer_.stop();
+        stopZoom();
     }
     // Releasing Ctrl mid-drag must not start moving the window.
     dragTarget_ = pan ? DragTarget::Picture : DragTarget::Window;
+    emit viewInteractionChanged();
     suppressRelease_ = false;
     dragPosition_ = event->position();
     event->accept();
@@ -393,7 +411,10 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
 {
     if (!gestureActive() || !(event->buttons() & Qt::LeftButton)) {
         if (dragTarget_ == DragTarget::Selection) setSelectingZoom(false);
-        dragTarget_ = DragTarget::None;
+        if (gestureActive()) {
+            dragTarget_ = DragTarget::None;
+            emit viewInteractionChanged();
+        }
         QOpenGLWidget::mouseMoveEvent(event);
         return;
     }
@@ -403,6 +424,7 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
         dragTo(event->position());
     else if (dragTarget_ == DragTarget::Window && !withinClickDistance(event->position())) {
         dragTarget_ = DragTarget::None;
+        emit viewInteractionChanged();
         emit windowMoveRequested();
     }
     event->accept();
@@ -471,7 +493,7 @@ void VideoWidget::panBy(QPointF delta)
     if (!canAdjustView() || gestureActive()) return;
     setSelectingZoom(false);
     cancelFullViewPreview();
-    zoomTimer_.stop();
+    stopZoom();
     moveViewTo(view_.topLeft() + delta);
 }
 
@@ -500,6 +522,7 @@ void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
         dragTarget_ = DragTarget::None;
         event->accept();
         if (pan) dragTo(event->position());
+        emit viewInteractionChanged();
         return;
     }
     QOpenGLWidget::mouseReleaseEvent(event);
@@ -632,7 +655,7 @@ void VideoWidget::prepareVideoBuffer(BufferAllocator allocate)
     fitOnly_ = fitOnly;
     if (fitOnly_) {
         // Direct rendering bypasses the blit, so the actual image is always fitted.
-        zoomTimer_.stop();
+        stopZoom();
         dragTarget_ = DragTarget::None;
         fullViewPreview_.reset();
         selectionUndo_.reset();

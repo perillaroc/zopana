@@ -29,6 +29,16 @@
 
 namespace {
 QWidget *owner(QMainWindow &window) { return QApplication::activeWindow() ? QApplication::activeWindow() : &window; }
+struct ViewCommands {
+    VideoWidget::ViewSlot slot;
+    int number;
+    PlayerActions::Id save, recall;
+};
+constexpr ViewCommands viewCommands[] = {
+    {VideoWidget::ViewSlot::First, 1, PlayerActions::SaveView1, PlayerActions::RecallView1},
+    {VideoWidget::ViewSlot::Second, 2, PlayerActions::SaveView2, PlayerActions::RecallView2}
+};
+
 const std::pair<PlayerActions::Id,double> rates[] = {{PlayerActions::RateHalf,.5},{PlayerActions::RateThreeQuarter,.75},{PlayerActions::RateReset,1},
     {PlayerActions::Rate125,1.25},{PlayerActions::Rate150,1.5},{PlayerActions::Rate200,2},{PlayerActions::Rate300,3}};
 }
@@ -95,6 +105,32 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     });
     connect(action(PlayerActions::CaptureSource), &QAction::triggered, captures_, &CaptureService::source);
     connect(action(PlayerActions::UndoSelection), &QAction::triggered, &video_, &VideoWidget::undoSelection);
+    for (const auto commands : viewCommands) {
+        auto *save = action(commands.save);
+        auto *recall = action(commands.recall);
+        connect(save, &QAction::triggered, this, [this, commands] {
+            const bool replacing = video_.hasSavedView(commands.slot);
+            if (video_.saveView(commands.slot))
+                surface_.showOsd("view", (replacing ? tr("View %1 replaced") : tr("View %1 saved")).arg(commands.number));
+        });
+        connect(recall, &QAction::triggered, this, [this, commands] { video_.recallView(commands.slot); });
+        const auto labels = [this, commands, save, recall] {
+            const bool filled = video_.hasSavedView(commands.slot);
+            save->setIconText((filled ? tr("Replace %1") : tr("Save %1")).arg(commands.number));
+            recall->setIconText((filled ? tr("Go to %1") : tr("%1 empty")).arg(commands.number));
+            save->setStatusTip((filled ? tr("Replace view %1 with the current zoom and position")
+                                       : tr("Save the current zoom and position to view %1")).arg(commands.number));
+            recall->setStatusTip((filled ? tr("Go to view %1 without seeking") : tr("View %1 is empty")).arg(commands.number));
+        };
+        labels();
+        connect(&video_, &VideoWidget::savedViewsChanged, this, labels);
+    }
+    connect(&video_, &VideoWidget::savedViewsChanged, this, [this] {
+        actions_.refreshIcons();
+        updateSavedViewActions();
+    });
+    connect(&video_, &VideoWidget::viewInteractionChanged, this, &MediaControls::updateSavedViewActions);
+    connect(&video_, &VideoWidget::zoomSelectionChanged, this, &MediaControls::updateSavedViewActions);
     auto *select = action(PlayerActions::ZoomToSelection);
     connect(select, &QAction::triggered, this, [this, select](bool checked) {
         if (checked) {
@@ -320,8 +356,18 @@ void MediaControls::updateVideoActions()
     updateFramingActions();
 }
 
+void MediaControls::updateSavedViewActions()
+{
+    const bool ready = captureReady_ && video_.canUseSavedViews();
+    for (const auto &commands : viewCommands) {
+        actions_.get(commands.save)->setEnabled(ready);
+        actions_.get(commands.recall)->setEnabled(ready && video_.hasSavedView(commands.slot));
+    }
+}
+
 void MediaControls::updateFramingActions()
 {
+    updateSavedViewActions();
     const bool canFrame = captureReady_ && !video_.fitOnly();
     actions_.get(PlayerActions::ZoomToSelection)->setEnabled(canFrame);
     actions_.get(PlayerActions::UndoSelection)->setEnabled(canFrame && video_.canUndoSelection());

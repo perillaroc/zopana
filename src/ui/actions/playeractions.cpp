@@ -157,7 +157,11 @@ constexpr Definition definitions[] = {
     {"window.opacity.down", QT_TRANSLATE_NOOP("PlayerActions", "Decrease Window Opacity"), ""},
     {"window.opacity.toggle", QT_TRANSLATE_NOOP("PlayerActions", "Toggle Full Opacity"), ""},
     {"view.zoomToSelection", QT_TRANSLATE_NOOP("PlayerActions", "Zoom to Selection"), "zoom-selection"},
-    {"view.undoSelection", QT_TRANSLATE_NOOP("PlayerActions", "Undo Selection Zoom"), "undo-selection"}
+    {"view.undoSelection", QT_TRANSLATE_NOOP("PlayerActions", "Undo Selection Zoom"), "undo-selection"},
+    {"view.save1", QT_TRANSLATE_NOOP("PlayerActions", "Save to View 1"), ""},
+    {"view.recall1", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 1"), ""},
+    {"view.save2", QT_TRANSLATE_NOOP("PlayerActions", "Save to View 2"), ""},
+    {"view.recall2", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 2"), ""}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -244,6 +248,10 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     view(UndoSelection, {});
     get(UndoSelection)->setEnabled(false);
     get(UndoSelection)->setToolTip(tr("Return to the view before the last selection"));
+    for (auto id : {SaveView1, RecallView1, SaveView2, RecallView2}) {
+        view(id, {});
+        get(id)->setEnabled(false);
+    }
     view(HoldFullView, {});
     get(HoldFullView)->setEnabled(false);
     get(HoldFullView)->setStatusTip(tr("Hold to view the full frame. Release to return to your previous view"));

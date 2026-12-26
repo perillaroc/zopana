@@ -40,6 +40,7 @@ public:
     void setVideoSize(QSize displaySize, int rotation = 0);
     void setVideoTransform(std::optional<quint64> version);
     void restoreView(double scale, QPointF focus);
+    void setControlGestureActive(bool active);
     bool canUseSavedViews() const;
     bool hasSavedView(ViewSlot slot) const;
     bool saveView(ViewSlot slot);
@@ -78,6 +79,7 @@ signals:
     void zoomChanged(double scale);
     void viewChanged();
     void savedViewsChanged();
+    void viewInteractionChanged();
     void zoomSelectionChanged();
     void selectionOutlineChanged(QRectF bounds);
 
@@ -103,6 +105,7 @@ private:
     void prepareVideoBuffer(BufferAllocator allocate);
     bool renderFrame(int fbo, QSize pixels);
     void skipFrame();
+    void stopZoom();
     void advanceZoom();
     void zoomAt(QPointF pointer, double steps);
     bool usesPictureControls(Qt::KeyboardModifiers modifiers) const;
@@ -144,6 +147,7 @@ private:
     double zoomTarget_ = 1;
     InputMode inputMode_ = InputMode::Feature;
     enum class DragTarget { None, Picture, Window, Selection };
+    bool controlGestureActive_ = false;
     bool selectingZoom_ = false;
     DragTarget dragTarget_ = DragTarget::None;
     bool suppressRelease_ = false;

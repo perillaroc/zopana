@@ -52,6 +52,8 @@ PlayerMenus buildPlayerMenus(PlayerMenu &menu, PlayerActions &actions)
     auto *picture = menu.submenu(QCoreApplication::translate("MenuBuilder", "Picture"), "pictureMenu", "scan");
     actions.addMenuActions(*picture, {Id::ZoomIn, Id::ZoomOut, Id::ZoomToSelection, Id::UndoSelection, Id::ResetView});
     picture->addSeparator();
+    actions.addMenuActions(*picture, {Id::SaveView1, Id::RecallView1, Id::SaveView2, Id::RecallView2});
+    picture->addSeparator();
     auto *mode = picture->submenu(QCoreApplication::translate("MenuBuilder", "Mouse Mode"), "inputModeMenu");
     actions.addMenuActions(*mode, {Id::FeatureMode, Id::StandardMode, Id::InputMode});
     auto *rotation = picture->submenu(QCoreApplication::translate("MenuBuilder", "Extra Rotation (0°)"), "videoRotationMenu");

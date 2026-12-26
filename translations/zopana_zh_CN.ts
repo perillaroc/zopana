@@ -280,6 +280,10 @@ Skip outro  %1 – %2</source>
         <source>Current speed %1, click to reset to 1.0×</source>
         <translation>当前倍速 %1，点击恢复 1.0×</translation>
     </message>
+    <message>
+        <source>Views</source>
+        <translation>取景</translation>
+    </message>
 </context>
 <context>
     <name>HistoryStore</name>
@@ -510,6 +514,46 @@ Skip outro  %1 – %2</source>
     <message>
         <source>Subtitles (*.srt *.ass *.ssa *.vtt);;All files (*)</source>
         <translation>字幕 (*.srt *.ass *.ssa *.vtt);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>View %1 replaced</source>
+        <translation>已覆盖取景 %1</translation>
+    </message>
+    <message>
+        <source>View %1 saved</source>
+        <translation>已存入取景 %1</translation>
+    </message>
+    <message>
+        <source>Replace %1</source>
+        <translation>覆盖 %1</translation>
+    </message>
+    <message>
+        <source>Save %1</source>
+        <translation>存入 %1</translation>
+    </message>
+    <message>
+        <source>Go to %1</source>
+        <translation>转到 %1</translation>
+    </message>
+    <message>
+        <source>%1 empty</source>
+        <translation>%1 空位</translation>
+    </message>
+    <message>
+        <source>Replace view %1 with the current zoom and position</source>
+        <translation>用当前倍率和位置覆盖取景 %1</translation>
+    </message>
+    <message>
+        <source>Save the current zoom and position to view %1</source>
+        <translation>将当前倍率和位置存入取景 %1</translation>
+    </message>
+    <message>
+        <source>Go to view %1 without seeking</source>
+        <translation>转到取景 %1，播放时间不变</translation>
+    </message>
+    <message>
+        <source>View %1 is empty</source>
+        <translation>取景 %1 尚未存入</translation>
     </message>
 </context>
 <context>
@@ -1549,6 +1593,22 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <message>
         <source>(%1)</source>
         <translation>（%1）</translation>
+    </message>
+    <message>
+        <source>Save to View 1</source>
+        <translation>存入取景 1</translation>
+    </message>
+    <message>
+        <source>Go to View 1</source>
+        <translation>转到取景 1</translation>
+    </message>
+    <message>
+        <source>Save to View 2</source>
+        <translation>存入取景 2</translation>
+    </message>
+    <message>
+        <source>Go to View 2</source>
+        <translation>转到取景 2</translation>
     </message>
 </context>
 <context>

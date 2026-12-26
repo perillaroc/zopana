@@ -48,7 +48,7 @@ public:
               PreviousChapter, NextChapter, UndoSeek, OpenPlaylistFile, AppendPlaylistFile, ExportPlaylistFile,
               HoldFullView, CopyViewport, PinReferenceFrame, ToggleReferenceFrame, ClearReferenceFrame,
               CaptureSettings, LanguageSettings, OpacityUp, OpacityDown, OpacityToggle,
-              ZoomToSelection, UndoSelection, Count };
+              ZoomToSelection, UndoSelection, SaveView1, RecallView1, SaveView2, RecallView2, Count };
     PlayerActions(QWidget &window, VideoWidget &video, QWidget &surface);
     QAction *get(Id id) const { return actions_[id]; }
     QAction *repeatModeAction(RepeatMode mode) const;

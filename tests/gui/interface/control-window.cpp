@@ -340,6 +340,8 @@ private:
         auto *view = window_.findChild<QMenu *>("windowMenu");
         require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled(),
                 "selection requires a video frame");
+        for (const auto id : {Id::SaveView1, Id::RecallView1, Id::SaveView2, Id::RecallView2})
+            require(!action(id)->isEnabled() && action(id)->shortcuts().isEmpty(), "view positions need a frame and start unbound");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "the hold action and button are disabled before video is available");
         require(small_->isWindow() && !small_->isVisible() && view->actions().contains(toggle) && toolbar->defaultAction() == toggle
@@ -646,14 +648,30 @@ private:
         require(until([&] { return player_.paused() && video_->canUseSavedViews(); })
             && !video_->recallView(Slot::First) && !video_->recallView(Slot::Second),
             "both positions start empty on a paused video");
+        auto *menu = window_.findChild<QMenu *>("pictureMenu");
+        for (auto [id, name] : {std::pair{Id::SaveView1, "controlSaveView1"}, {Id::RecallView1, "controlRecallView1"},
+                                 {Id::SaveView2, "controlSaveView2"}, {Id::RecallView2, "controlRecallView2"}}) {
+            require(menu->actions().contains(action(id)) && button(name)->defaultAction() == action(id),
+                    "the picture menu and F7 share each view action");
+        }
+        auto *save = button("controlSaveView1");
+        auto *go = button("controlRecallView1");
+        auto *osd = window_.findChild<QLabel *>("playerOsd");
+        require(save->isEnabled() && !go->isEnabled() && go->text().contains(QStringLiteral("空位")),
+                "F7 identifies an empty view");
         const auto time = player_.position();
         video_->restoreView(2, {.26, .46});
         const auto first = video_->grabFramebuffer();
-        require(!first.isNull() && video_->saveView(Slot::First) && !video_->hasSavedView(Slot::Second),
+        save->click();
+        require(go->isEnabled() && save->text() == QStringLiteral("覆盖 1") && osd->text() == QStringLiteral("已存入取景 1"),
+                "the first save enables recall and labels replacement");
+        require(!first.isNull() && video_->hasSavedView(Slot::First) && !video_->hasSavedView(Slot::Second),
                 "saving a left crop only fills the first position");
         video_->restoreView(8, {.74, .53});
         const auto second = video_->grabFramebuffer();
-        require(first != second && video_->saveView(Slot::Second), "save a different right crop at 8x");
+        action(Id::SaveView2)->trigger();
+        require(first != second && video_->hasSavedView(Slot::Second), "save a different right crop at 8x");
+        require(small_->grab().save(output_.filePath("views.png")), "save F7 with both positions filled");
         QSignalSpy zoomChanges(video_, &VideoWidget::zoomChanged);
         for (int i = 0; i < 3; ++i) {
             require(video_->recallView(Slot::First) && zoom()->value() == 200
@@ -668,16 +686,26 @@ private:
         require(first.save(output_.filePath("position-1.png")) && second.save(output_.filePath("position-2.png")),
                 "save both paused crops");
         video_->resetView();
-        require(video_->saveView(Slot::First) && video_->recallView(Slot::Second) && video_->grabFramebuffer() == second
-            && video_->recallView(Slot::First) && fitted(), "overwrite one position without changing the other");
+        save->click();
+        require(osd->text() == QStringLiteral("已覆盖取景 1"), "replacement has distinct feedback");
+        action(Id::RecallView2)->trigger();
+        require(video_->grabFramebuffer() == second, "replacing one position preserves the other");
+        go->click();
+        require(fitted() && player_.position() == time && player_.paused(), "F7 recalls without seeking or resuming");
+        auto *pad = small_->findChild<QWidget *>("controlPanPad");
+        QTest::mousePress(pad, Qt::LeftButton);
+        require(!save->isEnabled() && !go->isEnabled(), "block both actions while dragging the F7 pad");
+        QTest::mouseRelease(pad, Qt::LeftButton);
+        require(save->isEnabled() && go->isEnabled(), "release restores the saved view actions");
         video_->setSelectingZoom(true);
-        require(!video_->saveView(Slot::First) && !video_->recallView(Slot::Second), "selection blocks both operations");
+        require(!save->isEnabled() && !go->isEnabled() && !video_->saveView(Slot::First)
+            && !video_->recallView(Slot::Second), "selection blocks both operations");
         video_->setSelectingZoom(false);
         require(video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey)
             && !video_->saveView(Slot::First) && !video_->recallView(Slot::Second), "never store the temporary preview");
         video_->cancelFullViewPreview();
         video_->zoomSteps(1);
-        require(!video_->canUseSavedViews() && until([&] { return video_->canUseSavedViews(); }),
+        require(!go->isEnabled() && !video_->canUseSavedViews() && until([&] { return video_->canUseSavedViews() && go->isEnabled(); }),
                 "wait for the end of animated zoom");
         video_->clearSavedViews();
         video_->resetView();

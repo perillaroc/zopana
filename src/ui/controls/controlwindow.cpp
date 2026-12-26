@@ -332,6 +332,8 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     zoomRow->addWidget(actionButton(actions, Id::ZoomIn, "controlZoomIn"));
     zoomRow->addWidget(zoomValue_);
     zoomRow->addWidget(actionButton(actions, Id::ResetView, "controlFit"));
+    connect(zoom_, &QSlider::sliderPressed, this, [this] { video_.setControlGestureActive(true); });
+    connect(zoom_, &QSlider::sliderReleased, this, [this] { video_.setControlGestureActive(false); });
     connect(zoom_, &QSlider::valueChanged, this, [this](int percent) { video_.setZoomScale(percent / 100.0); });
 
     auto *panRow = controlRow(*rows, 1, tr("Pan"));
@@ -375,7 +377,14 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     padLayout->addLayout(viewTools);
     panRow->addLayout(padLayout, 1);
 
-    auto *referenceRow = controlRow(*rows, 2, tr("Reference Frame"));
+    auto *views = controlRow(*rows, 2, tr("Views"));
+    views->addWidget(actionButton(actions, Id::SaveView1, "controlSaveView1", Qt::ToolButtonTextOnly), 1);
+    views->addWidget(actionButton(actions, Id::RecallView1, "controlRecallView1", Qt::ToolButtonTextOnly), 1);
+    views->addSpacing(6);
+    views->addWidget(actionButton(actions, Id::SaveView2, "controlSaveView2", Qt::ToolButtonTextOnly), 1);
+    views->addWidget(actionButton(actions, Id::RecallView2, "controlRecallView2", Qt::ToolButtonTextOnly), 1);
+
+    auto *referenceRow = controlRow(*rows, 3, tr("Reference Frame"));
     referenceRow->addWidget(actionButton(actions, Id::FrameBackward, "controlReferenceFrameBackward"));
     referenceRow->addWidget(actionButton(actions, Id::FrameForward, "controlReferenceFrameForward"));
     referenceRow->addSpacing(6);
@@ -504,6 +513,7 @@ void ControlWindow::updateView()
 void ControlWindow::cancelPan()
 {
     dragPosition_.reset();
+    video_.setControlGestureActive(false);
     if (panPad_) panPad_->setCursor(panAvailable_ ? Qt::OpenHandCursor : Qt::ArrowCursor);
     for (auto *button : panButtons_) if (button) button->setDown(false);
 }
@@ -523,6 +533,7 @@ bool ControlWindow::handlePanPad(QEvent *event)
         if (mouse->button() != Qt::LeftButton || !panAvailable_) return false;
         video_.cancelFullViewPreview();
         dragPosition_ = mouse->position();
+        video_.setControlGestureActive(true);
         panPad_->setCursor(Qt::ClosedHandCursor);
         return true;
     }
