@@ -525,6 +525,50 @@ private:
         small_->close();
     }
 
+    void selectDetail()
+    {
+        auto *menu = window_.findChild<QMenu *>("pictureMenu");
+        auto *select = action(Id::ZoomToSelection);
+        auto *outline = window_.findChild<QWidget *>("viewOutline");
+        video_->resetView();
+        const auto before = video_->framing();
+        const double time = player_.position();
+        menu->popup(video_->mapToGlobal(QPoint(20, 20)));
+        require(until([&] { return menu->isVisible(); }), "open the picture menu");
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(select).center());
+        require(until([&] { return video_->selectingZoom() && !menu->isVisible(); }),
+                "select a region from the picture menu");
+        const QPoint center(video_->width() / 2, video_->height() / 2);
+        const QPoint start(10, center.y() / 2);
+        const QPoint end(center.x(), center.y() * 3 / 2);
+        QSignalSpy changes(video_, &VideoWidget::viewChanged);
+        QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, start);
+        dragMove(video_, end);
+        require(outline->isVisible() && changes.isEmpty() && video_->framing() == before,
+                "only the selection outline changes while dragging from the left margin");
+        require(video_->parentWidget()->grab(video_->geometry()).save(output_.filePath("selecting.png")),
+                "save the selection outline on the rotated picture");
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
+        require(changes.size() == 1 && !outline->isVisible() && !select->isChecked()
+            && near(video_->zoomScale(), 2, .01) && (video_->viewFocus() - QPointF(.5, .75)).manhattanLength() < .005,
+            "release centers the left half of the rotated picture once, excluding the margin");
+        require(video_->grabFramebuffer().save(output_.filePath("selected.png")), "save the selected detail");
+        video_->setZoomScale(8);
+        const auto oldFocus = video_->viewFocus();
+        const auto selectAround = [&](QPoint point) {
+            select->trigger();
+            QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, point + QPoint(25, 20));
+            QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, point - QPoint(25, 20));
+        };
+        selectAround(center + QPoint(40, -35));
+        require(video_->zoomScale() == 8 && video_->viewFocus() != oldFocus, "at 8x a reverse selection recenters");
+        changes.clear();
+        selectAround(center);
+        require(changes.isEmpty() && player_.paused() && near(player_.position(), time, .001),
+                "a centered selection at 8x leaves the view and paused frame untouched");
+        video_->resetView();
+    }
+
     void framing()
     {
         window_.resize(820, 680);
@@ -552,6 +596,7 @@ private:
         QTest::mouseClick(video_, Qt::LeftButton);
         require(!region->isChecked() && !video_->selectingZoom() && video_->cursor().shape() != Qt::CrossCursor,
                 "a click consumes the one-shot selection and restores the cursor");
+        selectDetail();
         activate(small_);
         button("controlFit")->click();
         require(fitted() && right->isEnabled() && left->isEnabled() && button("panUp")->isEnabled()

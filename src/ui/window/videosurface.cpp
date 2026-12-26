@@ -24,15 +24,10 @@ public:
         setAttribute(Qt::WA_TransparentForMouseEvents);
         hide();
         connect(&video, &VideoWidget::viewChanged, this, [this, &video] {
-            const auto bounds = video.fullViewOutline();
-            if (bounds.isEmpty()) {
-                if (!isHidden()) hide();
-                return;
-            }
-            setGeometry(video.geometry());
-            bounds_ = bounds;
-            show();
-            update();
+            setBounds(video.geometry(), video.fullViewOutline(), false);
+        });
+        connect(&video, &VideoWidget::selectionOutlineChanged, this, [this, &video](QRectF bounds) {
+            setBounds(video.geometry(), bounds, true);
         });
     }
 
@@ -43,12 +38,26 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(QColor(0, 0, 0, 190), 3, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         painter.drawRect(bounds_);
-        painter.setPen(QPen(Qt::white, 1));
+        painter.setPen(QPen(Qt::white, 1, selecting_ ? Qt::DashLine : Qt::SolidLine));
         painter.drawRect(bounds_);
     }
 
 private:
+    void setBounds(QRect geometry, QRectF bounds, bool selecting)
+    {
+        if (bounds.isEmpty()) {
+            if (!isHidden()) hide();
+            return;
+        }
+        setGeometry(geometry);
+        selecting_ = selecting;
+        bounds_ = bounds;
+        show();
+        update();
+    }
+
     QRectF bounds_;
+    bool selecting_ = false;
 };
 }
 

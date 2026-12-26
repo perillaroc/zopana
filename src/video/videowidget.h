@@ -67,6 +67,7 @@ signals:
     void zoomChanged(double scale);
     void viewChanged();
     void zoomSelectionChanged();
+    void selectionOutlineChanged(QRectF bounds);
 
 protected:
     void initializeGL() override;
@@ -85,13 +86,14 @@ private:
     ViewGeometry viewBeforePreview() const;
     void cancelGestures();
     void prepareVideoBuffer();
-    QRect pictureBounds(QSize pixels) const;
+    QRect pictureBounds(QSize pixels, const ViewGeometry &view) const;
     bool renderFrame(int fbo, QSize pixels);
     void skipFrame();
     void advanceZoom();
     void zoomAt(QPointF pointer, double steps);
     bool usesPictureControls(Qt::KeyboardModifiers modifiers) const;
     bool withinClickDistance(QPointF position) const;
+    void finishSelection(QPointF position);
     void dragTo(QPointF position);
     void moveViewTo(QPointF position);
 

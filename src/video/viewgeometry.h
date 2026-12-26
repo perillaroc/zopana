@@ -52,6 +52,26 @@ public:
         return {fitOrigin + (visible.topLeft() - topLeft_) / scale_, visible.size() / scale_};
     }
 
+    QRectF clippedSelection(QRectF drag) const
+    {
+        if (!valid()) return {};
+        return drag.normalized().intersected(QRectF(QPointF{}, viewport_))
+            .intersected(QRectF(topLeft_, frameSize()));
+    }
+
+    bool zoomToSelection(QRectF drag)
+    {
+        const auto area = clippedSelection(drag);
+        // Reject accidental slivers, including drags mostly in the letterbox.
+        constexpr double minimumEdge = 4;
+        if (area.width() < minimumEdge || area.height() < minimumEdge) return false;
+        const auto center = area.center() - topLeft_;
+        const auto frame = frameSize();
+        const double factor = std::min(viewport_.width() / area.width(), viewport_.height() / area.height());
+        setFocus(scale_ * factor, {center.x() / frame.width(), center.y() / frame.height()});
+        return true;
+    }
+
     void setFocus(double scale, QPointF focus)
     {
         scale_ = clampScale(scale);

@@ -3,6 +3,37 @@
 #include "ui/window/windowsizing.h"
 
 namespace {
+void selectionBounds()
+{
+    ViewGeometry view;
+    check(!view.zoomToSelection({0, 0, 200, 100}), "no selection without video");
+    view.setSizes({800, 500}, {1920, 1080});
+    const QRectF center(200, 125, 400, 250);
+    for (const auto &drag : {center, QRectF(center.bottomRight(), center.topLeft()),
+                             QRectF(center.bottomLeft(), center.topRight()), QRectF(center.topRight(), center.bottomLeft())}) {
+        view.reset();
+        check(view.zoomToSelection(drag) && view.scale() == 2 && view.focus() == QPointF(.5, .5)
+            && view.visibleAreaAtFit() == center, "all four corners produce a reversible centered 2x view");
+    }
+    view.reset();
+    check(!view.zoomToSelection({0, 0, 800, 25}) && !view.zoomToSelection({0, 480, 800, 20})
+        && !view.zoomToSelection({0, 0, 800, 27}), "reject letterbox and accidental slivers");
+    check(view.zoomToSelection({200, -45, 200, 195}) && view.scale() == 4
+        && view.focus() == QPointF(.375, 62.5 / 450), "only picture pixels determine scale and center");
+    check(view.zoomToSelection({390, 240, 20, 20}) && view.scale() == 8,
+          "tiny detail stops at the maximum scale");
+    const auto focus = view.focus();
+    check(view.zoomToSelection({190, 330, 20, 20}) && view.scale() == 8
+        && view.focus() == focus + QPointF(-200.0 / 6400, 90.0 / 3600), "recenter even at the scale limit");
+    check(view.clippedSelection({-20, -10, 850, 550}) == QRectF(0, 0, 800, 500), "clip outside the widget too");
+    view.setFocus(.1, {.5, .5});
+    check(view.zoomToSelection({0, 0, 800, 500}) && view.scale() == 1 && view.focus() == QPointF(.5, .5),
+          "a small visible frame can be selected in its entirety");
+    view.setSizes({800, 500}, {1080, 1920});
+    check(view.zoomToSelection({-100, 100, 500, 250}) && view.scale() == 2 && view.focus() == QPointF(.25, .45),
+          "preserve the fractional width of a rotated portrait");
+}
+
 void fullViewBounds()
 {
     ViewGeometry view;
@@ -32,6 +63,7 @@ void fullViewBounds()
 
 void runChecks(const QDir &)
 {
+    selectionBounds();
     fullViewBounds();
     ViewGeometry geometry;
     geometry.setSizes({800, 500}, {1920, 1080});

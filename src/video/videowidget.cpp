@@ -105,7 +105,7 @@ QPointF VideoWidget::viewFocus() const
 VideoWidget::Framing VideoWidget::framing() const
 {
     const QSize pixels = size() * devicePixelRatioF();
-    return {pixels, displaySize_, pictureBounds(pixels), view_.scale(), rotation_};
+    return {pixels, displaySize_, pictureBounds(pixels, view_), view_.scale(), rotation_};
 }
 
 void VideoWidget::restoreView(double scale, QPointF focus)
@@ -177,6 +177,7 @@ void VideoWidget::setSelectingZoom(bool active)
         setCursor(Qt::CrossCursor);
     } else {
         if (dragTarget_ == DragTarget::Selection) dragTarget_ = DragTarget::None;
+        emit selectionOutlineChanged({});
         unsetCursor();
     }
     selectingZoom_ = active;
@@ -338,7 +339,9 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
         QOpenGLWidget::mouseMoveEvent(event);
         return;
     }
-    if (dragTarget_ == DragTarget::Picture)
+    if (dragTarget_ == DragTarget::Selection)
+        emit selectionOutlineChanged(view_.clippedSelection({dragPosition_, event->position()}));
+    else if (dragTarget_ == DragTarget::Picture)
         dragTo(event->position());
     else if (dragTarget_ == DragTarget::Window && !withinClickDistance(event->position())) {
         dragTarget_ = DragTarget::None;
@@ -350,6 +353,21 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
 bool VideoWidget::withinClickDistance(QPointF position) const
 {
     return (position - dragPosition_).manhattanLength() <= QApplication::startDragDistance();
+}
+
+void VideoWidget::finishSelection(QPointF position)
+{
+    setSelectingZoom(false);
+    if (withinClickDistance(position)) return;
+    auto next = view_;
+    if (!next.zoomToSelection({dragPosition_, position})) return;
+    const QSize pixels = size() * devicePixelRatioF();
+    if (pictureBounds(pixels, next) == pictureBounds(pixels, view_)) return;
+    const double previous = view_.scale();
+    view_ = next;
+    if (previous != view_.scale()) emit zoomChanged(view_.scale());
+    emit viewChanged();
+    update();
 }
 
 void VideoWidget::dragTo(QPointF position)
@@ -398,7 +416,7 @@ void VideoWidget::moveViewTo(QPointF position)
 void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton && dragTarget_ == DragTarget::Selection) {
-        setSelectingZoom(false);
+        finishSelection(event->position());
         event->accept();
         return;
     }
@@ -536,11 +554,11 @@ void VideoWidget::prepareVideoBuffer()
         std::fprintf(stderr, "Video texture reduced to %dx%d\n", pixels.width(), pixels.height());
 }
 
-QRect VideoWidget::pictureBounds(QSize pixels) const
+QRect VideoWidget::pictureBounds(QSize pixels, const ViewGeometry &view) const
 {
-    if (!view_.valid() || size().isEmpty()) return {};
-    const auto origin = view_.topLeft();
-    const auto frame = view_.frameSize();
+    if (!view.valid() || size().isEmpty()) return {};
+    const auto origin = view.topLeft();
+    const auto frame = view.frameSize();
     const double dx = double(pixels.width()) / width();
     const double dy = double(pixels.height()) / height();
     const int left = qRound(origin.x() * dx);
@@ -587,7 +605,7 @@ void VideoWidget::paintGL()
     if (bufferHasFrame_) {
         // Composite one complete view of the full-resolution frame. GL clips
         // the destination at the viewport edges while preserving its scale.
-        const auto picture = pictureBounds(pixels);
+        const auto picture = pictureBounds(pixels, view_);
         const int top = pixels.height() - picture.y();
         gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, videoBuffer_->handle());
         gl->glBlitFramebuffer(0, 0, source.width(), source.height(),
