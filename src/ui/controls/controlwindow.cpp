@@ -353,6 +353,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     const auto addMode = [modes](const char *name, const QString &text, const QString &tip) {
         auto *button = toolButton(name);
         button->setText(text);
+        button->setAccessibleName(text);
         button->setCheckable(true);
         button->setAutoExclusive(true);
         button->setToolTip(tip);
@@ -501,13 +502,15 @@ void ControlWindow::updatePlayback()
     const double speed = player_.mediaProperty("speed").toDouble();
     const auto rate = QStringLiteral("%1×").arg(speed > 0 ? speed : 1, 0, 'f', 2);
     rate_->defaultAction()->setIconText(rate);
-    rate_->defaultAction()->setToolTip(tr("Current speed %1, click to reset to 1.0×").arg(rate));
+    rate_->defaultAction()->setStatusTip(tr("Current speed %1, click to reset to 1.0×").arg(rate));
+    PlayerActions::refreshToolTip(*rate_->defaultAction());
     const bool loaded = player_.state() == Player::State::Loaded;
     const auto updatePoint = [this, loaded](QToolButton *button, QChar point, const char *property) {
         const auto time = loaded ? loopPoint(player_.mediaProperty(property)) : QStringLiteral("—");
         auto *action = button->defaultAction();
         action->setIconText(QStringLiteral("%1  %2").arg(point).arg(time));
-        action->setToolTip(QStringLiteral("%1 · %2").arg(action->text(), time));
+        action->setStatusTip(QStringLiteral("%1 · %2").arg(action->text(), time));
+        PlayerActions::refreshToolTip(*action);
     };
     updatePoint(loopA_, 'A', "ab-loop-a");
     updatePoint(loopB_, 'B', "ab-loop-b");

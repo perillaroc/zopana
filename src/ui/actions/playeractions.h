@@ -62,6 +62,7 @@ public:
     void setMediaState(bool loaded, bool paused, bool replayable, bool hasVideo, bool retryable);
     void setFullscreen(bool fullscreen);
     void refreshIcons();
+    static void refreshToolTip(QAction &action);
     void setSeekable(bool seekable);
     void setSeekSteps(int small, int medium, int large);
     static bool isRelativeSeek(Id id) { return id >= BackSmall && id <= ForwardLarge; }

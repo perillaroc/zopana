@@ -244,10 +244,10 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     view(ZoomToSelection, {});
     get(ZoomToSelection)->setCheckable(true);
     get(ZoomToSelection)->setEnabled(false);
-    get(ZoomToSelection)->setToolTip(tr("Drag a rectangle on the video to zoom in. Press Esc to cancel."));
+    get(ZoomToSelection)->setStatusTip(tr("Drag a rectangle on the video to zoom in. Press Esc to cancel."));
     view(UndoSelection, {});
     get(UndoSelection)->setEnabled(false);
-    get(UndoSelection)->setToolTip(tr("Return to the view before the last selection"));
+    get(UndoSelection)->setStatusTip(tr("Return to the view before the last selection"));
     for (auto id : {SaveView1, RecallView1, SaveView2, RecallView2}) {
         view(id, {});
         get(id)->setEnabled(false);
@@ -255,7 +255,6 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     view(HoldFullView, {});
     get(HoldFullView)->setEnabled(false);
     get(HoldFullView)->setStatusTip(tr("Hold to view the full frame. Release to return to your previous view"));
-    get(HoldFullView)->setToolTip(get(HoldFullView)->statusTip());
     get(ToggleReferenceFrame)->setCheckable(true);
     view(Stop, {QKeySequence(Qt::Key_S)});
     view(BackSmall, {QKeySequence(Qt::Key_Left)}, true); view(ForwardSmall, {QKeySequence(Qt::Key_Right)}, true);
@@ -806,9 +805,14 @@ void PlayerActions::refreshIcons()
             action->setIcon(Theme::icon(name, palette));
             appliedIconNames_[index] = name;
         }
-        QStringList keys;
-        for (const auto &key : action->shortcuts()) keys.append(key.toString(QKeySequence::NativeText));
-        const auto tip = action->statusTip().isEmpty() ? action->text() : action->statusTip();
-        action->setToolTip(keys.isEmpty() ? tip : tip + tr("(%1)").arg(keys.join(" / ")));
+        refreshToolTip(*action);
     }
+}
+
+void PlayerActions::refreshToolTip(QAction &action)
+{
+    QStringList keys;
+    for (const auto &key : action.shortcuts()) keys.append(key.toString(QKeySequence::NativeText));
+    const auto tip = action.statusTip().isEmpty() ? action.text() : action.statusTip();
+    action.setToolTip(keys.isEmpty() ? tip : tip + tr("(%1)").arg(keys.join(" / ")));
 }

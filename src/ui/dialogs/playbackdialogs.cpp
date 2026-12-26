@@ -162,7 +162,10 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
         "Seek shortcuts also work on the progress bar. PageUp / PageDown move 10 seconds. Home / End jump to the start or end.\n"
         "Tab moves focus. Esc closes one layer at a time. Ctrl+scroll zooms, Ctrl+drag pans, and double-clicking the video plays or pauses.")
         + '\n' + QCoreApplication::translate("PlaybackDialogs",
-            "Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view."));
+            "Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view.")
+        + '\n' + QCoreApplication::translate("PlaybackDialogs",
+            "In Control Window → Zoom and Pan, save two views of this video and switch between them at the current time. In Map mode, click a detail or drag the box."));
+    explanation->setObjectName("shortcutsExplanation");
     explanation->setWordWrap(true); layout->addWidget(explanation);
     auto *table = new QTableWidget(PlayerActions::Count, 4); table->setObjectName("shortcutsTable");
     table->setHorizontalHeaderLabels({QCoreApplication::translate("PlaybackDialogs", "Action"), QCoreApplication::translate("PlaybackDialogs", "Shortcut"), QCoreApplication::translate("PlaybackDialogs", "Scope"), QCoreApplication::translate("PlaybackDialogs", "Repeat")});
@@ -176,7 +179,9 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
         const auto scope = PlayerActions::isRelativeSeek(id)
             ? QCoreApplication::translate("PlaybackDialogs", "Video / Progress Bar") : PlayerActions::scopeLabel(PlayerActions::shortcutScope(action));
         const bool hold = id == PlayerActions::HoldFullView;
-        const bool framing = hold || id == PlayerActions::ZoomToSelection || id == PlayerActions::UndoSelection;
+        const bool framing = hold || id == PlayerActions::ZoomToSelection || id == PlayerActions::UndoSelection
+            || id == PlayerActions::SaveView1 || id == PlayerActions::RecallView1
+            || id == PlayerActions::SaveView2 || id == PlayerActions::RecallView2;
         const bool menuOnly = !framing && id != PlayerActions::OrderRandom && defaults.value(action->objectName()).toStringList().isEmpty();
         const auto unassigned = menuOnly ? QCoreApplication::translate("PlaybackDialogs", "Menu only") : QCoreApplication::translate("PlaybackDialogs", "Unassigned");
         const QStringList columns{action->text(), keys.isEmpty() ? unassigned : keys.join(" / "),
@@ -190,6 +195,7 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
     layout->addWidget(table);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close); layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.resize(780, 570); dialog.exec();
+    dialog.resize(QSize(780, 620).boundedTo(dialog.screen()->availableGeometry().size() * .9));
+    dialog.exec();
 }
 }

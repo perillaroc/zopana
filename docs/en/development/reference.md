@@ -11,7 +11,7 @@ The application and organization identifiers are both `zopana`. Qt selects the l
 
 `settings.ini` uses schema version 2. When loading earlier versions, the player uses valid existing values and falls back to defaults for missing or invalid fields. The first successful save of an older configuration writes `schemaVersion=2`. A higher existing version number and unknown fields are preserved. Valid custom bindings take priority over conflicting regular defaults. Explicitly cleared bindings are preserved.
 
-Applying settings merges edited fields with current runtime preferences and atomically replaces the INI file. Runtime preference changes are batched and saved after about 700 ms, with a final save at normal shutdown. Zoom and pan apply to the current session. Saving the configuration removes the framing fields from older versions. A separate worker writes the history JSON. If saving fails, the player shows a notice and playback can continue. [Settings and history controls](../guide/settings.md)
+Applying settings merges edited fields with current runtime preferences and atomically replaces the INI file. Runtime preference changes are batched and saved after about 700 ms, with a final save at normal shutdown. Zoom and pan apply to the current session. Saving the configuration removes the framing fields from older versions. The two saved views hold only zoom and position for the current video. Opening another file or stopping clears them. Views and map images stay out of settings and playback history. A separate worker writes the history JSON. If saving fails, the player shows a notice and playback can continue. [Settings and history controls](../guide/settings.md)
 
 The field names use the QSettings `group/key` format.
 

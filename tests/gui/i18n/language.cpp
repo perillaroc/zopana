@@ -1,6 +1,7 @@
 #include "app/sessioncontroller.h"
 #include "app/uilanguage.h"
 #include "ui/actions/playeractions.h"
+#include "ui/controls/framingpad.h"
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/playlist/playlisthost.h"
 #include "video/videowidget.h"
@@ -14,6 +15,9 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QScreen>
+#include <QSet>
+#include <QSignalSpy>
 #include <QStyleOptionToolButton>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -26,6 +30,17 @@
 #include <stdexcept>
 
 namespace {
+using Id = PlayerActions::Id;
+constexpr struct {
+    Id id;
+    const char *command, *button, *en, *zh;
+} views[] = {
+    {Id::SaveView1, "view.save1", "controlSaveView1", "Save to View 1", "存入取景 1"},
+    {Id::RecallView1, "view.recall1", "controlRecallView1", "Go to View 1", "转到取景 1"},
+    {Id::SaveView2, "view.save2", "controlSaveView2", "Save to View 2", "存入取景 2"},
+    {Id::RecallView2, "view.recall2", "controlRecallView2", "Go to View 2", "转到取景 2"}
+};
+
 void require(bool ok, const char *message)
 {
     if (!ok) throw std::runtime_error(message);
@@ -51,9 +66,99 @@ void pressDialog(VideoWidget &video, Qt::Key key, auto inspect)
     require(opened, "dialog opened via keyboard");
 }
 
+void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, const auto &text, const auto &grab)
+{
+    auto *pan = controls.findChild<QToolButton *>("controlPanMode");
+    auto *map = controls.findChild<QToolButton *>("controlNavigationMode");
+    auto *pad = controls.findChild<FramingPad *>("controlPanPad");
+    auto *tabs = controls.findChild<QTabWidget *>("controlTabs");
+    require(pan && map && pad && tabs->tabText(1) == text("Zoom and Pan", "缩放与平移")
+        && pan->text() == text("Pan", "平移") && map->text() == text("Map", "导航")
+        && pan->isChecked() && pad->accessibleName() == text("Zoom and pan area", "缩放与平移操作区"),
+        "pan and map controls start in the translated pan mode");
+    const auto work = controls.screen()->availableGeometry();
+    const auto checkButtons = [&](bool filled) {
+        QApplication::processEvents();
+        int right = -1;
+        for (const auto &view : views) {
+            auto *button = controls.findChild<QToolButton *>(view.button);
+            const bool save = view.id == Id::SaveView1 || view.id == Id::SaveView2;
+            const auto label = save ? (filled ? text("Replace %1", "覆盖 %1") : text("Save %1", "存入 %1"))
+                                    : (filled ? text("Go to %1", "转到 %1") : text("%1 empty", "%1 空位"));
+            require(button && button->defaultAction() == actions.get(view.id)
+                && button->accessibleName() == text(view.en, view.zh)
+                && button->text() == label.arg(view.id == Id::SaveView1 || view.id == Id::RecallView1 ? 1 : 2)
+                && !button->accessibleDescription().isEmpty() && button->isEnabled() == (filled || save)
+                && button->geometry().left() > right, "shared view button state, name and order");
+            right = button->geometry().right();
+        }
+        for (auto *button : controls.findChildren<QToolButton *>()) {
+            if (!button->isVisible()) continue;
+            const QRect rect(button->mapTo(&controls, QPoint()), button->size());
+            if (!controls.rect().contains(rect) || button->width() < button->minimumSizeHint().width()
+                || button->height() < button->minimumSizeHint().height()
+                || (button->toolButtonStyle() == Qt::ToolButtonTextOnly &&
+                    button->width() < button->fontMetrics().horizontalAdvance(button->text()))) {
+                std::fprintf(stderr, "Clipped control: %s %dx%d, minimum %dx%d\n", qPrintable(button->objectName()),
+                    button->width(), button->height(), button->minimumSizeHint().width(), button->minimumSizeHint().height());
+                throw std::runtime_error("F7 button clipped");
+            }
+        }
+        require(work.contains(controls.frameGeometry()), "all F7 controls and window borders are inside the work area");
+    };
+    checkButtons(false);
+    // Start near the lower right so a taller map has to move the window up.
+    controls.move(work.bottomRight() - QPoint(controls.frameGeometry().width(), controls.frameGeometry().height()));
+    map->setFocus();
+    QTest::keyClick(map, Qt::Key_Space);
+    require(QTest::qWaitFor([&] { return map->hasFocus() && pad->navigation() && !pad->preview().isNull()
+            && work.contains(controls.frameGeometry()); })
+        && pad->accessibleName() == text("Picture navigator", "画面导航图")
+        && pad->accessibleDescription() == text("Click to center a detail or drag the box. Scroll to zoom",
+                                                "点按定位或拖动取景框，滚动鼠标滚轮调整缩放"),
+        "keyboard activation keeps the map and focus visible near a work area corner");
+    const auto press = [&](const auto &view) {
+        auto *button = controls.findChild<QToolButton *>(view.button);
+        button->setFocus();
+        QSignalSpy fired(actions.get(view.id), &QAction::triggered);
+        QTest::keyClick(button, Qt::Key_Space);
+        require(button->hasFocus() && fired.count() == 1, "one focused button press, one action");
+    };
+    video.restoreView(2, {.3, .5});
+    press(views[0]);
+    video.restoreView(8, {.7, .5});
+    press(views[2]);
+    press(views[1]);
+    require(video.zoomScale() == 2, "restore the first view from the keyboard");
+    press(views[3]);
+    require(video.zoomScale() == 8, "restore the second view from the keyboard");
+    press(views[2]);
+    checkButtons(true);
+    grab(controls, "navigation");
+    QSet<QWidget *> visited;
+    for (int i = 0; i < 50; ++i) {
+        auto *focus = QApplication::focusWidget();
+        if (!focus || focus->window() != &controls) throw std::runtime_error("Tab left the control window");
+        if (visited.contains(focus)) break;
+        std::printf("Tab reached %s\n", qPrintable(focus->objectName()));
+        visited.insert(focus);
+        QTest::keyClick(focus, Qt::Key_Tab);
+    }
+    // The two exclusive buttons are one tab stop. Arrow keys move within it.
+    require(visited.contains(map) && visited.contains(pad), "Tab reaches the checked mode and the map");
+    map->setFocus();
+    QTest::keyClick(map, Qt::Key_Up);
+    require(pan->hasFocus() && pan->isChecked() && !pad->navigation(), "Up switches from Map to Pan");
+    QTest::keyClick(pan, Qt::Key_Down);
+    require(map->hasFocus() && map->isChecked() && pad->navigation(), "Down returns from Pan to Map");
+    for (const auto &view : views)
+        require(visited.contains(controls.findChild<QToolButton *>(view.button)), "each view command is reachable by Tab");
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_F7);
+    require(QTest::qWaitFor([&] { return !controls.isVisible() && video.hasFocus(); }), "F7 restores video focus after map use");
+}
+
 void exercise(MainWindow &window, Player &player, const QDir &output, const QString &media, bool english, bool change)
 {
-    using Id = PlayerActions::Id;
     auto ui = window.sessionUi();
     const auto text = [english](const char *en, const char *zh) { return QString::fromUtf8(english ? en : zh); };
     auto *select = ui.actions.get(Id::ZoomToSelection);
@@ -94,19 +199,35 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     require(menu && menu->isVisible() && menu->findChild<QMenu *>("playMenu")->title() == text("Playback", "播放"),
             "video context menu");
     grab(*menu, "menu");
+    auto *picture = menu->findChild<QMenu *>("pictureMenu");
+    require(picture && picture->title() == text("Picture", "画面"), "translated Picture menu");
+    for (const auto &view : views) {
+        auto *action = ui.actions.get(view.id);
+        require(picture->actions().contains(action) && action->objectName() == view.command
+            && action->text() == text(view.en, view.zh) && action->shortcuts().isEmpty(),
+            "the Picture menu has the translated, unbound view command with its stable ID");
+    }
     menu->close();
     focus();
     pressDialog(ui.video, Qt::Key_F1, [&](QDialog &help) {
         auto *table = help.findChild<QTableWidget *>("shortcutsTable");
         require(table && table->item(Id::Open, 0)->text() == text("Open File…", "打开文件…")
                 && table->item(Id::Open, 2)->text() == text("Window", "窗口"), "shortcut help and scope");
-        for (const auto id : {Id::ZoomToSelection, Id::UndoSelection}) {
+        auto *hint = help.findChild<QLabel *>("shortcutsExplanation");
+        require(hint && hint->text().contains(text("save two views", "两处取景"))
+            && hint->text().contains(text("drag the box", "拖动取景框"))
+            && hint->height() >= hint->heightForWidth(hint->width())
+            && help.screen()->availableGeometry().contains(help.frameGeometry()),
+            "F1 fits and explains both saved views and map navigation");
+        for (const auto id : {Id::ZoomToSelection, Id::UndoSelection, Id::SaveView1, Id::RecallView1,
+                              Id::SaveView2, Id::RecallView2}) {
             require(table->item(id, 0)->text() == ui.actions.get(id)->text()
                 && table->item(id, 1)->text() == text("Unassigned", "未分配")
-                && table->item(id, 2)->text() == text("Video Area", "观看"), "framing shortcuts start unassigned");
+                && table->item(id, 2)->text() == text("Video Area", "观看")
+                && table->item(id, 3)->text() == text("No", "否"), "viewing shortcuts start unassigned without repeat");
         }
         grab(help, "shortcuts");
-        table->scrollToItem(table->item(Id::UndoSelection, 0));
+        table->scrollToItem(table->item(Id::RecallView2, 0));
         grab(help, "framing-shortcuts");
     });
     focus();
@@ -151,6 +272,12 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         toggle->text() == text("Pause", "暂停"); }), "playing action");
     player.setPaused(true);
     require(QTest::qWaitFor([&] { return player.paused() && toggle->text() == text("Play", "播放"); }), "paused action");
+    focus();
+    QTest::keyClick(&ui.video, Qt::Key_F7);
+    require(QTest::qWaitFor([&] { return controls->isActiveWindow() && ui.actions.get(Id::SaveView1)->isEnabled(); }),
+            "paused control window is ready to save a view");
+    checkViews(*controls, ui.video, ui.actions, text, grab);
+    require(player.paused(), "keyboard navigation and view commands leave playback paused");
     player.openFile(output.filePath("missing.mp4"));
     auto *osd = window.findChild<QLabel *>("playerOsd");
     require(QTest::qWaitFor([&] { return osd->isVisible() && osd->text().startsWith(text("Could not open file:", "无法打开文件：")); }),
@@ -166,7 +293,18 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         for (int i = 0; i < int(SettingsPage::Count); ++i) {
             settings->showPage(SettingsPage(i));
             QApplication::processEvents();
-            if (i == int(SettingsPage::Shortcuts)) grab(dialog, "bindings");
+            if (i == int(SettingsPage::Shortcuts)) {
+                auto *table = settings->findChild<QTableWidget *>("shortcutTable");
+                require(table && table->rowCount() == Id::Count, "all shortcuts are listed in settings");
+                for (const auto &view : views) {
+                    const auto *item = table->item(view.id, 1);
+                    require(item->data(Qt::UserRole) == view.command && item->text() == text(view.en, view.zh)
+                        && table->item(view.id, 0)->text() == text("Picture", "画面")
+                        && table->item(view.id, 2)->text().isEmpty(), "matching Picture command and empty binding");
+                }
+                table->scrollToItem(table->item(Id::RecallView2, 0));
+                grab(dialog, "bindings");
+            }
             auto *item = tree->currentItem();
             const auto width = tree->visualItemRect(item).width();
             require(width >= tree->fontMetrics().horizontalAdvance(item->text(0)) + 20, "settings tree label fits");
@@ -192,7 +330,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     SettingsStore::setApplicationIdentity();
     const auto args = app.arguments();
-    if (args.size() != 6) return 2;
+    if (args.size() != 7) return 2;
     const QDir output(args[2]);
     if (!output.mkpath(".")) return 2;
     SettingsStore settings(args[3] + "/config");
@@ -208,6 +346,9 @@ int main(int argc, char **argv)
     window.show();
     int status = 0;
     try {
+        const auto dpr = window.devicePixelRatioF();
+        std::printf("Window DPR %.3f, language %s\n", dpr, qPrintable(args[4]));
+        require(qAbs(100 * dpr - args[6].toInt()) < .01, "actual window scale matches the requested test scale");
         exercise(window, player, output, args[1], english, args[5] == "switch");
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL %s\n", error.what());
@@ -215,5 +356,6 @@ int main(int argc, char **argv)
     }
     window.close();
     player.shutdown();
+    if (status == 0) std::puts("COMPLETE language checks");
     return status;
 }

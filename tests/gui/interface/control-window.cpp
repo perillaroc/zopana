@@ -78,6 +78,12 @@ private:
 namespace {
 using Id = PlayerActions::Id;
 
+constexpr auto viewModifiers = Qt::ControlModifier | Qt::ShiftModifier;
+constexpr struct { Id id; Qt::Key key; } viewBindings[] = {
+    {Id::SaveView1, Qt::Key_H}, {Id::RecallView1, Qt::Key_J},
+    {Id::SaveView2, Qt::Key_K}, {Id::RecallView2, Qt::Key_L}
+};
+
 void require(bool condition, const char *description)
 {
     if (!condition) throw std::runtime_error(description);
@@ -159,6 +165,9 @@ public:
                 "selection undo is never restored across processes");
         require(action(Id::ZoomToSelection)->shortcut() == QKeySequence(Qt::Key_Z)
             && action(Id::UndoSelection)->shortcut() == QKeySequence(Qt::Key_U), "selection shortcut bindings survive restart");
+        for (const auto [id, key] : viewBindings)
+            require(action(id)->shortcuts() == QList<QKeySequence>{QKeySequence(viewModifiers | key)},
+                    "custom view shortcut survives a restart without restoring the saved view");
         window_.close();
         player_.shutdown();
     }
@@ -563,6 +572,11 @@ private:
             && loopB->accessibleDescription().contains(PlaybackDialogs::timestamp(b)); })
             && player_.paused() && near(player_.position(), b, .001) && !label("controlLoopNotice")->isVisible(),
             "valid B shows milliseconds on the endpoint button and preserves the paused frame");
+        actions_->refreshIcons();
+        require(loopA->accessibleDescription().contains(PlaybackDialogs::timestamp(a))
+            && loopB->accessibleDescription().contains(PlaybackDialogs::timestamp(b))
+            && rateReset->accessibleDescription().contains(rateReset->text()),
+            "refreshing icons and shortcuts preserves the endpoint times and speed in accessible descriptions");
         const auto priorView = video_->framing();
         action(Id::SaveView1)->trigger();
         video_->restoreView(2, {.7, .5});
@@ -1350,15 +1364,16 @@ private:
                 second->setFocus();
                 QTest::keyClick(second, Qt::Key_J, Qt::ControlModifier);
                 dialog->findChild<QPushButton *>("setBindingButton")->click();
-                const auto bind = [&](Id id, Qt::Key key) {
+                const auto bind = [&](Id id, Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
                     filter->setText(action(id)->text());
                     if (table->rowCount() != 1 || !first->keySequence().isEmpty()) return false;
                     first->setFocus();
-                    QTest::keyClick(first, key);
+                    QTest::keyClick(first, key, modifiers);
                     dialog->findChild<QPushButton *>("setBindingButton")->click();
                     return true;
                 };
-                const bool bound = bind(Id::ZoomToSelection, Qt::Key_Z) && bind(Id::UndoSelection, Qt::Key_U);
+                bool bound = bind(Id::ZoomToSelection, Qt::Key_Z) && bind(Id::UndoSelection, Qt::Key_U);
+                for (const auto [id, key] : viewBindings) bound &= bind(id, key, viewModifiers);
                 dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->click();
                 editorWorked = bound && filterWorked && video_->zoomScale() == 8;
                 filter->clear();
@@ -1440,8 +1455,34 @@ private:
         action(Id::ClearReferenceFrame)->trigger();
 
         bindFramingShortcuts();
+        activate(small_);
+        hold->setFocus();
+        QSignalSpy save(action(Id::SaveView1), &QAction::triggered);
+        QTest::keyClick(hold, viewBindings[0].key, viewModifiers);
+        require(save.isEmpty() && hold->hasFocus(), "video shortcuts leave a focused F7 control alone");
         activate(&window_);
         video_->setFocus();
+        const auto useBinding = [&](int index) {
+            const auto [id, key] = viewBindings[index];
+            auto *command = action(id);
+            QSignalSpy calls(command, &QAction::triggered);
+            QTest::keyPress(video_, key, viewModifiers);
+            QKeyEvent repeat(QEvent::KeyPress, key, viewModifiers, {}, true);
+            QApplication::sendEvent(video_, &repeat);
+            QTest::keyRelease(video_, key, viewModifiers);
+            require(calls.size() == 1 && !command->autoRepeat() && video_->hasFocus()
+                && command->toolTip().contains(command->shortcut().toString(QKeySequence::NativeText)),
+                "a configured view shortcut fires once, ignores repeat and retains video focus");
+        };
+        useBinding(0);
+        video_->resetView();
+        useBinding(2);
+        useBinding(1);
+        require(unchanged() && samePausedFrame(), "the first custom binding restores the rotated detail");
+        useBinding(3);
+        require(fitted() && samePausedFrame(), "the second custom binding restores fit at the same time");
+        useBinding(1);
+        require(unchanged() && samePausedFrame(), "return to the saved detail before selecting");
         QTest::keyClick(video_, Qt::Key_Z);
         require(video_->selectingZoom(), "a configured viewing key arms a one-shot selection");
         QTest::mousePress(video_, Qt::LeftButton);

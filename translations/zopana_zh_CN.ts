@@ -893,6 +893,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
         <source>No</source>
         <translation>否</translation>
     </message>
+    <message>
+        <source>In Control Window → Zoom and Pan, save two views of this video and switch between them at the current time. In Map mode, click a detail or drag the box.</source>
+        <translation>在「控制窗口 → 缩放与平移」保存当前视频的两处取景，切换时保持播放时间。选择「导航」后，点按细节定位或拖动取景框。</translation>
+    </message>
 </context>
 <context>
     <name>PlaybackSession</name>

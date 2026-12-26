@@ -40,7 +40,7 @@ Use the control window's **Playback** tab to seek, step through frames, and set 
 2. Use **−** or **+** to change speed in 0.25× steps from 0.25× to 3×. Click the current speed between those buttons to return to 1×. The bottom bar and the Playback menu show the same speed.
 3. After seeking, click **A**. Seek forward at least 0.5 seconds, wait for the frame to settle, and click **B**. Each button shows its timestamp to the millisecond. Click Play to start the loop and **×** to clear it. Setting A again clears B. If you click B before setting A, the player sets A and prompts you to continue.
 
-Seekable audio-only files support play, seek, speed, and A–B controls. [Zoom and pan with the control window](./zoom-and-pan.md#control-window-framing)
+Seekable audio-only files support play, seek, speed, and A–B controls. For video, choose **Zoom and Pan** to [switch between two views](./zoom-and-pan.md#saved-views) or [move the viewing area on the map](./zoom-and-pan.md#map).
 
 ## Skip intros and outros {#skip-playback}
 

@@ -23,11 +23,31 @@ Switching modes ends the current gesture. Your framing, volume, and playback sta
 
 Open the control window with **F7** and select **Zoom and Pan**. The tab works in both mouse modes. [Control window](./playback.md#control-window)
 
-1. Pause on the frame you want to inspect. In the Framing section, drag the slider to set the zoom between 0.1× and 8×. You can also use the zoom buttons for steps of about 15% or scroll over the drag area. The zoom is centered on the main video area.
-2. Hold the left button and drag in the same area to pan the picture. Click an arrow for a small move or hold it for continuous movement. The arrows move the picture in screen directions. At a boundary, move in the opposite direction to pan back.
+1. Pause on the frame you want to inspect. In the Zoom row, drag the slider to set the zoom between 0.1× and 8×. You can also use the zoom buttons for steps of about 15% or scroll over the drag area. The zoom is centered on the main video area.
+2. With **Pan** selected by default, hold the left button and drag to move the picture. Click an arrow for a small move or hold it for continuous movement. The arrows move the picture in screen directions. At a boundary, move in the opposite direction to pan back.
 3. Click **Center Picture** between the arrows to center the picture at the current zoom. Click **Fit to Window** to the right of the zoom control to return to a centered 1× view. Both commands retain the current paused frame and rotation.
 
 Zooming, dragging, or resizing in the main window updates the zoom and available directions in the control window. Releasing the button, changing focus, hiding the control window, or opening another file ends an active pan.
+
+### Switch between two details {#saved-views}
+
+To compare two parts of a video frame by frame, press **F7**, choose **Zoom and Pan**, and find the **Views** row.
+
+1. Pause the video, zoom in to 2× on a detail on the left, and click **Save 1**. The **1 empty** button changes to **Go to 1**.
+2. Move to a detail on the right, zoom to 8×, and click **Save 2**. To change either view, adjust the framing and click **Replace 1** or **Replace 2**.
+3. Step forward one frame in the **Reference Frame** row. Alternate between **Go to 1** and **Go to 2** to inspect both details in the new frame. You can also switch views while the video keeps playing.
+
+Each view stores the zoom and the point of interest. It adapts to the current window and rotation, within the picture boundaries. **R** keeps both views. Finish any selection, drag, zoom animation, or full-frame preview before saving or switching. Opening a file, stopping, or quitting clears both views, even if the next file inherits the current framing.
+
+Saving and switching preserve the A–B loop, Undo Last Seek, and Undo Selection Zoom. Pin a new reference if the framing changes. The **Picture** menu offers **Save to View 1**, **Go to View 1**, and the same commands for View 2. All four start without shortcuts. Search for “View” in **Settings → Shortcuts** to assign them. Use the shortcuts with focus in the video area.
+
+### Move the viewing area on the map {#map}
+
+Select **Map**. While paused, the map shows the full picture in its current orientation. A box marks the part visible in the main window. It disappears when the whole picture is visible. During playback, while viewing a reference, or when a thumbnail is unavailable, you can still navigate using the diagram.
+
+- Click a detail outside the box to center it in the main window. Clicking the black bars leaves the view unchanged.
+- Drag the box right to look farther right. The picture in the main window moves left. **Pan** and the arrow buttons move the picture in the direction of the gesture or arrow. Scroll to zoom in either mode.
+- Release the button, press **Esc**, switch tabs, change focus, or hide the control window to end a drag at its last position. Screenshots, clipboard images, and pinned references exclude the map and its outline.
 
 ### Zoom to a selection and undo it {#zoom-to-selection}
 
