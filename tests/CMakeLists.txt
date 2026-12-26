@@ -82,6 +82,8 @@ test_program(zopana_playback_release gui/playback/integration.cpp)
 
 add_test(NAME headless.i18n.catalogs COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless/i18n/catalogs.py")
 set_tests_properties(headless.i18n.catalogs PROPERTIES LABELS headless)
+add_test(NAME headless.reports.background COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless/reports/background.py")
+set_tests_properties(headless.reports.background PROPERTIES LABELS headless)
 add_test(NAME headless.reports.probes COMMAND ${pwsh} "${CMAKE_CURRENT_SOURCE_DIR}/headless/reports/probes.ps1")
 set_tests_properties(headless.reports.probes PROPERTIES LABELS headless)
 add_test(NAME headless.playback.framing_evidence COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless/reports/framing.py")

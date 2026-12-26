@@ -35,6 +35,15 @@ python tests/gui/run-background.py ctest $build -R 'control_window|renderer_reco
 python tests/gui/run-background.py ctest $build --log "$build/background.log" --junit "$build/background.xml"
 ```
 
+每批从 CTest 注册表读取名称，每项单独运行并保留日志和 JUnit。默认批次目录为 `$build/reports/background-<编号>`，也可指定新的 `--batch`。`state.json` 按名称保留历次结果，未返回完整 JUnit 的用例按中断处理。`--resume` 只运行中断和未开始的项目，`--retry-failed` 只复测当前失败项目。两者都沿用原筛选。提交、注册命令、程序、脚本或输入变更时另开新批，避免合并不同构建。显式指定的日志和 JUnit 文件须为新路径。
+
+```powershell
+$batch = "$build/reports/background-01"
+python tests/gui/run-background.py ctest $build --batch $batch
+python tests/gui/run-background.py ctest $build --resume $batch
+python tests/gui/run-background.py ctest $build --retry-failed $batch
+```
+
 后台桌面不会切换当前输入桌面。音频设备、GPU 和同一窗口站的剪贴板仍共享。需要真实鼠标位置、系统按键或剪贴板的用例留在前台。便携包语言检查通过 Windows UI Automation 读取另一个进程的控件名称，启动检查通过外部进程请求关闭主窗。在非输入桌面遇到过控件读取失败和退出超时，因此这两项也留在前台。用 `ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure` 单独运行这些用例，完整桌面回归仍用上面的 `-L gui` 命令。新增用例须确认不占用用户输入或剪贴板，并在独立桌面验证后再在 [CMake 注册表](CMakeLists.txt)中标记 `background`。
 
 [画面取景基准](gui/benchmarks/README.md)也支持这个入口。同一组数据使用同一种桌面环境，后台的缓冲交换耗时不能代表显示器呈现时间。

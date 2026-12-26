@@ -7,9 +7,12 @@ import subprocess
 import sys
 import uuid
 
+from background_batch import run_batch
+
 try:
     import win32con
     import win32event
+    import win32job
     import win32process
     import win32service
 except ImportError:
@@ -18,7 +21,7 @@ except ImportError:
 GUI = Path(__file__).resolve().parent
 
 
-def command():
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest='mode', required=True)
     tests = modes.add_parser('ctest', help='run the CTest background subset serially')
@@ -26,34 +29,31 @@ def command():
     tests.add_argument('-R', '--regex', help='further restrict the background subset')
     tests.add_argument('--log', type=Path)
     tests.add_argument('--junit', type=Path)
+    batch = tests.add_mutually_exclusive_group()
+    batch.add_argument('--batch', type=Path, help='new directory for checkpoints and individual logs')
+    batch.add_argument('--resume', type=Path, help='run interrupted and pending cases in this batch')
+    batch.add_argument('--retry-failed', type=Path, help='retest only the failed cases in this batch')
     for name in ('framing', 'compare'):
         bench = modes.add_parser(name, help=f'run {name} benchmark with its PowerShell arguments')
         bench.add_argument('arguments', nargs=argparse.REMAINDER, help='pass script arguments after --')
     args = parser.parse_args()
 
     if args.mode == 'ctest':
-        cmd = ['ctest', '--test-dir', str(args.build), '-j', '1', '-L', '^background$',
-               '--no-tests=error', '--output-on-failure']
-        if args.regex:
-            cmd += ['-R', args.regex]
-        if args.log:
-            cmd += ['--output-log', str(args.log)]
-        if args.junit:
-            cmd += ['--output-junit', str(args.junit)]
-    else:
-        script = 'compare-framing.ps1' if args.mode == 'compare' else 'run-framing.ps1'
-        options = args.arguments
-        if options[:1] == ['--']:
-            options = options[1:]
-        cmd = ['pwsh', '-NoProfile', '-NonInteractive', '-File', str(GUI / 'benchmarks' / script), *options]
-    exe = shutil.which(cmd[0])
-    if not exe:
-        parser.error(f'{cmd[0]} not found in PATH')
-    cmd[0] = exe
-    return cmd
+        if args.regex and (args.resume or args.retry_failed):
+            parser.error('A resumed batch already has its own test selection')
+        return run_batch(args, run)
+    script = 'compare-framing.ps1' if args.mode == 'compare' else 'run-framing.ps1'
+    options = args.arguments
+    if options[:1] == ['--']:
+        options = options[1:]
+    return run(['pwsh', '-NoProfile', '-NonInteractive', '-File', str(GUI / 'benchmarks' / script), *options])
 
 
 def run(cmd):
+    exe = shutil.which(cmd[0])
+    if not exe:
+        raise ValueError(f'{cmd[0]} not found in PATH')
+    cmd[0] = exe
     # Keep the native Qt window system and GL driver. Never switch the input desktop.
     access = (win32con.DESKTOP_CREATEWINDOW | win32con.DESKTOP_CREATEMENU
               | win32con.DESKTOP_READOBJECTS | win32con.DESKTOP_WRITEOBJECTS)
@@ -65,17 +65,39 @@ def run(cmd):
         startup.lpDesktop = station + '\\' + name
         print(f'Test desktop {startup.lpDesktop}', flush=True)
         environment = dict(os.environ, ZOPANA_TEST_DESKTOP=name)
-        process, thread, _, _ = win32process.CreateProcess(
-            cmd[0], subprocess.list2cmdline(cmd), None, None, False, 0, environment, None, startup)
-        thread.Close()
+        # Close the entire test tree on cancellation. Otherwise a stranded child
+        # can keep the desktop mutex while the next invocation tries to resume.
+        job = win32job.CreateJobObject(None, name + '-job')
         try:
-            win32event.WaitForSingleObject(process, win32event.INFINITE)
-            return win32process.GetExitCodeProcess(process)
+            info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
+            info['BasicLimitInformation']['LimitFlags'] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
+            process, thread, _, _ = win32process.CreateProcess(
+                exe, subprocess.list2cmdline(cmd), None, None, False, win32con.CREATE_SUSPENDED,
+                environment, None, startup)
+            try:
+                try:
+                    win32job.AssignProcessToJobObject(job, process)
+                except Exception:
+                    win32process.TerminateProcess(process, 1)
+                    raise
+                win32process.ResumeThread(thread)
+                while win32event.WaitForSingleObject(process, 250) == win32event.WAIT_TIMEOUT:
+                    pass  # allow KeyboardInterrupt between waits
+                return win32process.GetExitCodeProcess(process)
+            finally:
+                thread.Close()
+                process.Close()
         finally:
-            process.Close()
+            job.Close()
     finally:
         desktop.CloseDesktop()
 
 
 if __name__ == '__main__':
-    sys.exit(run(command()))
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
+    except KeyboardInterrupt:
+        sys.exit(130)

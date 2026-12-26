@@ -29,6 +29,9 @@
 /CMakeUserPresets.json
 /deps/libmpv/
 
+# Python test helpers
+__pycache__/
+
 # Documentation site
 /docs/node_modules/
 /docs/.vitepress/cache/
