@@ -69,6 +69,9 @@ public:
     void panBy(QPointF delta);
     bool cancelInput();
     bool gestureActive() const { return dragTarget_ != DragTarget::None; }
+    quint64 bufferRevision() const { return bufferRevision_; }
+    bool bufferReady() const { return videoBuffer_ && bufferHasFrame_; }
+    QImage navigationImage();
     bool canCapture() const { return renderer_ && hasFrame_ && view_.valid(); }
     bool canCaptureTransform(quint64 version) const { return canCapture() && paintedTransform_ == version; }
 
@@ -103,6 +106,7 @@ private:
     void cancelGestures();
     bool canAdjustView() const { return !fitOnly_ && canCapture(); }
     friend class VideoBufferProbe;
+    friend class NavigationProbe;
     friend class FramingProbe;
     std::function<void(const char *)> renderTrace_;
     using BufferAllocator = std::unique_ptr<QOpenGLFramebufferObject> (*)(QSize);
@@ -126,6 +130,7 @@ private:
     std::unique_ptr<QOpenGLFramebufferObject> videoBuffer_;
     QSize bufferForSize_;
     bool bufferHasFrame_ = false;
+    quint64 bufferRevision_ = 0, navigationReadbacks_ = 0;
     bool fitOnly_ = false;
     std::optional<quint64> videoTransform_, paintedTransform_;
 

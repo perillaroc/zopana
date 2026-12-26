@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QLabel>
 #include <optional>
 
@@ -17,6 +18,11 @@ public:
     QRectF mapPicture() const;
     QRectF mapOutline() const;
     void cancelDrag();
+    void setPreview(QImage image);
+    const QImage &preview() const { return preview_; }
+
+signals:
+    void mapActivityChanged(bool active);
 
 protected:
     bool event(QEvent *event) override;
@@ -31,8 +37,10 @@ private:
     bool hitsOutline(QPointF point) const;
     void dragTo(QPointF point);
     void updateCursor();
+    void updateMapActivity();
 
     VideoWidget &video_;
     std::optional<QPointF> dragPosition_;
-    bool navigation_ = false;
+    QImage preview_;
+    bool navigation_ = false, mapActive_ = false;
 };

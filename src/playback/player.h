@@ -11,6 +11,7 @@
 
 #include <mpv/client.h>
 
+#include <atomic>
 #include <optional>
 
 class Player final : public QObject
@@ -141,6 +142,8 @@ signals:
 
 private:
     friend class DecoderThreadProbe;
+    friend class NavigationProbe;
+    inline static std::atomic_uint playbackInitializations_ = 0;
     void queueLoad(bool recovery = false);
     void submitPendingLoad();
     enum class Command { Load, Seek, Pause, Volume, Mute, Stop, Subtitle, ResetLoop,

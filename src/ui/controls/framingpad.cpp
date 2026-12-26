@@ -29,6 +29,22 @@ void FramingPad::setNavigation(bool enabled)
     setMinimumHeight(enabled ? 112 : 0);
     setFocusPolicy(enabled ? Qt::StrongFocus : Qt::ClickFocus);
     updateCursor();
+    updateMapActivity();
+    update();
+}
+
+void FramingPad::updateMapActivity()
+{
+    const bool active = navigation_ && isEnabled() && isVisible();
+    if (mapActive_ == active) return;
+    mapActive_ = active;
+    emit mapActivityChanged(active);
+}
+
+void FramingPad::setPreview(QImage image)
+{
+    if (preview_.isNull() && image.isNull()) return;
+    preview_ = std::move(image);
     update();
 }
 
@@ -64,13 +80,18 @@ void FramingPad::paintEvent(QPaintEvent *event)
     if (picture.isEmpty()) return;
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(picture, palette().mid());
-    painter.setPen(QColor(255, 255, 255, 55));
-    for (int i : {1, 2}) {
-        const auto x = picture.left() + picture.width() * i / 3;
-        const auto y = picture.top() + picture.height() * i / 3;
-        painter.drawLine(QPointF(x, picture.top()), QPointF(x, picture.bottom()));
-        painter.drawLine(QPointF(picture.left(), y), QPointF(picture.right(), y));
+    if (!preview_.isNull()) {
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(picture, preview_);
+    } else {
+        painter.fillRect(picture, palette().mid());
+        painter.setPen(QColor(255, 255, 255, 55));
+        for (int i : {1, 2}) {
+            const auto x = picture.left() + picture.width() * i / 3;
+            const auto y = picture.top() + picture.height() * i / 3;
+            painter.drawLine(QPointF(x, picture.top()), QPointF(x, picture.bottom()));
+            painter.drawLine(QPointF(picture.left(), y), QPointF(picture.right(), y));
+        }
     }
     const auto box = mapOutline();
     if (!box.isEmpty()) {
@@ -106,6 +127,8 @@ void FramingPad::cancelDrag()
 
 bool FramingPad::event(QEvent *event)
 {
+    if (event->type() == QEvent::Show || event->type() == QEvent::Hide || event->type() == QEvent::EnabledChange)
+        updateMapActivity();
     if (event->type() == QEvent::EnabledChange) {
         if (!isEnabled()) cancelDrag();
         updateCursor();

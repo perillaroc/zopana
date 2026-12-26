@@ -124,6 +124,7 @@ bool Player::initialize()
         || !check("observe mute", mpv_observe_property(handle_, 0, "mute", MPV_FORMAT_FLAG)))
         return false;
 
+    ++playbackInitializations_;
     if (auto *version = mpv_get_property_string(handle_, "mpv-version")) {
         runtimeVersion_ = QString::fromUtf8(version);
         mpv_free(version);

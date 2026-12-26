@@ -8,6 +8,7 @@
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
 #include <QResizeEvent>
+#include <QScopeGuard>
 #include <QWheelEvent>
 
 #include <mpv/client.h>
@@ -691,6 +692,7 @@ void VideoWidget::paintGL()
     if (newFrame || !bufferHasFrame_) {
         if (renderTrace_) renderTrace_("renderBegin");
         bufferHasFrame_ = renderFrame(static_cast<int>(videoBuffer_->handle()), source);
+        if (bufferHasFrame_) ++bufferRevision_;
         if (renderTrace_) renderTrace_("renderEnd");
     } else if (renderTrace_) {
         renderTrace_("reuse");
@@ -714,6 +716,39 @@ void VideoWidget::paintGL()
     }
     gl->glBindFramebuffer(GL_FRAMEBUFFER, destination);
     gl->glViewport(0, 0, pixels.width(), pixels.height());
+}
+
+QImage VideoWidget::navigationImage()
+{
+    if (!bufferReady() || !ownerContext_ || !isValid() || !videoTransform_
+        || !canCaptureTransform(*videoTransform_)) return {};
+
+    // Only the small framebuffer crosses back to the CPU. Do not paint, seek or
+    // render a second frame here. The source already has the display orientation.
+    auto *previous = QOpenGLContext::currentContext();
+    auto *surface = previous ? previous->surface() : nullptr;
+    makeCurrent();
+    if (QOpenGLContext::currentContext() != ownerContext_) return {};
+    const auto restore = qScopeGuard([&] {
+        if (previous && surface) previous->makeCurrent(surface);
+        else doneCurrent();
+    });
+    const auto source = videoBuffer_->size();
+    const auto size = source.scaled(source.boundedTo({384, 256}), Qt::KeepAspectRatio);
+    if (size.isEmpty()) return {};
+    auto *gl = context()->extraFunctions();
+    const bool scissor = gl->glIsEnabled(GL_SCISSOR_TEST);
+    if (scissor) gl->glDisable(GL_SCISSOR_TEST);
+    const auto restoreScissor = qScopeGuard([&] { if (scissor) gl->glEnable(GL_SCISSOR_TEST); });
+    auto small = createVideoBuffer(size);
+    if (!small || !small->isValid()) return {};
+    QOpenGLFramebufferObject::blitFramebuffer(small.get(), QRect({}, size), videoBuffer_.get(), QRect({}, source),
+        GL_COLOR_BUFFER_BIT, GL_LINEAR, 0, 0, QOpenGLFramebufferObject::RestoreFrameBufferBinding);
+    if (gl->glGetError() != GL_NO_ERROR) return {};
+    ++navigationReadbacks_;
+    auto image = small->toImage();
+    if (image.size() != size || gl->glGetError() != GL_NO_ERROR) return {};
+    return image;
 }
 
 void VideoWidget::releaseRenderer()

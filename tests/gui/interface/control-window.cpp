@@ -2,6 +2,7 @@
 #include "capture/captureservice.h"
 #include "ui/controls/controlwindow.h"
 #include "ui/controls/framingpad.h"
+#include "navigationprobe.h"
 #include "ui/mainwindow.h"
 #include "ui/dialogs/playbackdialogs.h"
 #include "ui/actions/playeractions.h"
@@ -19,6 +20,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonDocument>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
 #include <QLabel>
@@ -762,6 +764,7 @@ private:
         action(Id::Fullscreen)->trigger();
         require(until([&] { return !window_.isFullScreen(); }), "leave fullscreen after recall");
         navigation();
+        navigationImages();
         video_->clearSavedViews();
         video_->resetView();
         small_->close();
@@ -778,10 +781,14 @@ private:
             && !pad->navigation() && pad->mapPicture().isEmpty(), "F7 keeps the direct pan pad by default");
         const auto time = player_.position();
         video_->resetView();
+        NavigationProbe probe(*pad);
+        require(!probe.requests() && !probe.reads() && probe.players() == 1,
+                "hidden controls, direct pan and saved positions have never requested a thumbnail");
         QTest::mouseClick(map, Qt::LeftButton);
         require(until([&] { return pad->height() >= 112 && pad->navigation() && !pad->mapPicture().isEmpty(); })
             && map->isChecked() && !pan->isChecked() && pad->mapOutline().isEmpty(), "map mode shows the fitted whole picture");
-        QTest::qWait(40);
+        require(until([&] { return !pad->preview().isNull(); }) && probe.reads() == 1 && probe.published() == 1,
+                "the first paused map reads one downscaled image");
         const auto picture = pad->mapPicture();
         const auto corner = picture.topLeft().toPoint() - QPoint(2, 2);
         const auto target = (picture.topLeft() + QPointF(.8 * picture.width(), .5 * picture.height())).toPoint();
@@ -868,6 +875,84 @@ private:
         pan->click();
         require(!pad->navigation() && pad->mapPicture().isEmpty() && player_.paused() && player_.position() == time,
                 "returning to pan preserves the paused frame");
+    }
+
+    void navigationImages()
+    {
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
+        NavigationProbe probe(*pad);
+        const auto ready = [&] { return !pad->preview().isNull() && !probe.pending(); };
+        video_->resetView();
+        QTest::qWait(100);
+        const auto initial = probe.reads();
+        require(initial && !probe.pending() && pad->preview().isNull(), "pan mode releases the image and cancels work");
+        button("controlNavigationMode")->click();
+        require(until(ready) && probe.reads() == initial + 1, "restore a paused map after pan mode");
+        const auto image = pad->preview();
+        const auto color = image.pixelColor(image.width() / 8, image.height() / 20);
+        require(image.size() == QSize(384, 216) && color.red() > 180 && color.green() < 100 && color.blue() < 100,
+                "the small framebuffer keeps the top-left red corner in its display orientation");
+        require(image.save(output_.filePath("map-image.png")), "save the thumbnail without overlays");
+        const auto time = player_.position();
+        const auto hits = probe.hits();
+        for (int i = 0; i < 8; ++i) {
+            video_->setZoomScale(2 + i * .5);
+            const auto press = pad->mapOutline().center().toPoint();
+            QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, press);
+            for (int j = 1; j <= 10; ++j) dragMove(pad, press + QPoint((i % 2 ? -1 : 1) * j, 0));
+            QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, press + QPoint((i % 2 ? -1 : 1) * 10, 0));
+            action(i % 2 ? Id::RecallView2 : Id::RecallView1)->trigger();
+            QTest::qWait(25);
+        }
+        QTest::qWait(200);
+        require(probe.reads() == initial + 1 && probe.hits() > hits && pad->preview() == image && player_.position() == time,
+                "80 moves, zooms, saved positions and idle time reuse the same paused image");
+        require(small_->grab().save(output_.filePath("navigation-paused.png")), "save F7 with the paused picture and box");
+        const auto current = probe.reads();
+        player_.frameStep();
+        require(until([&] { return player_.position() > time && ready() && probe.reads() > current; }),
+                "stepping refreshes the paused navigation image");
+        QTest::qWait(160);
+        require(probe.reads() == current + 1, "a single forward step yields one new thumbnail");
+        player_.setPaused(false);
+        require(until([&] { return !player_.paused() && pad->preview().isNull(); }), "playing shows only the location diagram");
+        const auto playing = probe.reads();
+        const auto playingRequests = probe.requests();
+        QTest::qWait(400);
+        require(probe.reads() == playing && playingRequests == probe.requests()
+            && !probe.pending() && !pad->mapOutline().isEmpty(),
+                "playback has no periodic readback");
+        require(small_->grab().save(output_.filePath("navigation-playing.png")), "save F7 with the playing diagram");
+        player_.setPaused(true);
+        require(until([&] { return player_.paused() && ready(); }), "a new pause supplies a new preview");
+        tabs()->setCurrentIndex(0);
+        const auto hidden = probe.reads();
+        const auto before = player_.position();
+        player_.frameStep();
+        require(until([&] { return player_.position() > before; }), "step with the map tab hidden");
+        QTest::qWait(150);
+        require(probe.reads() == hidden && !probe.pending() && pad->preview().isNull(), "hidden tab cannot refresh");
+        tabs()->setCurrentIndex(1);
+        require(until(ready) && probe.reads() == hidden + 1, "reopen on the new paused frame");
+        small_->close();
+        const auto closed = probe.reads();
+        player_.seek(time);
+        require(until([&] { return !player_.seekInProgress() && near(player_.position(), time, .05); }),
+                "restore the paused position with F7 closed");
+        QTest::qWait(150);
+        require(probe.reads() == closed && !probe.pending() && pad->preview().isNull() && probe.players() == 1,
+                "closing F7 releases the thumbnail with no extra playback instance");
+        QFile report(output_.filePath("navigation.json"));
+        auto counters = probe.counters();
+        counters["readsBefore80Moves"] = qint64(initial + 1);
+        counters["readsAfter80Moves"] = qint64(current);
+        counters["readsAfterForwardStep"] = qint64(playing);
+        counters["readsAfterHiddenStep"] = qint64(hidden);
+        counters["readsBeforeHiddenSeek"] = qint64(closed);
+        const auto json = QJsonDocument(counters).toJson();
+        require(report.open(QIODevice::WriteOnly) && report.write(json) == json.size(), "record navigation counters");
+        showSmall();
+        button("controlPanMode")->click();
     }
 
     void selectDetail()

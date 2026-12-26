@@ -11,6 +11,7 @@ class QMenu;
 class QSlider;
 class QTabWidget;
 class QToolButton;
+class CaptureService;
 class FramingPad;
 class Player;
 class PlayerActions;
@@ -20,7 +21,8 @@ class ControlWindow final : public QWidget
 {
     Q_OBJECT
 public:
-    ControlWindow(QWidget &main, Player &player, PlayerActions &actions, VideoWidget &video, QMenu &chapters);
+    ControlWindow(QWidget &main, Player &player, PlayerActions &actions, VideoWidget &video,
+                  QMenu &chapters, CaptureService &captures);
 
 protected:
     void closeEvent(QCloseEvent *event) override;

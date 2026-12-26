@@ -19,6 +19,7 @@ public:
     MediaControls(Player &player, PlayerActions &actions, VideoWidget &video, VideoSurface &surface,
                   ControlBar &bar, QMainWindow &window, const PlayerMenus &menus);
     void refresh();
+    CaptureService &captures() const { return *captures_; }
     void setCaptureDirectory(const QString &directory);
 private:
     void updateVideoActions();

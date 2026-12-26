@@ -152,7 +152,7 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     rotationMenu_ = &menus.rotation;
     setMinimumSize(208, 128);
     mediaControls_ = new MediaControls(player_, *actions_, *video_, *surface_, *controls_, *this, menus);
-    new ControlWindow(*this, player_, *actions_, *video_, menus.chapters);
+    new ControlWindow(*this, player_, *actions_, *video_, menus.chapters, mediaControls_->captures());
 
     const QSize available = QGuiApplication::primaryScreen()->availableGeometry().size();
     resize(QSize(1120, 720).boundedTo(available * .9).expandedTo(minimumSize()));

@@ -1,5 +1,6 @@
 #include "controlwindow.h"
 #include "framingpad.h"
+#include "navigationpreview.h"
 #include "ui/dialogs/playbackdialogs.h"
 #include "playback/player.h"
 #include "ui/actions/playeractions.h"
@@ -161,7 +162,8 @@ QString loopPoint(const QVariant &value)
 }
 }
 
-ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actions, VideoWidget &video, QMenu &chapters)
+ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actions, VideoWidget &video,
+                             QMenu &chapters, CaptureService &captures)
     : QWidget(&main, Qt::Tool), main_(main), player_(player), video_(video),
       toggle_(actions.get(PlayerActions::ControlWindowToggle))
 {
@@ -179,6 +181,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     tabs_->setObjectName("controlTabs");
     tabs_->addTab(createPlaybackPage(actions, chapters), tr("Playback"));
     framingPage_ = createFramingPage(actions);
+    new NavigationPreview(player_, video_, captures, *panPad_);
     tabs_->addTab(framingPage_, tr("Zoom and Pan"));
     const auto syncPage = [this] {
         if (tabs_->currentWidget() != framingPage_) {
