@@ -1,7 +1,7 @@
 param([string]$BuildDir, [string]$FixtureDir, [string]$ReportDir, [double]$NativeDpr)
 $ErrorActionPreference = 'Stop'
 Write-Output "Evidence: $ReportDir"
-foreach ($percent in 100, 150, 200) {
+foreach ($percent in 100, 125, 150, 200) {
     $env:QT_SCALE_FACTOR = ($percent / 100.0 / $NativeDpr).ToString('G17', [Globalization.CultureInfo]::InvariantCulture)
     $profile = "$ReportDir/dpi-$percent/profile"
     New-Item -ItemType Directory -Path "$profile/config" | Out-Null

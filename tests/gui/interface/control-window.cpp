@@ -117,6 +117,8 @@ public:
             "a new process starts at 1× centered with the saved 90° rotation");
         require(!action(Id::UndoSelection)->isEnabled() && !video_->canUndoSelection(),
                 "selection undo is never restored across processes");
+        require(action(Id::ZoomToSelection)->shortcut() == QKeySequence(Qt::Key_Z)
+            && action(Id::UndoSelection)->shortcut() == QKeySequence(Qt::Key_U), "selection shortcut bindings survive restart");
         window_.close();
         player_.shutdown();
     }
@@ -837,7 +839,7 @@ private:
 
     bool fitted() const { return video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5, .5); }
 
-    void bindFullViewShortcut()
+    void bindFramingShortcuts()
     {
         bool editorWorked = false;
         QTimer::singleShot(0, &window_, [&] {
@@ -858,8 +860,17 @@ private:
                 second->setFocus();
                 QTest::keyClick(second, Qt::Key_J, Qt::ControlModifier);
                 dialog->findChild<QPushButton *>("setBindingButton")->click();
+                const auto bind = [&](Id id, Qt::Key key) {
+                    filter->setText(action(id)->text());
+                    if (table->rowCount() != 1 || !first->keySequence().isEmpty()) return false;
+                    first->setFocus();
+                    QTest::keyClick(first, key);
+                    dialog->findChild<QPushButton *>("setBindingButton")->click();
+                    return true;
+                };
+                const bool bound = bind(Id::ZoomToSelection, Qt::Key_Z) && bind(Id::UndoSelection, Qt::Key_U);
                 dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->click();
-                editorWorked = filterWorked && video_->zoomScale() == 8;
+                editorWorked = bound && filterWorked && video_->zoomScale() == 8;
                 filter->clear();
                 filter->setFocus();
                 QTest::keyClick(filter, Qt::Key_W);
@@ -938,9 +949,16 @@ private:
         require(reference->isChecked(), "the reference can be displayed again");
         action(Id::ClearReferenceFrame)->trigger();
 
-        bindFullViewShortcut();
+        bindFramingShortcuts();
         activate(&window_);
         video_->setFocus();
+        QTest::keyClick(video_, Qt::Key_Z);
+        require(video_->selectingZoom(), "a configured viewing key arms a one-shot selection");
+        QTest::mousePress(video_, Qt::LeftButton);
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, video_->rect().center() + QPoint(80, 70));
+        require(!unchanged() && video_->canUndoSelection(), "the bound selection changes the framing");
+        QTest::keyClick(video_, Qt::Key_U);
+        require(unchanged() && !video_->canUndoSelection(), "the bound undo restores the view");
         QTest::keyPress(video_, Qt::Key_W);
         for (const auto type : {QEvent::KeyRelease, QEvent::KeyPress}) {
             QKeyEvent repeat(type, Qt::Key_W, Qt::NoModifier, "w", true);

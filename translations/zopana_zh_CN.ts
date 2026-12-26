@@ -782,6 +782,10 @@ Tab moves focus. Esc closes one layer at a time. Ctrl+scroll zooms, Ctrl+drag pa
 Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖动画面，双击视频区播放或暂停。</translation>
     </message>
     <message>
+        <source>Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view.</source>
+        <translation>选择「框选放大」后，在视频区拖出选框。按 Esc 取消，选择「撤销取景」回到框选前。</translation>
+    </message>
+    <message>
         <source>Action</source>
         <translation>操作</translation>
     </message>

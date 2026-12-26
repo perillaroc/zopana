@@ -29,9 +29,21 @@ Open the control window with **F7** and select **Zoom and Pan**. The tab works i
 
 Zooming, dragging, or resizing in the main window updates the zoom and available directions in the control window. Releasing the button, changing focus, hiding the control window, or opening another file ends an active pan.
 
+### Zoom to a selection and undo it {#zoom-to-selection}
+
+1. Pause on a detail. Choose **Picture → Zoom to Selection** or click the corners with a plus sign in **F7 → Zoom and Pan**.
+2. When the crosshair appears in the main video area, drag with the left button from any corner to the opposite corner. The dashed outline excludes black bars. Release to center the selection and enlarge it while keeping its proportions. At the 8× limit, selecting another detail still recenters the picture.
+3. Use **Hold for Full Frame** to check the detail's location. Release to return to the detail. Click the curved arrow next to the selection button or choose **Picture → Undo Selection Zoom** to restore the zoom and position from before the last effective selection. If you select twice, you can undo only the second selection.
+
+Each command handles one selection, then the previous mouse mode resumes. Press **Esc** to cancel. Changing focus or resizing the video area also cancels. A click, a selection entirely on a black bar, or an unchanged view preserves your previous undo. Opening another file, stopping, or restarting clears it. **R** fits the picture to the window. You can use **Undo Last Seek** independently to return to a previous playback time.
+
+Both selection commands start without shortcuts. Assign keys under **Settings → Shortcuts**. Drawing or canceling a rectangle preserves a pinned reference. When the framing changes, pin a new reference. Undoing the selection leaves the old reference cleared.
+
 ### Hold to see the full frame {#hold-full-view}
 
-On the **Zoom and Pan** tab, hold **Hold for Full Frame** below the drag area to see a centered 1× view at the current angle. Release it to return to the previous zoom and position. The video keeps playing if it was already playing. If paused, the preview shows the same frame.
+On the **Zoom and Pan** tab, press and hold **Hold for Full Frame** below the drag area, or focus the button and hold **Space**. The full frame appears centered at 1× with the current rotation. A solid white outline marks the part of the picture you could see before the preview. It disappears if the whole picture was visible. Screenshots and copied images exclude both the solid and dashed outlines.
+
+Release to return to the previous zoom and position. The video keeps playing if it was already playing. If paused, the preview shows the same frame.
 
 To use the command from the video area, search for **Hold for Full Frame** in **Settings → Shortcuts**. Record a key combination, click **Set Binding**, and apply the changes. The binding starts empty. With focus back in the video area, hold the assigned key to see the full frame and release it to return. Press **R** to fit the picture directly.
 

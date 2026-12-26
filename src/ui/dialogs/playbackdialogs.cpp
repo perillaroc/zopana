@@ -158,7 +158,11 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
 {
     QDialog dialog(parent); dialog.setObjectName("shortcutsDialog"); dialog.setWindowTitle(QCoreApplication::translate("PlaybackDialogs", "Keyboard Shortcuts"));
     auto *layout = new QVBoxLayout(&dialog);
-    auto *explanation = new QLabel(QCoreApplication::translate("PlaybackDialogs", "Seek shortcuts also work on the progress bar. PageUp / PageDown move 10 seconds. Home / End jump to the start or end.\nTab moves focus. Esc closes one layer at a time. Ctrl+scroll zooms, Ctrl+drag pans, and double-clicking the video plays or pauses."));
+    auto *explanation = new QLabel(QCoreApplication::translate("PlaybackDialogs",
+        "Seek shortcuts also work on the progress bar. PageUp / PageDown move 10 seconds. Home / End jump to the start or end.\n"
+        "Tab moves focus. Esc closes one layer at a time. Ctrl+scroll zooms, Ctrl+drag pans, and double-clicking the video plays or pauses.")
+        + '\n' + QCoreApplication::translate("PlaybackDialogs",
+            "Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view."));
     explanation->setWordWrap(true); layout->addWidget(explanation);
     auto *table = new QTableWidget(PlayerActions::Count, 4); table->setObjectName("shortcutsTable");
     table->setHorizontalHeaderLabels({QCoreApplication::translate("PlaybackDialogs", "Action"), QCoreApplication::translate("PlaybackDialogs", "Shortcut"), QCoreApplication::translate("PlaybackDialogs", "Scope"), QCoreApplication::translate("PlaybackDialogs", "Repeat")});
@@ -172,7 +176,8 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
         const auto scope = PlayerActions::isRelativeSeek(id)
             ? QCoreApplication::translate("PlaybackDialogs", "Video / Progress Bar") : PlayerActions::scopeLabel(PlayerActions::shortcutScope(action));
         const bool hold = id == PlayerActions::HoldFullView;
-        const bool menuOnly = !hold && id != PlayerActions::OrderRandom && defaults.value(action->objectName()).toStringList().isEmpty();
+        const bool framing = hold || id == PlayerActions::ZoomToSelection || id == PlayerActions::UndoSelection;
+        const bool menuOnly = !framing && id != PlayerActions::OrderRandom && defaults.value(action->objectName()).toStringList().isEmpty();
         const auto unassigned = menuOnly ? QCoreApplication::translate("PlaybackDialogs", "Menu only") : QCoreApplication::translate("PlaybackDialogs", "Unassigned");
         const QStringList columns{action->text(), keys.isEmpty() ? unassigned : keys.join(" / "),
             scope, hold ? QCoreApplication::translate("PlaybackDialogs", "While held") : action->autoRepeat() ? QCoreApplication::translate("PlaybackDialogs", "Yes") : QCoreApplication::translate("PlaybackDialogs", "No")};

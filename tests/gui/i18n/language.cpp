@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QStyleOptionToolButton>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <QTest>
 #include <QTimer>
 #include <QToolButton>
@@ -55,6 +56,11 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     using Id = PlayerActions::Id;
     auto ui = window.sessionUi();
     const auto text = [english](const char *en, const char *zh) { return QString::fromUtf8(english ? en : zh); };
+    auto *select = ui.actions.get(Id::ZoomToSelection);
+    auto *undo = ui.actions.get(Id::UndoSelection);
+    require(select->objectName() == "view.zoomToSelection" && undo->objectName() == "view.undoSelection"
+        && select->text() == text("Zoom to Selection", "框选放大") && undo->text() == text("Undo Selection Zoom", "撤销取景"),
+        "language changes keep stable selection IDs and translate both actions");
     const auto grab = [&](QWidget &widget, const QString &name) {
         require(widget.grab().save(output.filePath(name + ".png")), "saved screenshot");
     };
@@ -89,7 +95,14 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         auto *table = help.findChild<QTableWidget *>("shortcutsTable");
         require(table && table->item(Id::Open, 0)->text() == text("Open File…", "打开文件…")
                 && table->item(Id::Open, 2)->text() == text("Window", "窗口"), "shortcut help and scope");
+        for (const auto id : {Id::ZoomToSelection, Id::UndoSelection}) {
+            require(table->item(id, 0)->text() == ui.actions.get(id)->text()
+                && table->item(id, 1)->text() == text("Unassigned", "未分配")
+                && table->item(id, 2)->text() == text("Video Area", "观看"), "framing shortcuts start unassigned");
+        }
         grab(help, "shortcuts");
+        table->scrollToItem(table->item(Id::UndoSelection, 0));
+        grab(help, "framing-shortcuts");
     });
     focus();
     QTest::keyClick(&ui.video, Qt::Key_F7);
@@ -108,6 +121,16 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         require(arrow.isValid() && arrow.left() >= textWidth + 2 * 5, "seek label fits before the menu arrow");
     }
     grab(*controls, "controls");
+    controls->findChild<QTabWidget *>("controlTabs")->setCurrentIndex(1);
+    auto *choose = controls->findChild<QToolButton *>("controlZoomToSelection");
+    auto *back = controls->findChild<QToolButton *>("controlUndoSelection");
+    auto *hold = controls->findChild<QToolButton *>("controlFullView");
+    require(choose && back && hold && choose->defaultAction() == select && back->defaultAction() == undo
+        && choose->accessibleName() == select->text() && back->accessibleName() == undo->text()
+        && choose->isVisible() && back->isVisible() && hold->isVisible()
+        && choose->geometry().right() < back->geometry().left() && back->geometry().right() < hold->geometry().left()
+        && hold->width() >= hold->fontMetrics().horizontalAdvance(hold->text()), "F7 framing tools fit and have translated names");
+    grab(*controls, "framing");
     controls->close();
     ui.host.setDetached(true);
     ui.host.setVisible(true);
