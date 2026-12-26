@@ -698,8 +698,13 @@ void VideoWidget::paintGL()
         return;
     }
     const QSize source = videoBuffer_->size();
-    if (newFrame || !bufferHasFrame_)
+    if (newFrame || !bufferHasFrame_) {
+        if (renderTrace_) renderTrace_("renderBegin");
         bufferHasFrame_ = renderFrame(static_cast<int>(videoBuffer_->handle()), source);
+        if (renderTrace_) renderTrace_("renderEnd");
+    } else if (renderTrace_) {
+        renderTrace_("reuse");
+    }
 
     gl->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination);
     gl->glDisable(GL_SCISSOR_TEST);
@@ -711,8 +716,10 @@ void VideoWidget::paintGL()
         const auto picture = view_.pictureBounds(pixels);
         const int top = pixels.height() - picture.y();
         gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, videoBuffer_->handle());
+        if (renderTrace_) renderTrace_("copyBegin");
         gl->glBlitFramebuffer(0, 0, source.width(), source.height(),
             picture.x(), top - picture.height(), picture.x() + picture.width(), top, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        if (renderTrace_) renderTrace_("copyEnd");
         paintedTransform_ = videoTransform_;
     }
     gl->glBindFramebuffer(GL_FRAMEBUFFER, destination);

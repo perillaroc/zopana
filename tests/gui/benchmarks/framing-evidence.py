@@ -44,6 +44,7 @@ def distribution(values):
 
 
 def playback(data, case, selection):
+    check('diagnostics' not in data['trace'], 'use the dedicated diagnostics report')
     check(not data.get('recorded') and data.get('selection', False) == selection, 'wrong benchmark mode')
     playing = case.startswith('4k-')
     check(data['media'] == ('motion-4k.mp4' if playing else 'grid.mp4')

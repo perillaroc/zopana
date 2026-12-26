@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)] [string]$ReportDir,
     [Parameter(Mandatory)] [string]$Revision,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
+    [switch]$Diagnostics,
     [switch]$Selection,
     [switch]$Record
 )
@@ -14,6 +15,7 @@ $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
 $exe = Join-Path $build 'zopana_framing_trace.exe'
 $options = @()
 if ($Selection) { $options += '--selection' }
+if ($Diagnostics) { $options += '--diagnostics' }
 if ($Record) { $options += '--record' }
 $reports = (New-Item -ItemType Directory -Path $ReportDir).FullName
 $env:PATH = "$QtRoot/bin;$env:PATH"
@@ -44,6 +46,7 @@ try {
     try {
         foreach ($media in 'grid', '4k') {
             foreach ($panel in 'hidden', 'open') {
+                if ($Diagnostics -and "$media-$panel" -ne '4k-hidden') { continue }
                 $output = Join-Path $reports "$media-$panel"
                 & $exe $fixtures $output $media $panel @options 2>&1 | Out-File -LiteralPath "$output.log" -Encoding utf8
                 if ($LASTEXITCODE) {

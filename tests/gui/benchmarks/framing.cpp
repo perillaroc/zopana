@@ -28,6 +28,56 @@
 #include <windows.h>
 #include <psapi.h>
 
+// Disabled in the paired latency runs. Sampling mpv counters for every input
+// and waking the event loop for a heartbeat are deliberately diagnostic only.
+class FramingProbe
+{
+public:
+    FramingProbe(VideoWidget &video, const QElapsedTimer &clock, Player &player)
+        : video_(video), clock_(clock), player_(player)
+    {
+        video_.renderTrace_ = [this](const char *name) { mark(name); };
+        heartbeat_.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&heartbeat_, &QTimer::timeout, &heartbeat_, [this] { tick(); });
+        heartbeat_.start(4);
+    }
+
+    ~FramingProbe() { video_.renderTrace_ = {}; }
+
+    void mark(const char *name) { events_.append(QJsonArray{us(), name}); }
+
+    qint64 input(const char *action, qint64 planned)
+    {
+        QJsonObject row{{"action", action}, {"plannedUs", planned}};
+        for (const auto *property : {"frame-drop-count", "decoder-frame-drop-count"}) {
+            int64_t count;
+            if (mpv_get_property(player_.handle(), property, MPV_FORMAT_INT64, &count) >= 0)
+                row[property] = qint64(count);
+        }
+        const auto now = us();
+        row["dispatchedUs"] = now;
+        schedule_.append(row);
+        return now;
+    }
+
+    QJsonObject finish()
+    {
+        heartbeat_.stop();
+        tick();
+        return {{"events", events_}, {"schedule", schedule_}, {"heartbeatUs", beats_}};
+    }
+
+private:
+    qint64 us() const { return clock_.nsecsElapsed() / 1000; }
+    void tick() { beats_.append(us()); }
+
+    VideoWidget &video_;
+    const QElapsedTimer &clock_;
+    Player &player_;
+    QTimer heartbeat_;
+    QJsonArray events_, schedule_, beats_;
+};
+
 namespace {
 
 void require(bool ok, const char *message)
@@ -92,16 +142,19 @@ private:
 class Trace final : public QObject
 {
 public:
-    explicit Trace(VideoWidget &video) : video_(video), painted_(video.framing()), shown_(painted_)
+    explicit Trace(VideoWidget &video, Player *diagnostics = nullptr) : video_(video), painted_(video.framing()), shown_(painted_)
     {
         inputs_.reserve(128);
         changes_.reserve(256);
         timer_.start();
+        if (diagnostics) probe_ = std::make_unique<FramingProbe>(video_, timer_, *diagnostics);
         video.installEventFilter(this);
         connect(&video, &QOpenGLWidget::aboutToCompose, this, [this] {
+            if (probe_) probe_->mark("compose");
             if (painted_ != shown_) composingUs_ = us();
         });
         connect(&video, &QOpenGLWidget::frameSwapped, this, [this] {
+            if (probe_) probe_->mark("swap");
             if (shown_ == painted_) return;
             shown_ = painted_;
             changes_.append({us(), shown_, paintUs_, composingUs_});
@@ -168,12 +221,14 @@ public:
         const auto center = video_.rect().center();
         constexpr int wheelCount = 8;
         qint64 firstReturned = 0;
+        const auto wheelStart = us();
         for (int i = 0; i < wheelCount; ++i) {
             QWheelEvent wheel(center, video_.mapToGlobal(center), {}, {0, 240}, Qt::NoButton,
                               Qt::NoModifier, Qt::NoScrollPhase, false);
-            inputs_.append({us(), "wheel", center});
+            input("wheel", center, wheelStart + i * 25000);
             QApplication::sendEvent(&video_, &wheel);
             if (i == 0) firstReturned = us();
+            if (probe_) probe_->mark("returned");
             dispatchFor(25);
         }
         require(QTest::qWaitFor([&] { return shown_.scale == 8; }), "zoom did not reach 8x");
@@ -186,24 +241,28 @@ public:
         const int firstDrag = changes_.size();
         const QPoint start(video_.width() / 4, center.y());
         mouse(QEvent::MouseButtonPress, start);
+        const auto dragStart = us();
         for (int i = 1; i <= 80; ++i) {
             const int offset = (i <= 40 ? i : 80 - i) * video_.width() / 100;
-            mouse(QEvent::MouseMove, start + QPoint(offset, 0));
+            mouse(QEvent::MouseMove, start + QPoint(offset, 0), dragStart + (i - 1) * 16000);
             dispatchFor(16);
         }
-        mouse(QEvent::MouseButtonRelease, start);
+        mouse(QEvent::MouseButtonRelease, start, dragStart + 80 * 16000);
         waitForView();
         const int endDrag = changes_.size();
         require(endDrag - firstDrag >= 2, "insufficient drag samples");
         const auto crop = shown_;
-        inputs_.append({us(), "preview", {}});
+        input("preview", {}, us());
         require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "preview unavailable");
         const auto previewReturned = us();
+        if (probe_) probe_->mark("returned");
         waitForView();
+        const auto restoreAt = us() + 200000;
         QTest::qWait(200);
-        inputs_.append({us(), "restore", {}});
+        input("restore", {}, restoreAt);
         video_.endFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
         const auto restoreReturned = us();
+        if (probe_) probe_->mark("returned");
         waitForView();
         require(shown_ == crop && changes_.size() == endDrag + 2, "preview changed the crop");
 
@@ -228,15 +287,18 @@ public:
         }
         for (int i = firstDrag + 1; i < endDrag; ++i)
             intervals.append(changes_[i].us - changes_[i - 1].us);
-        return {{"inputs", inputs}, {"changes", changes}, {"dragIntervalsUs", intervals},
+        QJsonObject result{{"inputs", inputs}, {"changes", changes}, {"dragIntervalsUs", intervals},
                 {"stagesUs", timing}, {"firstZoomUs", changes_.first().us - inputs_.first().us},
                 {"settledZoomUs", zoomEnd - inputs_[wheelCount - 1].us}};
+        if (probe_) result["diagnostics"] = probe_->finish();
+        return result;
     }
 
 private:
     bool eventFilter(QObject *, QEvent *event) override
     {
         if (event->type() == QEvent::Paint) {
+            if (probe_) probe_->mark("paint");
             const auto view = video_.framing();
             if (view != painted_) {
                 paintUs_ = us();
@@ -261,14 +323,21 @@ private:
         require(QTest::qWaitFor([&] { return shown_ == video_.framing(); }), "view swap timed out");
     }
 
-    void mouse(QEvent::Type type, QPoint pos)
+    void input(const char *action, QPoint pos, qint64 planned)
+    {
+        const auto time = probe_ ? probe_->input(action, planned) : us();
+        inputs_.append({time, action, pos});
+    }
+
+    void mouse(QEvent::Type type, QPoint pos, qint64 planned = -1)
     {
         const bool move = type == QEvent::MouseMove;
         const bool release = type == QEvent::MouseButtonRelease;
         QMouseEvent event(type, pos, video_.mapToGlobal(pos), move ? Qt::NoButton : Qt::LeftButton,
                           release ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
-        inputs_.append({us(), move ? "move" : release ? "release" : "press", pos});
+        input(move ? "move" : release ? "release" : "press", pos, planned < 0 ? us() : planned);
         QApplication::sendEvent(&video_, &event);
+        if (probe_) probe_->mark("returned");
     }
 
     struct Input { qint64 us; const char *action; QPoint pos; };
@@ -277,6 +346,7 @@ private:
     VideoWidget::Framing painted_, shown_;
     qint64 paintUs_ = 0, composingUs_ = -1;
     QElapsedTimer timer_;
+    std::unique_ptr<FramingProbe> probe_;
     QList<Input> inputs_;
     QList<Change> changes_;
 };
@@ -339,7 +409,7 @@ private:
     QTimer timer_;
 };
 
-void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, bool selection, bool record)
+void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, bool selection, bool record, bool diagnostics)
 {
     require(!out.exists() && out.mkpath("."), "use a new output directory");
     SettingsStore settings(out.filePath("config"));
@@ -384,9 +454,16 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
     result["selection"] = selection;
     result["before"] = resources(player);
     result["startPosition"] = player.position();
-    result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video).measure();
+    result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video, diagnostics ? &player : nullptr).measure();
     result["endPosition"] = player.position();
     result["after"] = resources(player);
+    if (diagnostics) {
+        video.resetView();
+        QTest::qWait(350);
+        result["repeatBefore"] = resources(player);
+        result["repeat"] = Trace(video, &player).measure();
+        result["repeatAfter"] = resources(player);
+    }
     if (record) {
         // Leave a clean frame after the zoom notice from selection undo has faded.
         QTest::qWait(selection ? 1550 : 750);
@@ -414,13 +491,14 @@ int main(int argc, char **argv)
     const auto args = app.arguments();
     const auto options = args.mid(5);
     const bool selection = options.contains("--selection"), record = options.contains("--record");
+    const bool diagnostics = options.contains("--diagnostics");
     if (args.size() < 5 || (args[3] != "grid" && args[3] != "4k") || (args[4] != "hidden" && args[4] != "open")
-        || options.size() != int(selection) + int(record)) {
-        std::fputs("Usage: zopana_framing_trace FIXTURES NEW_OUTPUT_DIR grid|4k hidden|open [--selection] [--record]\n", stderr);
+        || (diagnostics && (record || selection)) || options.size() != int(selection) + int(record) + int(diagnostics)) {
+        std::fputs("Usage: zopana_framing_trace FIXTURES NEW_OUTPUT_DIR grid|4k hidden|open [--selection] [--record] | [--diagnostics]\n", stderr);
         return 2;
     }
     try {
-        run(QDir(args[1]), QDir(args[2]), args[3] == "4k", args[4] == "open", selection, record);
+        run(QDir(args[1]), QDir(args[2]), args[3] == "4k", args[4] == "open", selection, record, diagnostics);
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL %s\n", error.what());
         return 1;

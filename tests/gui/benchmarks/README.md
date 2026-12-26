@@ -20,6 +20,21 @@ cmake --build $build --target zopana_framing_trace
 
 定位长停顿时查看 `trace.stagesUs` 的 `first`、`preview` 和 `restore`。每组以对应输入为零点，记录处理函数返回（`returned`）、目标取景收到绘制事件（`paint`）、窗口即将合成（`compose`）和完成交换（`swap`）的时间。未观察到合成信号时省略 `compose`。绘制可能在输入处理返回前就开始，各字段不能相加。对照时使用同一版测量程序。
 
+### 4K 首次停顿
+
+给 `run-framing.ps1` 增加 `-Diagnostics`，仅测 4K 播放、F7 收起。一个进程先跑原轨迹，恢复适窗，等 350 ms，再跑一次。`trace` 和 `repeat` 各以本轮的单调时钟为零。`diagnostics.schedule` 以每组第一条输入为基准，滚轮和拖动分别按 25、16 ms 累加目标时刻。全图等待从确认适窗交换后算 200 ms。每条输入取实际派发前的两种丢帧计数。计数读回和 4 ms 事件循环心跳会干扰计时，不能与常规配对混合。
+
+`diagnostics.events` 记录输入返回、视频绘制、渲染或缓冲复用、拷贝、合成和交换的时刻。渲染和拷贝测 CPU 侧调用耗时。`heartbeatUs` 相邻值之差包含定时器间隔与调度等待。汇总保留每轮最长间隔前后的输入、计数和事件，缺失阶段不补零。查看 `firstUs` 时以第一次输入为零，勿将不同零点的时间直接相减。
+
+使用同一版探针构建两个版本。针对前台症状，用下列命令交替跑三对，若没有秒级停顿，再开十个候选进程。独立后台验证可先跑 `python tests/gui/run-background.py framing -- -Diagnostics` 加单版参数。
+
+```powershell
+& ./tests/gui/benchmarks/trace-stalls.ps1 -BaselineBuild $before -BaselineRevision $oldCommit `
+    -CandidateBuild $after -CandidateRevision $newCommit -FixtureDir $fixtures -QtRoot $qt `
+    -ReportDir "$build/reports/stalls"
+python tests/gui/benchmarks/framing-diagnostics.py "$build/reports/stalls/candidate-1"
+```
+
 ### 修改前后对照
 
 保留两份使用同一版 `framing.cpp` 测量代码构建的目录，分别包含 `zopana_framing_trace.exe` 和 `libmpv-2.dll`。记录每份程序对应的播放器提交和测量代码提交。关闭录屏，保持窗口所在显示器不变。将以下变量换成这两份目录和对应的播放器提交。

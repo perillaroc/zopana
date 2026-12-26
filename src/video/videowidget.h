@@ -7,6 +7,7 @@
 #include <QOpenGLWidget>
 #include <QTimer>
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -101,6 +102,8 @@ private:
     void cancelGestures();
     bool canAdjustView() const { return !fitOnly_ && canCapture(); }
     friend class VideoBufferProbe;
+    friend class FramingProbe;
+    std::function<void(const char *)> renderTrace_;
     using BufferAllocator = std::unique_ptr<QOpenGLFramebufferObject> (*)(QSize);
     void prepareVideoBuffer(BufferAllocator allocate);
     bool renderFrame(int fbo, QSize pixels);

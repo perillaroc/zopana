@@ -28,6 +28,29 @@ def recording(case='grid-hidden'):
 
 
 class FramingEvidence(unittest.TestCase):
+    def test_diagnostic_gap_and_render(self):
+        diagnostics = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/framing-diagnostics.py'))
+        data = recording()
+        trace = data['trace']
+        trace['stagesUs'] = {'first': dict(paint=3, swap=12)}
+        trace['diagnostics'] = dict(
+            schedule=[dict(dispatchedUs=t, plannedUs=t - 2, action=op) for t, op, *_ in trace['inputs']],
+            events=[[3, 'paint'], [4, 'renderBegin'], [6, 'renderEnd'], [7, 'copyBegin'], [8, 'copyEnd']],
+            heartbeatUs=[3, 15, 24, 50, 55])
+        row = diagnostics['input_sample'](trace)
+        self.assertEqual(row['maxGap']['gapUs'], 26)
+        self.assertEqual([i['dispatchedUs'] for i in row['maxGap']['inputs']], [0, 25, 50, 75])
+        self.assertEqual(row['stages']['renderUs'], 2)
+        self.assertEqual(row['stages']['copyUs'], 1)
+        self.assertEqual(row['wheelDelaysUs'], [2] * 8)
+        with self.assertRaises(ValueError):
+            bench['sample'](data, 'grid-hidden')
+        trace['diagnostics']['events'] = [[3, 'paint'], [4, 'reuse']]
+        self.assertEqual(diagnostics['input_sample'](trace)['stages'], {'reuse': 4})
+        trace['diagnostics']['schedule'].pop()
+        with self.assertRaises(ValueError):
+            diagnostics['input_sample'](trace)
+
     def test_intervals_and_missing_counters(self):
         data = recording()
         row = bench['sample'](data, 'grid-hidden')
