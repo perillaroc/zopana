@@ -30,6 +30,37 @@ def recording(case='grid-hidden'):
 
 
 class FramingEvidence(unittest.TestCase):
+    def test_step_trajectory(self):
+        validate = runpy.run_path(str(Path(__file__).resolve().parents[2] /
+                                       'gui/benchmarks/compare-steps.py'))['validate_steps']
+        frames = [dict(best_effort_timestamp_time=str(n / 30)) for n in range(540)]
+        keys = [0, 250, 500]
+        samples = []
+
+        def step(i, scenario='after-seek'):
+            j = i + (1 if scenario == 'forward' else -1)
+            samples.append({'fromFrame': i, 'targetFrame': j, 'from': i / 30, 'target': j / 30,
+                            'fromKeyDistance': i % 250, 'targetKeyDistance': j % 250, 'confirmed': j / 30,
+                            'paused': True, 'commands': 1, 'scenario': scenario, 'positionReads': 0,
+                            'keyToSwapMs': 4, 'keyToPositionMs': 3})
+        for n in (38, 142, 265, 347, 413, 490):
+            step(n)
+        for n in (250, 500):
+            for i in (-1, 0, 1, 2):
+                step(n + i)
+            for i in (2, 1, 0, -1):
+                step(n + i, 'backward')
+            for i in (-2, -1, 0, 1):
+                step(n + i, 'forward')
+        validate('original', samples, frames, keys)  # A restart event can be absent.
+        for key, value in [('commands', 2), ('positionReads', 2), ('targetKeyDistance', 1),
+                           ('targetFrame', 500), ('confirmed', 4.3), ('keyToPositionMs', -1),
+                           ('keyToRestartMs', float('nan')), ('scenario', 'backward')]:
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                validate('original', samples[:-1] + [{**samples[-1], key: value}], frames, keys)
+        with self.assertRaises(ValueError):
+            validate('original', samples[:-1], frames, keys)
+
     def test_playback_inputs(self):
         from benchmark_inputs import Inputs
         probes = Inputs()

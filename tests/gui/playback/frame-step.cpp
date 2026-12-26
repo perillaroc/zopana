@@ -163,7 +163,7 @@ bool obsolete(const QSignalSpy &replies, quint64 id)
     });
 }
 
-QVector<double> readTimestamps(const QString &path)
+QVector<double> readTimestamps(const QString &path, QVector<qsizetype> *keys = nullptr)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error("open ffprobe timestamps");
@@ -171,7 +171,13 @@ QVector<double> readTimestamps(const QString &path)
     for (const auto &frame : QJsonDocument::fromJson(file.readAll()).object().value("frames").toArray()) {
         bool valid = false;
         const double time = frame.toObject().value("best_effort_timestamp_time").toString().toDouble(&valid);
-        if (valid) result.append(time);
+        if (!valid) throw std::runtime_error("invalid frame timestamp");
+        if (keys) {
+            const auto key = frame.toObject().value("key_frame").toInt(-1);
+            if (key != 0 && key != 1) throw std::runtime_error("missing ffprobe key_frame");
+            if (key) keys->append(result.size());
+        }
+        result.append(time);
     }
     check(!result.isEmpty() && std::ranges::is_sorted(result), "FFprobe frame timestamps are in presentation order");
     return result;
@@ -946,9 +952,13 @@ struct Probe
         check(saved.volume == restartVolume && saved.muted, "normal close persists the newest volume and mute state");
     }
 
-    void time4K(bool study = false)
+    void time4K(bool study = false, const QString &media = {})
     {
-        openVideo(fixtures.filePath("motion-4k.mp4"));
+        openVideo(media.isEmpty() ? fixtures.filePath("motion-4k.mp4") : media);
+        auto *hwdec = mpv_get_property_string(player.handle(), "hwdec-current");
+        const auto decoder = QString::fromUtf8(hwdec);
+        mpv_free(hwdec);
+        check(decoder == "no", "4K comparison uses software decoding");
         activate(main);
         const auto viewport = video->size() * video->devicePixelRatioF();
         video->makeCurrent();
@@ -956,7 +966,17 @@ struct Probe
         std::printf("4K viewport %dx%d pixels, %.2f Hz, GL %s\n", viewport.width(), viewport.height(),
             main.screen()->refreshRate(), reinterpret_cast<const char *>(renderer));
         video->doneCurrent();
-        const auto frames = readTimestamps(evidence.filePath("4k-frames.json"));
+        QVector<qsizetype> keys;
+        const auto frames = readTimestamps(evidence.filePath("4k-frames.json"), &keys);
+        check(!keys.isEmpty() && keys.first() == 0, "4K frame table includes the initial keyframe");
+        const auto frameIndex = [&](double time) {
+            const auto it = std::ranges::find_if(frames, [=](double pts) { return near(pts, time); });
+            if (it == frames.end()) throw std::runtime_error("timestamp missing from ffprobe frame table");
+            return it - frames.begin();
+        };
+        const auto distance = [&](qsizetype index) {
+            return index - *std::prev(std::upper_bound(keys.cbegin(), keys.cend(), index));
+        };
         RestartClock clock(player);
         const auto start = now();
         QJsonArray timings;
@@ -964,7 +984,11 @@ struct Probe
             const bool forward = target > from;
             check(near(player.position(), from), "step starts on the expected frame");
             check(maxChannelDifference(displayedRows(*video), expected) > 1, "sampled framebuffer rows distinguish adjacent 4K frames");
-            qint64 shown = 0;
+            qint64 shown = 0, positionUpdated = 0;
+            const auto position = QObject::connect(&player, &Player::positionChanged, &main, [&](double seconds) {
+                if (!positionUpdated && near(seconds, target)) positionUpdated = now();
+            });
+            const auto disconnectPosition = qScopeGuard([&] { QObject::disconnect(position); });
             const auto connection = QObject::connect(video, &QOpenGLWidget::frameSwapped, &main, [&] {
                 const auto swapped = now();
                 if (!shown && maxChannelDifference(displayedRows(*video), expected) <= 1) shown = swapped;
@@ -996,8 +1020,18 @@ struct Probe
             const auto engine = clock.lastRestart();
             std::printf("4K %s %.6f -> %.6f, key to swap %.3f ms\n",
                         qPrintable(scenario), from, player.position(), milliseconds(shown - pressed));
+            const auto reads = operationCount(requests, "get time-pos");
+            check(positionUpdated >= pressed && (!forward || reads <= 1), "application time updated with at most one forward fallback read");
+            const auto fromIndex = frameIndex(from), targetIndex = frameIndex(target);
+            check(targetIndex - fromIndex == (forward ? 1 : -1), "matched adjacent presentation frames");
             QJsonObject sample{{"scenario", scenario}, {"from", from}, {"target", target}, {"confirmed", player.position()},
-                {"positionReads", int(operationCount(requests, "get time-pos"))},
+                {"fromFrame", fromIndex}, {"targetFrame", targetIndex}, {"fromKeyDistance", distance(fromIndex)},
+                {"targetKeyDistance", distance(targetIndex)}, {"keyToPositionMs", milliseconds(positionUpdated - pressed)},
+                {"commands", qint64(commands)}, {"paused", player.paused()}, {"hwdec", decoder},
+                {"qt", qVersion()}, {"mpv", player.runtimeVersion()}, {"refresh", main.screen()->refreshRate()},
+                {"dpr", video->devicePixelRatioF()},
+                {"viewportWidthPx", viewport.width()}, {"viewportHeightPx", viewport.height()},
+                {"positionReads", int(reads)},
                 {"keyMs", milliseconds(pressed - start)}, {"swapMs", milliseconds(shown - start)},
                 {"keyToSwapMs", milliseconds(shown - pressed)}};
             if (engine > pressed) {
@@ -1016,10 +1050,13 @@ struct Probe
         for (double from : {1.266667, 4.733333, 8.833333, 11.566667, 13.766667, 16.333333})
             afterSeek(from);
         if (study) {
-            // These are the two non-initial keyframes of the standard 4K fixture.
-            for (double anchor : {8.333333, 16.666667}) {
-                const auto it = std::ranges::find_if(frames, [=](double pts) { return near(pts, anchor); });
-                check(it - frames.begin() >= 2 && frames.end() - it >= 3, "4K keyframe has two neighbors on each side");
+            QVector<qsizetype> eligible;
+            for (auto index : keys)
+                if (index >= 2 && index + 2 < frames.size()) eligible.append(index);
+            check(eligible.size() >= 2, "two real 4K keyframes have two neighbors on each side");
+            for (const auto index : {eligible[eligible.size() / 3], eligible[2 * eligible.size() / 3]}) {
+                const auto it = frames.cbegin() + index;
+                std::printf("4K keyframe %lld at %.6f s\n", static_cast<long long>(index), *it);
                 for (int i = -1; i <= 2; ++i) afterSeek(it[i]);
                 QList<QByteArray> rows;
                 for (int i = -2; i <= 2; ++i) {
@@ -1068,7 +1105,7 @@ int main(int argc, char **argv)
     const bool renderTimeout = args.size() == 4 && args[3] == "--render-timeout";
     const bool slowSettings = args.size() == 4 && args[3] == "--slow-settings";
     const bool readSettings = args.size() == 4 && args[3] == "--read-slow-settings";
-    const bool study = args.size() == 4 && args[3] == "--study";
+    const bool study = (args.size() == 4 || args.size() == 5) && args[3] == "--study";
     if (!reference && !renderTimeout && !slowSettings && !readSettings && !study && args.size() != 3) return 2;
     try {
         if (slowSettings) {
@@ -1092,7 +1129,7 @@ int main(int argc, char **argv)
         probe.bindShortcut();
         if (study) {
             probe.player.setMuted(true);
-            probe.time4K(true);
+            probe.time4K(true, args.value(4));
             return 0;
         }
         if (renderTimeout) {

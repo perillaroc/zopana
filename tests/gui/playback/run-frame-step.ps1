@@ -6,6 +6,7 @@ param(
     [switch]$Reference,
     [switch]$ReferenceImages,
     [switch]$Study,
+    [string]$StudyMedia,
     [switch]$RenderTimeout,
     [switch]$SlowSettings
 )
@@ -14,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 if (([int]$Reference.IsPresent + [int]$ReferenceImages.IsPresent + [int]$Study.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
     throw 'Choose one focused frame-step mode.'
 }
+if ($StudyMedia -and !$Study) { throw 'StudyMedia requires -Study.' }
 $buildPath = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
 $exe = (Resolve-Path -LiteralPath "$buildPath/zopana_playback_frames.exe").Path
@@ -35,8 +37,13 @@ New-Fixture -i "$fixtures/audio.m4a" -i "$fixtures/grid.png" -map '0:a' -map '1:
     '-frames:v' 1 '-disposition:v:0' attached_pic "$runPath/audio-cover.m4a"
 
 $media = [ordered]@{ cfr = "$runPath/cfr.mkv"; vfr = "$runPath/vfr.mkv"; '4k' = "$fixtures/motion-4k.mp4" }
+if ($StudyMedia) { $media['4k'] = (Resolve-Path -LiteralPath $StudyMedia).Path }
+if ($Study) {
+    $files = $exe, "$buildPath/zopana.exe", "$buildPath/libmpv-2.dll", $media['4k']
+    & "$PSScriptRoot/../benchmarks/save-environment.ps1" -Build $buildPath -QtRoot $QtRoot -Reports $runPath -Paths $files
+}
 foreach ($name in $media.Keys) {
-    & ffprobe -v error -select_streams v:0 -show_entries frame=best_effort_timestamp_time -of json $media[$name] |
+    & ffprobe -v error -select_streams v:0 -show_entries frame=best_effort_timestamp_time,key_frame -of json $media[$name] |
         Out-File -LiteralPath "$runPath/$name-frames.json" -Encoding utf8
     if ($LASTEXITCODE) { throw "FFprobe failed to read frames from $($media[$name])" }
 }
@@ -53,13 +60,19 @@ try {
     $probeArgs = @($fixtures, $runPath)
     if ($Reference) { $probeArgs += '--reference' }
     if ($ReferenceImages) { $probeArgs += '--reference-images' }
-    if ($Study) { $probeArgs += '--study' }
+    if ($Study) { $probeArgs += @('--study', $media['4k']) }
     if ($RenderTimeout) { $probeArgs += '--render-timeout' }
     if ($SlowSettings) { $probeArgs += '--slow-settings' }
     & $exe @probeArgs 2>&1 | Out-File -LiteralPath $log -Encoding utf8
     if ($LASTEXITCODE) {
         Get-Content -LiteralPath $log -Tail 65 -Encoding utf8
         throw "Frame step probe failed ($LASTEXITCODE)"
+    }
+    if ($Study) {
+        $steps = Get-Content -LiteralPath "$runPath/4k-timings.json" -Raw | ConvertFrom-Json
+        if ($steps.Count -ne 30 -or !(Select-String -LiteralPath $log -Pattern '^PASS the 4K image returns')) {
+            throw 'Missing timing samples or final forward-step check.'
+        }
     }
     $checks = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
     $environment = (Select-String -LiteralPath $log -Pattern '^Qt ').Line
