@@ -18,6 +18,57 @@ cmake --build $build --target zopana_framing_trace
 - `trace.changes` 只列出交换时取景有变化的画面，各项是时间、倍率以及画面矩形的 x、y、宽、高（物理像素）。`dragIntervalsUs` 为连续拖动的有效交换间隔。交换时间不代表显示器实际显示时间。
 - `before` 和 `after` 在整段动作前后采样。分别相减得到呈现与解码丢帧增量，缺失或回退的计数不可作零处理。私有内存会受播放缓冲影响，重复运行后比较趋势。
 
+定位长停顿时查看 `trace.stagesUs` 的 `first`、`preview` 和 `restore`。每组以对应输入为零点，记录处理函数返回（`returned`）、目标取景收到绘制事件（`paint`）、窗口即将合成（`compose`）和完成交换（`swap`）的时间。未观察到合成信号时省略 `compose`。绘制可能在输入处理返回前就开始，各字段不能相加。对照时使用同一版测量程序。
+
+### 修改前后对照
+
+保留两份使用同一版 `framing.cpp` 测量代码构建的目录，分别包含 `zopana_framing_trace.exe` 和 `libmpv-2.dll`。记录每份程序对应的播放器提交和测量代码提交。关闭录屏，保持窗口所在显示器不变。将以下变量换成这两份目录和对应的播放器提交。
+
+```powershell
+& ./tests/gui/benchmarks/compare-framing.ps1 -BaselineBuild $before -BaselineRevision $oldCommit `
+    -CandidateBuild $after -CandidateRevision $newCommit -FixtureDir $fixtures -QtRoot $qt `
+    -ReportDir "$build/reports/framing-pairs"
+```
+
+在独立的 [Windows 后台桌面](../../README.md#windows-后台桌面)上运行时，将首行的 `& ./tests/gui/benchmarks/compare-framing.ps1` 换成 `python tests/gui/run-background.py compare --`。两版本的所有运行会在同一个测试桌面内串行完成。单次 `run-framing.ps1` 同理换成 `python tests/gui/run-background.py framing --`。后台入口会把独立桌面名写入 `environment.json` 的 `testDesktop` 字段。汇总会拒绝混有后台标记和未标记的报告。旧报告需要手工核对实际使用的桌面。
+
+脚本按旧新、新旧、旧新的顺序串行测三轮，共 24 份记录。也可用 `python ./tests/gui/benchmarks/framing-evidence.py "$build/reports/framing-pairs"` 重新汇总。程序核对运行顺序、构建与素材哈希、屏幕与渲染环境、输入轨迹、有效交换时间和恢复的取景。若有差异，先检查原始报告。
+
+`comparison.json` 按样片和 F7 状态分组，`runs` 保留逐轮数据，`candidateMinusBaselineUs` 给出同轮差值。首次变化、缩放结束、全图和恢复响应各取三轮中位数。拖动合并三轮的有效交换间隔，P95 取从小到大第 ⌈0.95 × 样本数⌉ 项。两类丢帧分别求和，私有字节变化取中位数，任一轮计数缺失或重置时对应结果为 `null`。
+
+如果交换耗时突然增加，请同时检查每轮的 `wheelIntervalsUs` 和 `inputIntervalsUs`，分别对应相邻滚轮、相邻拖动消息之间的实际时间。程序在两次输入之间运行 Qt 事件循环，绘制或调度受阻会同时推迟下一次输入。保留异常样本和复测结果，避免单凭一次最大值推断原因。
+
+修改汇总脚本后，可运行 `ctest --test-dir $build -R '^headless\.playback\.framing_evidence$' --output-on-failure`。该用例用固定的模拟记录核对统计方法、缺失计数、交换顺序、取景恢复和可比性校验，无需窗口或媒体文件。
+
+### 单独测量框选
+
+```powershell
+foreach ($n in 1..3) {
+    & ./tests/gui/benchmarks/run-framing.ps1 -BuildDir $build -FixtureDir $fixtures -QtRoot $qt `
+        -Revision (git rev-parse HEAD) -ReportDir "$build/reports/selection-$n" -Selection
+}
+python ./tests/gui/benchmarks/framing-evidence.py --selection "$build/reports"
+```
+
+从适窗开始，拖动 36 步，事件之间处理 16 ms 消息。每次移动只更新辅助框。检查拖动期间取景通知为零，松开只提交一次。按住看全图、释放、撤销后，核对四次取景交换依次为新取景、全图、新取景和初始取景。分别记录首次移动到轮廓收到绘制事件的 `firstOutlinePaintUs`、松开和撤销到取景交换的 `releaseToSwapUs` 与 `undoToSwapUs`。绘制事件只能说明开始绘制。`selection-summary.json` 保留每轮结果以及三轮中位数（ms）和累计丢帧数。
+
+需要看回放时，另选新目录，在单次命令后加 `-Record`，可与 `-Selection` 合用。需要 Qt JPEG 插件与支持 `libx264` 的 FFmpeg。测量程序每隔约 25 ms 用 `QWidget::grab()` 读取自己的主窗口，将实际采样时间存入 `windowFrameTimesMs`。操作结束后按采样间隔编码 `window.mp4`，自动清理临时图像。全程不采集桌面、其他窗口或声音。
+
+回放用于检查画面回跳、残影和辅助框消失的时机。录制增加了图像读取和写盘开销，框选录制还延长了各状态的停留时间。它只反映 Qt 合成画面的先后顺序，不能据此判断显示器卡顿或输入延迟。常规计时不启用录制，汇总程序会拒绝录制数据。
+
+### 2026-12-26 取景样本
+
+播放器代码从 `4e540b2` 到 `716ef20`，常规对照两边均用 `8413ddf` 的 `framing.cpp`。Windows 11 x64、i7-12700KF、RTX 4070 Ti SUPER、Qt 6.11.3、libmpv 0.42.0 软件解码，59.997 Hz、DPR 2，视频区 1920 × 1060 物理像素。下表为前台首组三轮中位数（ms）。框选和撤销用新增的测量程序另跑三轮。
+
+| 场景 | 连续拖动间隔，旧 → 新 | 按住看全图，旧 → 新 | 框选松开至交换 | 撤销至交换 |
+| --- | ---: | ---: | ---: | ---: |
+| 网格暂停，F7 收起 | 16.66 → 16.66 | 17.47 → 22.63 | 5.51 | 4.93 |
+| 网格暂停，F7 打开 | 16.67 → 16.67 | 16.09 → 21.16 | 6.20 | 5.83 |
+| 4K 播放，F7 收起 | 33.35 → 33.39 | 42.16 → 44.03 | 34.38 | 31.57 |
+| 4K 播放，F7 打开 | 33.37 → 33.38 | 34.42 → 50.16 | 43.94 | 37.22 |
+
+这组数字仅用于复查同机现象。新旧版前台都有长停顿。新版第三轮 4K 收起 F7 时首次取景交换一度用时 9.138 秒，整段新增 271 帧呈现丢失、0 帧解码丢失。复测三轮该场景共新增 1 帧呈现丢失。两组独立后台桌面对照均无新增丢帧，但网格片的全图预览耗时仍增加。试过把辅助框控件缩到描边范围，三轮复查未能稳定降低耗时，保留原有绘制范围。
+
 ## 4K 逐帧定位
 
 单独运行逐帧扩展测量，在新输出目录保留原六个采样点及两个关键帧附近的对照。默认的 `gui.playback.frame_step` 仍只测六点。

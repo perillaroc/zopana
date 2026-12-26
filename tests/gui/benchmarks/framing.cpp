@@ -13,13 +13,17 @@
 #include <QJsonDocument>
 #include <QMouseEvent>
 #include <QOpenGLFunctions>
+#include <QProcess>
 #include <QScreen>
+#include <QSignalSpy>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QWheelEvent>
 #include <clocale>
 #include <cstdio>
+#include <memory>
 #include <stdexcept>
 #include <windows.h>
 #include <psapi.h>
@@ -68,6 +72,21 @@ QJsonObject resources(Player &player)
     return values;
 }
 
+class OutlinePaints final : public QObject
+{
+public:
+    explicit OutlinePaints(const QElapsedTimer &timer) : timer_(timer) {}
+    QJsonArray times;
+
+private:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint) times.append(timer_.nsecsElapsed() / 1000);
+        return false;
+    }
+    const QElapsedTimer &timer_;
+};
+
 // Observe the view at paint time. An unrelated swap of the window or another
 // movie frame with the same crop must not count as an interaction response.
 class Trace final : public QObject
@@ -79,22 +98,82 @@ public:
         changes_.reserve(256);
         timer_.start();
         video.installEventFilter(this);
+        connect(&video, &QOpenGLWidget::aboutToCompose, this, [this] {
+            if (painted_ != shown_) composingUs_ = us();
+        });
         connect(&video, &QOpenGLWidget::frameSwapped, this, [this] {
             if (shown_ == painted_) return;
             shown_ = painted_;
-            changes_.append({us(), shown_});
+            changes_.append({us(), shown_, paintUs_, composingUs_});
         });
+    }
+
+    QJsonObject selectDetail(bool recording)
+    {
+        auto *window = video_.window();
+        auto *select = window->findChild<QAction *>("view.zoomToSelection");
+        auto *undo = window->findChild<QAction *>("view.undoSelection");
+        auto *outline = window->findChild<QWidget *>("viewOutline");
+        require(select && undo && outline && select->isEnabled(), "selection unavailable");
+        const auto fit = shown_;
+        QSignalSpy views(&video_, &VideoWidget::viewChanged);
+        OutlinePaints paints(timer_);
+        outline->installEventFilter(&paints);
+        select->trigger();
+        require(select->isChecked(), "selection did not arm");
+        const QPoint start(video_.width() * 3 / 10, video_.height() / 4);
+        const QPoint distance(video_.width() / 3, video_.height() / 3);
+        mouse(QEvent::MouseButtonPress, start);
+        for (int i = 1; i <= 36; ++i) {
+            mouse(QEvent::MouseMove, start + distance * (double(i) / 36));
+            dispatchFor(16);
+        }
+        if (recording) dispatchFor(450);
+        outline->removeEventFilter(&paints);
+        require(outline->isVisible() && !paints.times.isEmpty() && views.isEmpty() && changes_.isEmpty(),
+                "expected an outline without a framing change");
+        const auto during = views.size();
+        mouse(QEvent::MouseButtonRelease, start + distance);
+        waitForView();
+        const auto crop = shown_;
+        require(crop.scale > 1 && views.size() == 1 && changes_.size() == 1
+                && undo->isEnabled() && !outline->isVisible(), "expected one committed crop");
+        const auto committed = views.size() - during;
+        if (recording) dispatchFor(800);
+        require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "preview unavailable");
+        waitForView();
+        require(shown_ == fit && outline->isVisible(), "preview did not show the original extent");
+        dispatchFor(recording ? 950 : 100);
+        video_.endFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
+        waitForView();
+        require(shown_ == crop && !outline->isVisible(), "preview did not restore the selected crop");
+        if (recording) dispatchFor(700);
+        const auto undoAt = us();
+        undo->trigger();
+        waitForView();
+        require(shown_ == fit && !undo->isEnabled() && changes_.size() == 4 && views.size() == 4,
+                "undo did not restore the initial view exactly once");
+        QJsonArray inputs, swaps;
+        for (const auto &i : inputs_) inputs.append(QJsonArray{i.us, i.action, i.pos.x(), i.pos.y()});
+        for (const auto &c : changes_) swaps.append(c.us);
+        return {{"inputs", inputs}, {"paintTimesUs", paints.times}, {"swapTimesUs", swaps}, {"undoAtUs", undoAt},
+                {"dragChanges", during}, {"releaseChanges", committed},
+                {"firstOutlinePaintUs", paints.times.first().toInteger() - inputs_[1].us},
+                {"releaseToSwapUs", changes_.first().us - inputs_.last().us},
+                {"undoToSwapUs", changes_.last().us - undoAt}};
     }
 
     QJsonObject measure()
     {
         const auto center = video_.rect().center();
         constexpr int wheelCount = 8;
+        qint64 firstReturned = 0;
         for (int i = 0; i < wheelCount; ++i) {
             QWheelEvent wheel(center, video_.mapToGlobal(center), {}, {0, 240}, Qt::NoButton,
                               Qt::NoModifier, Qt::NoScrollPhase, false);
             inputs_.append({us(), "wheel", center});
             QApplication::sendEvent(&video_, &wheel);
+            if (i == 0) firstReturned = us();
             dispatchFor(25);
         }
         require(QTest::qWaitFor([&] { return shown_.scale == 8; }), "zoom did not reach 8x");
@@ -119,12 +198,27 @@ public:
         const auto crop = shown_;
         inputs_.append({us(), "preview", {}});
         require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "preview unavailable");
+        const auto previewReturned = us();
         waitForView();
         QTest::qWait(200);
         inputs_.append({us(), "restore", {}});
         video_.endFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
+        const auto restoreReturned = us();
         waitForView();
-        require(shown_ == crop, "preview changed the crop");
+        require(shown_ == crop && changes_.size() == endDrag + 2, "preview changed the crop");
+
+        // All offsets are from the same input. A callback can request or even
+        // trigger a paint before returning, so keep its timing independent.
+        const auto stages = [](qint64 input, qint64 returned, const Change &change) {
+            QJsonObject times{{"returned", returned - input}, {"paint", change.paint - input},
+                              {"swap", change.us - input}};
+            if (change.compose >= change.paint) times["compose"] = change.compose - input;
+            return times;
+        };
+        const QJsonObject timing{
+            {"first", stages(inputs_.first().us, firstReturned, changes_.first())},
+            {"preview", stages(inputs_.at(inputs_.size() - 2).us, previewReturned, changes_.at(endDrag))},
+            {"restore", stages(inputs_.last().us, restoreReturned, changes_.last())}};
 
         QJsonArray inputs, changes, intervals;
         for (const auto &i : inputs_) inputs.append(QJsonArray{i.us, i.action, i.pos.x(), i.pos.y()});
@@ -135,14 +229,21 @@ public:
         for (int i = firstDrag + 1; i < endDrag; ++i)
             intervals.append(changes_[i].us - changes_[i - 1].us);
         return {{"inputs", inputs}, {"changes", changes}, {"dragIntervalsUs", intervals},
-                {"firstZoomUs", changes_.first().us - inputs_.first().us},
+                {"stagesUs", timing}, {"firstZoomUs", changes_.first().us - inputs_.first().us},
                 {"settledZoomUs", zoomEnd - inputs_[wheelCount - 1].us}};
     }
 
 private:
     bool eventFilter(QObject *, QEvent *event) override
     {
-        if (event->type() == QEvent::Paint) painted_ = video_.framing();
+        if (event->type() == QEvent::Paint) {
+            const auto view = video_.framing();
+            if (view != painted_) {
+                paintUs_ = us();
+                composingUs_ = -1;
+                painted_ = view;
+            }
+        }
         return false;
     }
 
@@ -171,15 +272,74 @@ private:
     }
 
     struct Input { qint64 us; const char *action; QPoint pos; };
-    struct Change { qint64 us; VideoWidget::Framing view; };
+    struct Change { qint64 us; VideoWidget::Framing view; qint64 paint, compose; };
     VideoWidget &video_;
     VideoWidget::Framing painted_, shown_;
+    qint64 paintUs_ = 0, composingUs_ = -1;
     QElapsedTimer timer_;
     QList<Input> inputs_;
     QList<Change> changes_;
 };
 
-void run(const QDir &fixtures, const QDir &out, bool playing, bool controls)
+// Use Qt's own widget composition in a separate diagnostic run. Do not
+// capture a screen rectangle, which could include another application's pixels.
+class WindowRecording
+{
+public:
+    explicit WindowRecording(QWidget &window) : window_(window)
+    {
+        require(frames_.isValid(), "cannot create temporary frame directory");
+        timer_.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] {
+            const auto time = clock_.elapsed();
+            const auto name = QString::number(times_.size()) + ".jpg";
+            if (!window_.grab().save(frames_.filePath(name), "JPG", 97)) {
+                timer_.stop();
+                return;
+            }
+            times_.append(time);
+        });
+        clock_.start();
+        timer_.start(25);
+    }
+
+    QJsonArray finish(const QDir &out)
+    {
+        require(timer_.isActive() && times_.size() > 10, "could not record Qt window frames");
+        timer_.stop();
+        QByteArray list("ffconcat version 1.0\n");
+        for (qsizetype i = 0; i < times_.size(); ++i) {
+            list += "file " + QByteArray::number(i) + ".jpg\noption framerate 1000\n";
+            if (i + 1 < times_.size()) {
+                const auto ms = times_[i + 1].toInteger() - times_[i].toInteger();
+                list += "duration " + QByteArray::number(ms / 1000., 'f', 3) + "\n";
+            }
+        }
+        QFile file(frames_.filePath("frames.txt"));
+        require(file.open(QFile::WriteOnly) && file.write(list) == list.size() && file.flush(),
+                "cannot save window frame timestamps");
+        file.close();
+        QProcess encoder;
+        encoder.setProcessChannelMode(QProcess::ForwardedChannels);
+        encoder.setWorkingDirectory(frames_.path());
+        encoder.start("ffmpeg", {"-hide_banner", "-nostdin", "-loglevel", "error", "-f", "concat",
+            "-safe", "0", "-i", "frames.txt", "-vf", "scale=1280:-2,format=yuv420p", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-fps_mode", "vfr",
+            "-movflags", "+faststart", out.absoluteFilePath("window.mp4")});
+        require(encoder.waitForFinished(30000) && encoder.exitStatus() == QProcess::NormalExit
+                && encoder.exitCode() == 0, "FFmpeg could not encode the recording");
+        return times_;
+    }
+
+private:
+    QWidget &window_;
+    QTemporaryDir frames_;
+    QJsonArray times_;
+    QElapsedTimer clock_;
+    QTimer timer_;
+};
+
+void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, bool selection, bool record)
 {
     require(!out.exists() && out.mkpath("."), "use a new output directory");
     SettingsStore settings(out.filePath("config"));
@@ -215,11 +375,23 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls)
     result["media"] = media;
     result["controls"] = controls;
     result["paused"] = player.paused();
+    std::unique_ptr<WindowRecording> recorder;
+    if (record) {
+        recorder = std::make_unique<WindowRecording>(window);
+        QTest::qWait(600);
+    }
+    result["recorded"] = record;
+    result["selection"] = selection;
     result["before"] = resources(player);
     result["startPosition"] = player.position();
-    result["trace"] = Trace(video).measure();
+    result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video).measure();
     result["endPosition"] = player.position();
     result["after"] = resources(player);
+    if (record) {
+        // Leave a clean frame after the zoom notice from selection undo has faded.
+        QTest::qWait(selection ? 1550 : 750);
+        result["windowFrameTimesMs"] = recorder->finish(out);
+    }
     require(player.state() == Player::State::Loaded && player.paused() == !playing
             && (playing ? player.position() > result["startPosition"].toDouble()
                         : player.position() == result["startPosition"].toDouble()), "playback state changed");
@@ -240,12 +412,15 @@ int main(int argc, char **argv)
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     std::setlocale(LC_NUMERIC, "C");
     const auto args = app.arguments();
-    if (args.size() != 5 || (args[3] != "grid" && args[3] != "4k") || (args[4] != "hidden" && args[4] != "open")) {
-        std::fputs("Usage: zopana_framing_trace FIXTURES NEW_OUTPUT_DIR grid|4k hidden|open\n", stderr);
+    const auto options = args.mid(5);
+    const bool selection = options.contains("--selection"), record = options.contains("--record");
+    if (args.size() < 5 || (args[3] != "grid" && args[3] != "4k") || (args[4] != "hidden" && args[4] != "open")
+        || options.size() != int(selection) + int(record)) {
+        std::fputs("Usage: zopana_framing_trace FIXTURES NEW_OUTPUT_DIR grid|4k hidden|open [--selection] [--record]\n", stderr);
         return 2;
     }
     try {
-        run(QDir(args[1]), QDir(args[2]), args[3] == "4k", args[4] == "open");
+        run(QDir(args[1]), QDir(args[2]), args[3] == "4k", args[4] == "open", selection, record);
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL %s\n", error.what());
         return 1;

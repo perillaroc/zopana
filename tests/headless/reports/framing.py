@@ -1,0 +1,102 @@
+"""Exercise framing report checks with small deterministic traces, without opening a window."""
+import json
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+
+bench = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/framing-evidence.py'))
+
+
+def recording(case='grid-hidden'):
+    playing = case.startswith('4k-')
+    inputs = [[n * 25, 'wheel', 400, 250] for n in range(8)] + [[300, 'press', 200, 250]]
+    moves = [[300 + 16 * n, 'move', 200 + min(n, 80 - n) * 8, 250] for n in range(1, 81)]
+    inputs += moves + [[1590, 'release', 200, 250], [1600, 'preview', 0, 0], [1800, 'restore', 0, 0]]
+    drag = [[t + 4, 8, x - 3000, -1550, 6400, 3600] for t, _, x, _ in moves]
+    changes = [[12, 1.5, -200, -87, 1200, 675], [255, 8, -2800, -1550, 6400, 3600]]
+    changes += drag + [[1610, 1, 0, 25, 800, 450], [1812, *drag[-1][1:]]]
+    return {
+        **dict.fromkeys(bench['CONFIG'], 1), 'media': 'motion-4k.mp4' if playing else 'grid.mp4',
+        'paused': not playing, 'controls': case.endswith('-open'),
+        'startPosition': 1, 'endPosition': 3 if playing else 1,
+        'before': {'privateBytes': 10, 'frame-drop-count': 5, 'decoder-frame-drop-count': 3},
+        'after': {'privateBytes': 7, 'frame-drop-count': 7, 'decoder-frame-drop-count': 0},
+        'trace': {'inputs': inputs, 'changes': changes, 'dragIntervalsUs': [16] * 79,
+                  'firstZoomUs': 12, 'settledZoomUs': 80}
+    }
+
+
+class FramingEvidence(unittest.TestCase):
+    def test_intervals_and_missing_counters(self):
+        data = recording()
+        row = bench['sample'](data, 'grid-hidden')
+        self.assertEqual(row['frameDrops'], 2)
+        self.assertIsNone(row['decoderDrops'])  # A reset is not zero dropped frames.
+        self.assertEqual(row['privateBytesDelta'], -3)
+        self.assertEqual(row['wheelIntervalsUs']['max'], 25)
+        self.assertEqual(row['inputIntervalsUs']['n'], 79)
+        self.assertEqual(bench['distribution'](range(1, 21))['p95'], 19)
+        del data['after']['frame-drop-count']
+        other = bench['sample'](data, 'grid-hidden')
+        self.assertIsNone(bench['aggregate']([row, other], [16, 16])['summary']['frameDrops'])
+
+    def test_paint_and_restore(self):
+        data = recording()
+        trace = data['trace']
+        stages = trace['stagesUs'] = {k: dict(returned=1, paint=3, swap=n)
+                                      for k, n in [('first', 12), ('preview', 10), ('restore', 12)]}
+        bench['sample'](data, 'grid-hidden')  # A compose signal may be absent.
+        stages['first']['compose'] = 2
+        with self.assertRaises(ValueError):
+            bench['sample'](data, 'grid-hidden')
+        stages['first']['compose'] = 5
+        trace['changes'][-1][2] += 1
+        with self.assertRaises(ValueError):
+            bench['sample'](data, 'grid-hidden')
+
+    def test_selection_commits_only_on_release(self):
+        data = recording()
+        data['selection'] = True
+        events = ['press'] + ['move'] * 36 + ['release']
+        data['trace'] = dict(inputs=[[n, op, n, n] for n, op in enumerate(events)],
+                             paintTimesUs=[2, 6, 28], swapTimesUs=[42, 50, 70, 88],
+                             firstOutlinePaintUs=1, releaseToSwapUs=5, undoAtUs=85, undoToSwapUs=3,
+                             dragChanges=0, releaseChanges=1)
+        self.assertEqual(bench['selection_sample'](data, 'grid-hidden')['releaseMs'], .005)
+        for field in ('dragChanges', 'releaseChanges', 'undoToSwapUs'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                bench['selection_sample']({**data, 'trace': {**data['trace'], field: 2}}, 'grid-hidden')
+
+    def test_alternating_series(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            order = ('baseline-1', 'candidate-1', 'candidate-2', 'baseline-2', 'baseline-3', 'candidate-3')
+            for n, folder in enumerate(order):
+                role = folder.split('-')[0]
+                files = ('grid.mp4', 'motion-4k.mp4', 'libmpv-2.dll', 'zopana_framing_trace.exe')
+                meta = dict(time=f'2026-01-01T00:00:0{n}.0000000+08:00', revision=role, graphics=[],
+                            inputs=[dict(name=f, sha256=role if f.endswith('.exe') else f) for f in files])
+                (root / folder).mkdir()
+                (root / folder / 'environment.json').write_text(json.dumps(meta), encoding='utf-8')
+                for case in bench['CASES']:
+                    path = root / folder / case
+                    path.mkdir()
+                    (path / 'results.json').write_text(json.dumps(recording(case)), encoding='utf-8')
+            group = bench['compare'](root)['cases']['4k-open']
+            self.assertEqual(group['baseline']['summary']['dragIntervalsUs']['n'], 237)
+            self.assertEqual(group['candidateMinusBaselineUs']['previewUs'], [0, 0, 0])
+            path = root / 'candidate-2/grid-open/results.json'
+            for key in ('recorded', 'devicePixelRatio', 'trace'):
+                data = recording('grid-open')
+                if key == 'trace':
+                    data[key]['inputs'][20][2] += 1
+                else:
+                    data[key] = 2
+                path.write_text(json.dumps(data), encoding='utf-8')
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    bench['compare'](root)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -25,6 +25,20 @@ ctest --test-dir $build -L gui -j 1 --output-on-failure
 
 用 `ctest --test-dir $build -N` 列出用例。用 `-R 'headless\.settings'` 或 `-R '^gui\.playback\.seek$'` 复跑单组。窗口测试串行占用桌面，按需自动校准原生 DPR，保留 100%、150%、200% 的原有覆盖。窗口验证期间让测试进程获得焦点，剪贴板用例会写入系统剪贴板。CTest 的日志在构建目录 `Testing/Temporary/`，窗口用例将日志、截图和独立配置保存在构建目录的 `reports/<用例名>-<运行编号>/` 下。
 
+## Windows 后台桌面
+
+日常回归可将窗口放到当前登录会话的独立 Win32 桌面。需要 Python 的可选 `pywin32` 包。Qt 继续使用 `windows` 平台和真实 OpenGL 驱动，测试结束后关闭桌面句柄。创建失败时会直接报告错误，不会改用当前桌面。可先查看已标记的用例，再按需运行。
+
+```powershell
+ctest --test-dir $build -N -L '^background$'
+python tests/gui/run-background.py ctest $build -R 'control_window|renderer_recovery|reference_images'
+python tests/gui/run-background.py ctest $build --log "$build/background.log" --junit "$build/background.xml"
+```
+
+后台桌面不会切换当前输入桌面。音频设备、GPU 和同一窗口站的剪贴板仍共享。需要真实鼠标位置、系统按键或剪贴板的用例留在前台。便携包启动测试通过外部进程请求关闭主窗，在非输入桌面曾出现退出超时，也保留在前台。用 `ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure` 单独运行这些用例，完整桌面回归仍用上面的 `-L gui` 命令。新增用例须确认不占用用户输入或剪贴板，并在独立桌面验证后再在 [CMake 注册表](CMakeLists.txt)中标记 `background`。
+
+[画面取景基准](gui/benchmarks/README.md)也支持这个入口。同一组数据使用同一种桌面环境，后台的缓冲交换耗时不能代表显示器呈现时间。
+
 ## 覆盖范围
 
 | 功能 | 无窗口用例 | 窗口用例 |

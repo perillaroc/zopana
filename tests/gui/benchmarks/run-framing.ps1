@@ -3,13 +3,18 @@ param(
     [Parameter(Mandatory)] [string]$FixtureDir,
     [Parameter(Mandatory)] [string]$ReportDir,
     [Parameter(Mandatory)] [string]$Revision,
-    [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
+    [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
+    [switch]$Selection,
+    [switch]$Record
 )
 
 $ErrorActionPreference = 'Stop'
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
 $exe = Join-Path $build 'zopana_framing_trace.exe'
+$options = @()
+if ($Selection) { $options += '--selection' }
+if ($Record) { $options += '--record' }
 $reports = (New-Item -ItemType Directory -Path $ReportDir).FullName
 $env:PATH = "$QtRoot/bin;$env:PATH"
 $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
@@ -21,6 +26,7 @@ $inputs = foreach ($path in $exe, "$build/libmpv-2.dll", "$fixtures/grid.mp4", "
 }
 [ordered]@{
     revision = $Revision
+    testDesktop = $env:ZOPANA_TEST_DESKTOP
     time = (Get-Date).ToString('o')
     inputs = $inputs
     graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentRefreshRate)
@@ -33,7 +39,7 @@ try {
         foreach ($media in 'grid', '4k') {
             foreach ($panel in 'hidden', 'open') {
                 $output = Join-Path $reports "$media-$panel"
-                & $exe $fixtures $output $media $panel 2>&1 | Out-File -LiteralPath "$output.log" -Encoding utf8
+                & $exe $fixtures $output $media $panel @options 2>&1 | Out-File -LiteralPath "$output.log" -Encoding utf8
                 if ($LASTEXITCODE) {
                     Get-Content -LiteralPath "$output.log" -Tail 15
                     throw "$media-$panel failed ($LASTEXITCODE)"
