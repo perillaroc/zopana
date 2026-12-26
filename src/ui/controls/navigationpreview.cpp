@@ -26,6 +26,11 @@ void NavigationPreview::setActive(bool active)
         connect(&player_, &Player::pausedChanged, watch, changed);
         connect(&player_, &Player::positionChanged, watch, changed);
         connect(&player_, &Player::videoTransformChanged, watch, changed);
+        connect(&player_, &Player::detailsChanged, watch, changed);
+        connect(&player_, &Player::frameStepSubmitted, watch, [this] {
+            waitForNewBuffer_ = video_.bufferRevision();
+            refresh();
+        });
         connect(&player_, &Player::seekActivityChanged, watch, [this] {
             if (player_.seekInProgress()) waitForNewBuffer_ = video_.bufferRevision();
             refresh();
@@ -43,10 +48,15 @@ void NavigationPreview::setActive(bool active)
 std::optional<NavigationPreview::Frame> NavigationPreview::currentFrame() const
 {
     if (!observations_ || !player_.paused() || !player_.pauseTarget() || player_.seekInProgress()
-        || !player_.videoTransformReady() || !video_.bufferReady() || video_.bufferRevision() == waitForNewBuffer_
+        || player_.frameStepInProgress() || !player_.videoTransformReady() || video_.renderedBufferSize().isEmpty()
+        || video_.bufferRevision() == waitForNewBuffer_
         || !video_.canCaptureTransform(player_.videoTransformVersion()) || captures_.shownReference())
         return std::nullopt;
-    return Frame{player_.playbackIdentity(), player_.videoTransformVersion(), video_.bufferRevision(), player_.position()};
+    // libmpv may redraw the same paused frame long after a seek or rotation.
+    // Use the buffer revision as a readiness barrier, not as a content identity.
+    return Frame{player_.playbackIdentity(), player_.videoTransformVersion(), player_.position(), video_.renderedBufferSize(),
+                 player_.mediaProperty(QStringLiteral("sid")), player_.mediaProperty(QStringLiteral("sub-visibility")),
+                 player_.mediaProperty(QStringLiteral("sub-scale")), player_.mediaProperty(QStringLiteral("sub-delay"))};
 }
 
 void NavigationPreview::refresh()
@@ -57,7 +67,8 @@ void NavigationPreview::refresh()
         return;
     }
     ++request_;
-    if (pending_) ++counts_.canceled;
+    // A queued reply will be accounted for at publish, even if obsolete.
+    if (settle_.isActive()) ++counts_.canceled;
     settle_.stop();
     frame_ = next;
     pad_.setPreview({});
@@ -72,6 +83,7 @@ void NavigationPreview::refresh()
 void NavigationPreview::capture()
 {
     if (!pending_ || frame_ != currentFrame()) {
+        if (pending_) ++counts_.canceled;
         refresh();
         return;
     }

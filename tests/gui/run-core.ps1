@@ -18,6 +18,11 @@ function Invoke-Probe([string]$Program, [string]$Name, [string[]]$Arguments) {
         Get-Content -LiteralPath $log -Tail 12
         throw "$Name failed ($LASTEXITCODE)"
     }
+    if ($Program -eq 'zopana_control_window' -and
+        !(Select-String -LiteralPath $log -Pattern '^COMPLETE control window$' -Quiet)) {
+        Get-Content -LiteralPath $log -Tail 12
+        throw "$Name exited without completing the control window checks"
+    }
     Write-Output "PASS $Name"
 }
 

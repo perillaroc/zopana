@@ -6,6 +6,7 @@
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/window/videosurface.h"
 #include "video/videowidget.h"
+#include "navigationprobe.h"
 
 #include <QAction>
 #include <QApplication>
@@ -216,18 +217,22 @@ int maxChannelDifference(QByteArrayView a, QByteArrayView b)
     return difference;
 }
 
-QRect greenMarker(const QImage &image)
+QRect colorMarker(const QImage &image, bool green)
 {
     QRect marker;
     for (int y = 0; y < image.height(); ++y) {
         for (int x = 0; x < image.width(); ++x) {
             const QRgb pixel = image.pixel(x, y);
-            if (qGreen(pixel) > 160 && qGreen(pixel) > qRed(pixel) + 80 && qGreen(pixel) > qBlue(pixel) + 80)
+            const int color = green ? qGreen(pixel) : qBlue(pixel);
+            if (color > 160 && color > qRed(pixel) + 80 && color > (green ? qBlue(pixel) : qGreen(pixel)) + 80)
                 marker |= QRect(x, y, 1, 1);
         }
     }
     return marker;
 }
+
+QRect greenMarker(const QImage &image) { return colorMarker(image, true); }
+QRect blueMarker(const QImage &image) { return colorMarker(image, false); }
 
 struct Probe
 {
@@ -633,12 +638,37 @@ struct Probe
         player.seek(1);
         at(1, "seek to the green marker and establish an undo point");
         actions->get(Id::SaveView1)->trigger();
+        // A redraw after a seek can change a few channel values by one before
+        // the map ever opens. Compare identical settled frames pixel for pixel.
+        QTest::qWait(180);
         const auto green = viewport();
         check(greenMarker(green).isValid() && green.size() == video->framing().viewportPixels
             && video->zoomScale() == 8 && player.canUndoSeek(), "the 90-degree 8× crop contains the green marker");
         actions->get(Id::ControlWindowToggle)->setChecked(true);
         activate(*control);
         control->findChild<QTabWidget *>("controlTabs")->setCurrentIndex(1);
+        auto *pad = control->findChild<FramingPad *>("controlPanPad");
+        control->findChild<QToolButton *>("controlNavigationMode")->click();
+        const bool hasMarker = until([&] { return greenMarker(pad->preview()).isValid(); });
+        if (!hasMarker) {
+            std::fprintf(stderr, "Navigation visible %d, mode %d, enabled %d, paused %d/%d, ready %d/%d, %s",
+                int(pad->isVisible()), int(pad->navigation()), int(pad->isEnabled()), int(player.paused()),
+                int(player.pauseTarget()), int(!video->renderedBufferSize().isEmpty()), int(video->canCaptureTransform(player.videoTransformVersion())),
+                QJsonDocument(NavigationProbe(*pad).counters()).toJson().constData());
+            control->grab().save(evidence.filePath("navigator-missing.png"));
+            pad->preview().save(evidence.filePath("navigator-unexpected.png"));
+        }
+        check(hasMarker && pad->preview().save(evidence.filePath("green-map.png")), "the navigator shows the green marker");
+        check(!pad->mapOutline().isEmpty(), "the navigator outlines the current crop");
+        const auto withMap = viewport();
+        if (withMap != green) {
+            green.save(evidence.filePath("green-without-map.png"));
+            withMap.save(evidence.filePath("green-with-map.png"));
+            std::fprintf(stderr, "Viewport sizes %dx%d, %dx%d, marker %d, %d: %d, %d\n",
+                green.width(), green.height(), withMap.width(), withMap.height(), greenMarker(green).left(),
+                greenMarker(green).top(), greenMarker(withMap).left(), greenMarker(withMap).top());
+        }
+        check(withMap == green, "the navigator does not appear in the viewport");
         QTest::mouseClick(pinButton, Qt::LeftButton);
         check(toggleButton->isEnabled() && clearButton->isEnabled() && !visible(),
             "pinning from the framing tab leaves the current view visible");
@@ -650,6 +680,8 @@ struct Probe
         check(visible() && notice->text().contains("00:00:01.000")
             && toggleButton->isChecked() && toggleButton->accessibleName() == QStringLiteral("返回当前画面")
             && rgb(layer->grab().toImage()) == green, "the Picture menu shows the exact reference pixels with a separate time label");
+        check(pad->preview().isNull() && !pad->mapOutline().isEmpty(),
+            "showing a reference hides the live thumbnail but retains the geometry");
         check(playback == player.playbackIdentity() && player.paused() && near(player.position(), 1)
             && player.canUndoSeek() && requests.size() == beforeToggle, "toggling the reference queues no playback operation");
 
@@ -662,6 +694,9 @@ struct Probe
         check(!blue.isNull() && blue != green && !greenMarker(blue).isValid(),
             "the next frame differs from the pinned green-marker frame");
 
+        check(until([&] { return blueMarker(pad->preview()).isValid() && !greenMarker(pad->preview()).isValid(); })
+            && pad->preview().save(evidence.filePath("blue-map.png")),
+            "the navigator replaces the green marker with the blue one after a single step");
         const auto beforeRecall = requests.size();
         actions->get(Id::RecallView1)->trigger();
         check(requests.size() == beforeRecall && viewport() == blue && player.paused() && near(player.position(), 1.04)
@@ -688,6 +723,11 @@ struct Probe
                 if (clipboard != expected) clipboardFailures << name + " (wrong pixels)";
             }
         };
+        const auto cleanBlue = viewport();
+        control->findChild<QToolButton *>("controlPanMode")->click();
+        check(viewport() == cleanBlue && cleanBlue == blue && pad->preview().isNull(), "closing navigation keeps the live pixels");
+        control->findChild<QToolButton *>("controlNavigationMode")->click();
+        check(until([&] { return !pad->preview().isNull(); }), "restore navigation before checking PNG and clipboard");
         checkOutputs(blue, "live", "1.040");
         const auto liveSource = capture(Id::CaptureSource);
         QTest::mouseClick(toggleButton, Qt::LeftButton);
@@ -845,10 +885,134 @@ struct Probe
         pinAndShow();
         player.stop();
         check(noReference() && !pin->isEnabled(), "stopping releases the reference and disables the controls");
-        if (!verifyClipboard) return;
+        if (!verifyClipboard) {
+            navigationLifetime();
+            return;
+        }
         if (!clipboardFailures.isEmpty())
             std::fprintf(stderr, "Clipboard failures: %s\n", qPrintable(clipboardFailures.join(", ")));
         check(clipboardFailures.isEmpty(), "clipboard matches both live and reference frames");
+    }
+
+    void navigationLifetime()
+    {
+        auto *pad = control->findChild<FramingPad *>("controlPanPad");
+        auto *pan = control->findChild<QToolButton *>("controlPanMode");
+        auto *map = control->findChild<QToolButton *>("controlNavigationMode");
+        auto *tabs = control->findChild<QTabWidget *>("controlTabs");
+        auto *captures = main.findChild<CaptureService *>();
+        NavigationProbe probe(*pad);
+        actions->get(Id::ControlWindowToggle)->setChecked(true);
+        tabs->setCurrentIndex(1);
+        openVideo(evidence.filePath("marker.mkv"));
+        actions->get(Id::RotateReset)->trigger();
+        check(until([&] { return player.videoRotation() == 0 && map->isEnabled(); }), "start navigator races unrotated");
+        video->restoreView(2, {.5, .5});
+        prime(1);
+        if (!map->isChecked()) map->click();
+        check(until([&] { return greenMarker(pad->preview()).isValid(); }), "start on the visible green frame");
+
+        const auto hold = [&] {
+            check(until([&] { return map->isEnabled() && !pad->preview().isNull() && !probe.pending(); }),
+                  "start with one valid cached image and no outstanding work");
+            pan->click();
+            probe.delayNext();
+            map->click();
+            const bool held = until([&] { return probe.delayed(); });
+            check(held && pad->preview().isNull() && probe.pending() == 1, "delay a real readback before the queued publish");
+        };
+        int rejected = 0;
+        const auto rejectLate = [&](const char *message) {
+            check(until([&] { return !pad->preview().isNull() && probe.pending() == 1; }),
+                  "the newer navigator image arrived first");
+            const auto current = pad->preview();
+            const auto identity = current.cacheKey();
+            const auto stale = probe.stale(), published = probe.published();
+            probe.release();
+            check(probe.stale() == stale + 1 && probe.published() == published && !probe.pending()
+                && current == pad->preview() && identity == pad->preview().cacheKey(), message);
+            ++rejected;
+        };
+        const auto stale = probe.stale();
+        hold();
+        player.seek(1.04);
+        at(1.04, "the next seek resolves to the blue marker");
+        rejectLate("a late green frame cannot overwrite a newer seek");
+        check(blueMarker(pad->preview()).isValid() && !greenMarker(pad->preview()).isValid(),
+              "the late marker never reappears");
+        prime(1);
+        check(until([&] { return greenMarker(pad->preview()).isValid(); }), "recover the original marker before rotation");
+        for (int angle : {90, 180, 270, 0}) {
+            hold();
+            const auto reads = probe.reads();
+            actions->get(Id::RotateNext)->trigger();
+            check(until([&] { return player.videoRotation() == angle && map->isEnabled(); }), "wait for the target angle");
+            rejectLate("a late image from the previous direction is rejected");
+            const auto image = pad->preview();
+            QTest::qWait(250);
+            check(probe.reads() == reads + 1 && image.cacheKey() == pad->preview().cacheKey() && !probe.pending(),
+                  "a delayed redraw at the same angle and PTS never creates a second image");
+            const auto marker = greenMarker(image);
+            const auto p = ViewGeometry::rotatedFocus({.5, 166.0 / 360}, angle);
+            check(marker.isValid() && std::abs(marker.center().x() - p.x() * image.width()) < 2
+                && std::abs(marker.center().y() - p.y() * image.height()) < 2
+                && (image.width() > image.height()) == (angle % 180 == 0)
+                && image.save(evidence.filePath(QString("map-%1.png").arg(angle))),
+                "the navigator marker agrees with the rotated display, including portrait bounds");
+        }
+
+        hold();
+        tabs->setCurrentIndex(0);
+        tabs->setCurrentIndex(1);
+        rejectLate("a late image from the previous tab visit is rejected even at the same PTS");
+
+        hold();
+        check(captures->pinReference(), "pin while navigation is pending");
+        captures->toggleReference();
+        check(captures->shownReference() && pad->preview().isNull(), "a reference suppresses the incoming live preview");
+        const auto published = probe.published(), beforeReference = probe.stale();
+        probe.release();
+        check(pad->preview().isNull() && !probe.pending() && probe.published() == published && probe.stale() == beforeReference + 1,
+              "no late live result is shown over a reference");
+        ++rejected;
+        captures->clearReference();
+        check(until([&] { return !pad->preview().isNull(); }), "return to the current image after a reference");
+
+        hold();
+        player.openFile(fixtures.filePath("portrait.mp4"));
+        player.openFile(fixtures.filePath("grid.mp4"));
+        player.setInitialPaused(true);
+        check(until([&] { return player.path() == fixtures.filePath("grid.mp4") && player.paused() && map->isEnabled(); }),
+              "rapid media replacement commits only the last clip");
+        rejectLate("a late marker from another clip cannot cover the new grid");
+        const auto grid = pad->preview();
+        const auto red = grid.pixelColor(grid.width() / 8, grid.height() / 20);
+        check(red.red() > 180 && red.green() < 100, "the new grid is visible in the correct orientation");
+
+        hold();
+        const auto epoch = player.renderEpoch();
+        auto *parent = video->parentWidget();
+        const auto geometry = video->geometry();
+        QWidget other;
+        video->setParent(&other);
+        video->setParent(parent);
+        video->setGeometry(geometry);
+        video->lower();
+        video->show();
+        check(until([&] { return player.renderEpoch() > epoch && !player.recovering() && map->isEnabled(); }),
+              "a real context rebuild restores navigation");
+        rejectLate("an old OpenGL context cannot publish after renderer recovery");
+        check(rejected == 9 && probe.stale() >= stale + rejected && probe.players() == 1,
+              "all nine forced late replies were rejected by one playback instance");
+        player.stop();
+        check(until([&] { return pad->preview().isNull() && !probe.pending() && !pad->isEnabled(); }),
+              "stop releases the map and all requests");
+        QFile report(evidence.filePath("navigation-races.json"));
+        check(probe.accountedFor(), "every navigation request finished exactly once");
+        auto counters = probe.counters();
+        counters["rejectedTestReplies"] = rejected;
+        const auto json = QJsonDocument(counters).toJson();
+        check(report.open(QIODevice::WriteOnly) && report.write(json) == json.size(), "record delayed reply counters");
     }
 
     void renderTimeout()
@@ -1124,6 +1288,7 @@ int main(int argc, char **argv)
         }
         if (reference) {
             probe.referenceComparison(args[3] == "--reference");
+            std::puts("COMPLETE reference comparison");
             return 0;
         }
         probe.bindShortcut();

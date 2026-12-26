@@ -30,6 +30,7 @@
 #include <QOpenGLFramebufferObject>
 #include <QPushButton>
 #include <QScreen>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QTableWidget>
@@ -56,6 +57,13 @@ public:
         video.doneCurrent();
         video.update();
         return size;
+    }
+
+    static auto rejectThumbnails(VideoWidget &video)
+    {
+        const auto previous = video.navigationAllocator_;
+        video.navigationAllocator_ = reject;
+        return qScopeGuard([&video, previous] { video.navigationAllocator_ = previous; });
     }
 
 private:
@@ -261,6 +269,11 @@ public:
                 && expected.pixelColor(x, expected.height() / 2) != Qt::black, "the fit viewport includes its black bars");
         }
 
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
+        button("controlNavigationMode")->click();
+        require(until([&] { return !pad->preview().isNull(); }) && pad->mapOutline().isEmpty() != cropped
+            && captures->viewportImage().convertToFormat(QImage::Format_RGB32) == expected,
+            "a visible navigator leaves every paused viewport pixel unchanged");
         const auto directory = output_.filePath("screenshots");
         captures->setDirectory(directory);
         QSignalSpy saved(captures, &CaptureService::saved);
@@ -617,10 +630,40 @@ private:
         const auto initial = video_->framing();
         video_->setZoomScale(2);
         const auto crop = video_->framing();
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
+        NavigationProbe probe(*pad);
+        require(!probe.reads() && !probe.requests(), "never request thumbnails in the default pan mode or with F7 hidden");
         const auto reduced = VideoBufferProbe::replace(*video_, false);
         require(reduced == initial.displaySize / 2 && !video_->grabFramebuffer().isNull()
             && video_->framing() == crop && !video_->fitOnly() && zoom()->isEnabled(),
             "a smaller texture preserves the requested crop");
+        button("controlNavigationMode")->click();
+        require(until([&] { return !pad->preview().isNull(); }) && pad->preview().size() == QSize(384, 216)
+            && near(pad->mapPicture().width() / pad->mapPicture().height(), 16.0 / 9, .00001)
+            && !pad->mapOutline().isEmpty(), "a reduced buffer still supplies the complete 16:9 navigation image");
+        button("controlPanMode")->click();
+        {
+            const auto failure = VideoBufferProbe::rejectThumbnails(*video_);
+            const auto reads = probe.reads();
+            const auto failed = probe.failed();
+            button("controlNavigationMode")->click();
+            require(until([&] { return probe.failed() == failed + 1; })
+                && pad->preview().isNull() && !pad->mapOutline().isEmpty() && pad->isEnabled(),
+                "a failed thumbnail allocation leaves geometry navigation enabled");
+            const auto before = video_->framing();
+            const auto press = pad->mapOutline().center().toPoint();
+            QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, press);
+            dragMove(pad, press + QPoint(6, 0));
+            QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, press + QPoint(6, 0));
+            QTest::qWait(120);
+            require(video_->framing().picture.left() < before.picture.left() && probe.reads() == reads
+                && probe.failed() == failed + 1 && small_->grab().save(output_.filePath("navigation-fallback.png")),
+                "geometry drag works without retrying a failed read on every movement");
+            video_->restoreView(2, {.5, .5});
+        }
+        button("controlPanMode")->click();
+        button("controlNavigationMode")->click();
+        require(until([&] { return !pad->preview().isNull(); }), "re-entering after allocation recovery refreshes the map");
 
         const auto start = video_->rect().center();
         const auto end = start + QPoint(70, 50);
@@ -644,7 +687,10 @@ private:
         require(VideoBufferProbe::replace(*video_, true).isEmpty(), "reject all candidate texture sizes");
         const auto direct = video_->grabFramebuffer();
         require(until([&] { return video_->fitOnly() && !video_->selectingZoom() && !outline->isVisible()
-            && !zoom()->isEnabled() && !action(Id::ZoomIn)->isEnabled(); }), "the direct renderer clears an active selection");
+            && !zoom()->isEnabled() && !action(Id::ZoomIn)->isEnabled() && !pad->isEnabled()
+            && pad->mapPicture().isEmpty() && pad->preview().isNull() && !probe.pending()
+            && !button("controlNavigationMode")->isEnabled() && !action(Id::SaveView1)->isEnabled()
+            && !action(Id::RecallView2)->isEnabled(); }), "the direct renderer clears selection, navigation and saved-view actions");
         QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
         video_->zoomSteps(4);
         video_->setZoomScale(4);
@@ -668,6 +714,9 @@ private:
         require(until([&] { return !video_->fitOnly() && player_.paused() && zoom()->isEnabled()
             && action(Id::ZoomToSelection)->isEnabled(); }) && fitted() && !outline->isVisible(),
             "recovery retries allocation for the same video size without a stale outline");
+        require(until([&] { return pad->isEnabled() && !pad->preview().isNull() && pad->mapOutline().isEmpty(); }),
+                "the recovered renderer supplies a fresh whole image");
+        button("controlPanMode")->click();
         draw();
         QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
         require(video_->zoomScale() > 1 && video_->canUndoSelection(), "selection works after renderer recovery");
@@ -782,12 +831,14 @@ private:
         const auto time = player_.position();
         video_->resetView();
         NavigationProbe probe(*pad);
-        require(!probe.requests() && !probe.reads() && probe.players() == 1,
-                "hidden controls, direct pan and saved positions have never requested a thumbnail");
+        const auto before = probe.reads();
+        const auto published = probe.published();
+        require(!probe.pending() && pad->preview().isNull() && probe.players() == 1,
+                "direct pan has no pending navigation work or retained image");
         QTest::mouseClick(map, Qt::LeftButton);
         require(until([&] { return pad->height() >= 112 && pad->navigation() && !pad->mapPicture().isEmpty(); })
             && map->isChecked() && !pan->isChecked() && pad->mapOutline().isEmpty(), "map mode shows the fitted whole picture");
-        require(until([&] { return !pad->preview().isNull(); }) && probe.reads() == 1 && probe.published() == 1,
+        require(until([&] { return !pad->preview().isNull(); }) && probe.reads() == before + 1 && probe.published() == published + 1,
                 "the first paused map reads one downscaled image");
         const auto picture = pad->mapPicture();
         const auto corner = picture.topLeft().toPoint() - QPoint(2, 2);
@@ -943,6 +994,7 @@ private:
         require(probe.reads() == closed && !probe.pending() && pad->preview().isNull() && probe.players() == 1,
                 "closing F7 releases the thumbnail with no extra playback instance");
         QFile report(output_.filePath("navigation.json"));
+        require(probe.accountedFor(), "hidden navigation has no unaccounted requests");
         auto counters = probe.counters();
         counters["readsBefore80Moves"] = qint64(initial + 1);
         counters["readsAfter80Moves"] = qint64(current);
@@ -1595,6 +1647,7 @@ int main(int argc, char **argv)
         if (mode == "--restart") suite.verifyRestart();
         else if (!mode.isEmpty()) suite.verifyClipboard(mode == "--clipboard-crop");
         else suite.run();
+        std::puts("COMPLETE control window");
         return 0;
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL %s\n", error.what());

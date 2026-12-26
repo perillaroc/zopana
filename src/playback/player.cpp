@@ -700,6 +700,7 @@ void Player::handleReply(const mpv_event &event)
                     const char *args[] = {"frame-step","1","mute",nullptr};
                     framePositionRequest_ = nextRequest_;
                     if (!submitControl(Command::Frame,args)) framePositionRequest_ = 0;
+                    else emit frameStepSubmitted();
                 }
             }
         }

@@ -13,12 +13,40 @@ class NavigationProbe
 public:
     explicit NavigationProbe(FramingPad &pad) : preview_(*pad.findChild<NavigationPreview *>()) {}
 
+    // Hold a real, completed readback outside the normal queued connection, then
+    // submit that same result through the production gate after a newer reply.
+    void delayNext()
+    {
+        QObject::disconnect(&preview_, &NavigationPreview::imageReady, &preview_, &NavigationPreview::publish);
+        delay_ = QObject::connect(&preview_, &NavigationPreview::imageReady, &preview_,
+            [this](quint64 serial, QImage image) {
+                held_ = std::pair{serial, std::move(image)};
+                QObject::disconnect(delay_);
+                QObject::connect(&preview_, &NavigationPreview::imageReady, &preview_, &NavigationPreview::publish,
+                                 Qt::QueuedConnection);
+            });
+    }
+
+    ~NavigationProbe() { QObject::disconnect(delay_); }
+    bool delayed() const { return held_ && !held_->second.isNull(); }
+    void release()
+    {
+        auto [request, image] = std::move(held_.value());
+        held_.reset();
+        preview_.publish(request, std::move(image));
+    }
+    quint64 stale() const { return preview_.counts_.stale; }
+    quint64 failed() const { return preview_.counts_.failed; }
     quint64 reads() const { return preview_.video_.navigationReadbacks_; }
     quint64 requests() const { return preview_.counts_.requests; }
     quint64 published() const { return preview_.counts_.published; }
     quint64 hits() const { return preview_.counts_.hits; }
     int pending() const { return preview_.queuedReplies_ + int(preview_.settle_.isActive()); }
     unsigned players() const { return Player::playbackInitializations_.load(); }
+    bool accountedFor() const
+    {
+        return !pending() && requests() == published() + failed() + stale() + preview_.counts_.canceled;
+    }
 
     QJsonObject counters() const
     {
@@ -32,4 +60,6 @@ public:
 
 private:
     NavigationPreview &preview_;
+    QMetaObject::Connection delay_;
+    std::optional<std::pair<quint64, QImage>> held_;
 };

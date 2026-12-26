@@ -43,7 +43,7 @@ std::unique_ptr<QOpenGLFramebufferObject> createVideoBuffer(QSize pixels)
 } // namespace
 
 VideoWidget::VideoWidget(mpv_handle *handle, QWidget *parent)
-    : QOpenGLWidget(parent), player_(handle)
+    : QOpenGLWidget(parent), navigationAllocator_(createVideoBuffer), player_(handle)
 {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
@@ -718,9 +718,14 @@ void VideoWidget::paintGL()
     gl->glViewport(0, 0, pixels.width(), pixels.height());
 }
 
+QSize VideoWidget::renderedBufferSize() const
+{
+    return videoBuffer_ && bufferHasFrame_ ? videoBuffer_->size() : QSize{};
+}
+
 QImage VideoWidget::navigationImage()
 {
-    if (!bufferReady() || !ownerContext_ || !isValid() || !videoTransform_
+    if (renderedBufferSize().isEmpty() || !ownerContext_ || !isValid() || !videoTransform_
         || !canCaptureTransform(*videoTransform_)) return {};
 
     // Only the small framebuffer crosses back to the CPU. Do not paint, seek or
@@ -740,7 +745,7 @@ QImage VideoWidget::navigationImage()
     const bool scissor = gl->glIsEnabled(GL_SCISSOR_TEST);
     if (scissor) gl->glDisable(GL_SCISSOR_TEST);
     const auto restoreScissor = qScopeGuard([&] { if (scissor) gl->glEnable(GL_SCISSOR_TEST); });
-    auto small = createVideoBuffer(size);
+    auto small = navigationAllocator_(size);
     if (!small || !small->isValid()) return {};
     QOpenGLFramebufferObject::blitFramebuffer(small.get(), QRect({}, size), videoBuffer_.get(), QRect({}, source),
         GL_COLOR_BUFFER_BIT, GL_LINEAR, 0, 0, QOpenGLFramebufferObject::RestoreFrameBufferBinding);

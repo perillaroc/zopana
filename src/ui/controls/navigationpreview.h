@@ -24,8 +24,10 @@ private:
     friend class NavigationProbe;
     struct Frame {
         Player::PlaybackIdentity playback;
-        quint64 transform, buffer;
+        quint64 transform;
         double position;
+        QSize bufferSize;
+        QVariant subtitle, visibility, scale, delay;
         bool operator==(const Frame &) const = default;
     };
     void setActive(bool active);

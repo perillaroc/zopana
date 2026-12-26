@@ -74,6 +74,10 @@ try {
             throw 'Missing timing samples or final forward-step check.'
         }
     }
+    if (($Reference -or $ReferenceImages) -and
+        !(Select-String -LiteralPath $log -Pattern '^COMPLETE reference comparison$' -Quiet)) {
+        throw 'The reference comparison exited before all checks completed.'
+    }
     $checks = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
     $environment = (Select-String -LiteralPath $log -Pattern '^Qt ').Line
     if ($Reference) {

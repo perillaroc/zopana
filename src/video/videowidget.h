@@ -70,7 +70,7 @@ public:
     bool cancelInput();
     bool gestureActive() const { return dragTarget_ != DragTarget::None; }
     quint64 bufferRevision() const { return bufferRevision_; }
-    bool bufferReady() const { return videoBuffer_ && bufferHasFrame_; }
+    QSize renderedBufferSize() const;
     QImage navigationImage();
     bool canCapture() const { return renderer_ && hasFrame_ && view_.valid(); }
     bool canCaptureTransform(quint64 version) const { return canCapture() && paintedTransform_ == version; }
@@ -111,6 +111,7 @@ private:
     std::function<void(const char *)> renderTrace_;
     using BufferAllocator = std::unique_ptr<QOpenGLFramebufferObject> (*)(QSize);
     void prepareVideoBuffer(BufferAllocator allocate);
+    BufferAllocator navigationAllocator_;
     bool renderFrame(int fbo, QSize pixels);
     void skipFrame();
     void stopZoom();

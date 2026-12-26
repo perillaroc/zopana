@@ -57,6 +57,7 @@ public:
     void frameStep();
     void frameBackStep();
     bool canFrameBackStep() const;
+    bool frameStepInProgress() const { return framePending_ || framePositionRequest_; }
     bool frameBackStepInProgress() const { return submittedSeek_ && submittedSeek_->backwardFrame; }
     void setLoopA();
     void setLoopB();
@@ -133,6 +134,7 @@ signals:
     void seekRequested(double seconds);
     void seekSettled(double position);
     void seekActivityChanged();
+    void frameStepSubmitted();
     void subtitleLoaded(const QString &path);
     void videoSizeChanged(QSize size);
     void videoTransformChanged();
