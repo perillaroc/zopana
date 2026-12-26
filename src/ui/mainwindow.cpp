@@ -445,6 +445,7 @@ void MainWindow::updateWindowButtons()
 
 void MainWindow::updateFraming()
 {
+    if (video_->fullViewPreviewActive()) surface_->dismissOsd("zoom");
     const bool hasVideo = state_ == Player::State::Loaded && windowSize_->hasVideo();
     const bool showFit = topBar_->width() >= topBarFitWidth && hasVideo
         && (video_->zoomScale() != 1 || video_->viewFocus() != QPointF(.5, .5));

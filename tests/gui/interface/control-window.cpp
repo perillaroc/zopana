@@ -788,6 +788,9 @@ private:
         const auto before = video_->grabFramebuffer();
         require(hold->isEnabled() && samePausedFrame() && markerVisible(before, 8, focus),
                 "the off-center orange marker is visible on the rotated 8× crop");
+        action(Id::PinReferenceFrame)->trigger();
+        auto *reference = action(Id::ToggleReferenceFrame);
+        require(reference->isEnabled(), "the paused crop can be compared before a hold");
         QTest::mousePress(hold, Qt::LeftButton);
         const auto full = video_->grabFramebuffer();
         require(fitted() && hold->isDown() && zoom()->value() == 100 && markerVisible(full, 1, {.5, .5})
@@ -799,14 +802,22 @@ private:
             "the full-view outline sits above the video and lets input through");
         const auto composed = video_->parentWidget()->grab(video_->geometry());
         require(composed.save(output_.filePath("full-view-outline.png")), "save the displayed outline");
+        const auto *osd = window_.findChild<QLabel *>("playerOsd");
+        require(!reference->isEnabled() && (!osd->isVisible() || osd->property("kind") != "zoom")
+            && near(bounds.width() * 8, video_->width(), .001) && near(bounds.height() * 8, video_->height(), .001),
+            "the full view identifies the 8x viewport and hides stale zoom feedback");
         require(before.save(output_.filePath("before-hold.png")) && full.save(output_.filePath("during-hold.png"))
             && small_->grab().save(output_.filePath("hold-control.png")), "save the rotated crop, full picture and held control");
         dragMove(hold, {-8, -8});
         require(fitted(), "pointer motion outside the button keeps the preview until release");
         QTest::mouseRelease(hold, Qt::LeftButton);
         const auto restored = video_->grabFramebuffer();
-        require(unchanged() && zoom()->value() == 800 && samePausedFrame() && restored == before
+        require(unchanged() && outline->isHidden() && zoom()->value() == 800 && samePausedFrame() && restored == before
             && restored.save(output_.filePath("after-hold.png")), "mouse release restores the exact paused crop");
+        require(reference->isEnabled(), "the original reference survives the temporary view");
+        reference->trigger();
+        require(reference->isChecked(), "the reference can be displayed again");
+        action(Id::ClearReferenceFrame)->trigger();
 
         bindFullViewShortcut();
         activate(&window_);
@@ -816,9 +827,11 @@ private:
             QKeyEvent repeat(type, Qt::Key_W, Qt::NoModifier, "w", true);
             QApplication::sendEvent(video_, &repeat);
         }
-        require(fitted() && video_->grabFramebuffer() == full, "holding the configured key shows the same frame through keyboard auto-repeat");
+        require(fitted() && outline->isVisible() && video_->fullViewOutline() == bounds
+                && video_->grabFramebuffer() == full, "holding the configured key shows the same frame through keyboard auto-repeat");
         QTest::keyRelease(video_, Qt::Key_W);
-        require(unchanged() && samePausedFrame() && video_->grabFramebuffer() == before, "key release restores the exact paused crop");
+        require(outline->isHidden() && unchanged() && samePausedFrame() && video_->grabFramebuffer() == before,
+                "key release restores the exact paused crop");
 
         action(Id::Playlist)->setChecked(false);
         action(Id::Playlist)->trigger();
@@ -868,7 +881,10 @@ private:
         activate(small_);
         hold->setFocus();
         QTest::keyPress(hold, Qt::Key_Space);
-        require(fitted(), "Space holds the focused control");
+        require(fitted() && outline->isVisible(), "Space holds the focused control");
+        QTest::keyRelease(hold, Qt::Key_Space);
+        require(outline->isHidden() && unchanged() && samePausedFrame(), "Space release hides the outline and restores the crop");
+        QTest::keyPress(hold, Qt::Key_Space);
         button("controlCenter")->click();
         QTest::keyRelease(hold, Qt::Key_Space);
         require(video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.5, .5),
@@ -881,18 +897,18 @@ private:
         tabs()->setCurrentIndex(1);
         QTest::mousePress(hold, Qt::LeftButton);
         small_->close();
-        require(!hold->isDown() && unchanged(), "hiding the control window ends the hold");
+        require(!hold->isDown() && outline->isHidden() && unchanged(), "hiding the control window ends the hold");
         QTest::mouseRelease(hold, Qt::LeftButton);
         showSmall();
         QTest::mousePress(hold, Qt::LeftButton);
         activate(&window_);
         video_->setFocus();
-        require(!hold->isDown() && unchanged(), "switching focus ends the mouse hold");
+        require(!hold->isDown() && outline->isHidden() && unchanged(), "switching focus ends the mouse hold");
         QTest::keyPress(video_, Qt::Key_W);
         QTest::mouseRelease(hold, Qt::LeftButton);
         require(fitted(), "a late mouse release leaves the viewing shortcut active");
         activate(small_);
-        require(unchanged(), "switching focus ends the viewing shortcut hold");
+        require(unchanged() && outline->isHidden(), "switching focus ends the viewing shortcut hold");
         QTest::keyRelease(video_, Qt::Key_W);
 
         activate(&window_);
@@ -904,7 +920,12 @@ private:
         require(until([&] { return player_.position() > position + .2; }) && !player_.paused() && fitted(),
                 "playback advances through the held full view");
         QTest::keyRelease(video_, Qt::Key_W);
-        require(unchanged() && !player_.paused(), "release restores the crop while playback continues");
+        require(unchanged() && outline->isHidden() && !player_.paused(), "release restores the crop while playback continues");
+        video_->resetView();
+        QTest::keyPress(video_, Qt::Key_W);
+        require(video_->fullViewPreviewActive() && outline->isHidden(), "no outline for a fully visible picture");
+        QTest::keyRelease(video_, Qt::Key_W);
+        video_->restoreView(8, focus);
 
         const auto other = queue_->addFiles({fixtures_.filePath("grid.mp4")}, false).value(0);
         QTest::keyPress(video_, Qt::Key_W);
