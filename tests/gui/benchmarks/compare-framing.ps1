@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)] [string]$FixtureDir,
     [Parameter(Mandatory)] [string]$ReportDir,
     [switch]$SelfCompare,
+    [switch]$Selection,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
 )
 
@@ -33,12 +34,14 @@ try {
         foreach ($role in $order) {
             Write-Output "Round $round $role"
             & "$PSScriptRoot/run-framing.ps1" -BuildDir $builds[$role] -Revision $revisions[$role] `
-                -FixtureDir $FixtureDir -QtRoot $QtRoot -ReportDir "$root/$role-$round"
+                -FixtureDir $FixtureDir -QtRoot $QtRoot -ReportDir "$root/$role-$round" -Selection:$Selection
             $env:PATH = $saved['PATH']
         }
     }
 } finally {
     foreach ($name in $variables) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
 }
-& python "$PSScriptRoot/framing-evidence.py" $root
+$options = @()
+if ($Selection) { $options += '--paired-selection' }
+& python "$PSScriptRoot/framing-evidence.py" $root @options
 if ($LASTEXITCODE) { throw 'The framing reports could not be paired.' }

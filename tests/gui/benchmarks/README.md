@@ -63,6 +63,50 @@ python tests/gui/benchmarks/framing-diagnostics.py "$build/reports/stalls/candid
 
 修改汇总脚本后，可运行 `ctest --test-dir $build -R '^headless\.playback\.framing_evidence$' --output-on-failure`。该用例用固定的模拟记录核对统计方法、缺失计数、交换顺序、取景恢复和可比性校验，无需窗口或媒体文件。
 
+### 复查关闭导航时的原有操作
+
+在新的目录导出旧源码，保留不带探针的原版。`721c64b-timing.patch` 只给旧版补上与当前版相同的可选计时回调，普通配对时不启用。两边复制同版计时源码后再各自构建 Release，目标为 `zopana_framing_trace`。以下命令在仓库根目录运行，`$oldSource` 指向独立的旧版源码副本。
+
+```powershell
+$benchmarks = Resolve-Path tests/gui/benchmarks
+git -C $oldSource apply --check "$benchmarks/721c64b-timing.patch"
+git -C $oldSource apply "$benchmarks/721c64b-timing.patch"
+Copy-Item "$benchmarks/framing.cpp","$benchmarks/framingmetrics.h" "$oldSource/tests/gui/benchmarks"
+```
+
+执行上面的三对自比和三对旧新对照。再为两批都加上 `-Selection`，使用另外两个新目录做框选配对。候选进程结束前检查播放实例数为 1，原平移页和收起 F7 时请求、读回、缓存和待办均为 0。`comparison.json` 保存配对后的原值与同轮差。用下方命令检查是否需要复查，单独测量框选的 `--selection` 用法仍保留。
+
+```powershell
+python tests/gui/benchmarks/framing-evidence.py $pairedSelection --paired-selection
+python tests/gui/benchmarks/review-framing.py $sameBuild $paired
+python tests/gui/benchmarks/review-framing.py $sameBuildSelection $pairedSelection
+```
+
+`review.json` 把每个指标的三次配对差和同版自比最大绝对差放在一起，以微秒为单位。超过范围且变慢的轮次至少有两次时，`recheck` 为真。换一个目录复测三对，回看异常轮次的原始时间线、实际输入间隔与丢帧，保留初次记录。
+
+复查拖动抖动时，单独为原版与候选各运行 `run-framing.ps1 -Diagnostics -IncludePausedGrid`，再用 `python tests/gui/benchmarks/framing-diagnostics.py --include-paused-grid $beforeReport $afterReport`。它对 F7 收起的网格和 4K 各测两遍。`drag.handlerUs` 是 80 次移动消息自派发到返回的耗时，`dispatchIntervalsUs` 是实际派发间隔，`swapIntervalsUs` 是取景有变化的交换间隔。`longest` 给出最长间隔内的输入和绘制事件。改测 F7 打开时，为两条命令分别添加 `-DiagnosticPanel open` 和 `--panel open`。诊断时启用了心跳和逐次采样，另列结果。
+
+### F7 位置框和按需底图
+
+同一 Release 构建先跑三对纯位置框，再对比位置框和按需底图。测试进程在首次显示导航前断开底图更新信号来取得纯位置框，保留相同的窗口、控件、焦点移动和绘制路径。此开关只用于测量。各批使用新目录，运行时不要并行编译或运行其他窗口测试。
+
+```powershell
+cmake --build $build --target zopana_navigation_trace
+$rev = git rev-parse HEAD
+$tool = 'tests/gui/benchmarks/compare-navigation.py'
+$base = "$build/reports/map-self-1"
+$pair = "$build/reports/map-pair-1"
+python $tool $build $fixtures $base --qt $qt --revision $rev --self-compare
+python $tool $build $fixtures $pair --qt $qt --revision $rev
+python tests/gui/benchmarks/review-framing.py $base $pair
+python $tool $build $fixtures "$build/reports/map-stress-1" --qt $qt --revision $rev --stress
+```
+
+- 暂停网格与 4K 都定位在 1 秒，另测正常播放的 4K。以 8× 存入横向焦点 0.35 和 0.65，纵向均为 0.5。打开导航，等待首次绘制，再静置一秒。实际派发 80 次鼠标移动，焦点从 0.5 到 0.7 再返回，目标间隔 16 ms。交替调用两处取景共 12 次。每次恢复都需恰好一次有效交换，播放时间和状态单独核对。
+- `results.json` 中 `openUs`、`mapPaintUs`、`imagePaintUs`、`inputs`、`swaps` 采用同一单调时钟。`comparison.json` 中的绘制响应已减去打开时刻。存入耗时计到按钮回调返回。拖动与调用取景计到目标画面首次交换，不计重复交换。4 ms 心跳记录事件循环最长间隔，含检查点采样。交换和绘制时刻均不能代表实际屏幕呈现。
+- `NavigationPreview` 安排一次定时器计为请求，未到期撤回计取消，已完成的无效回复计过期。命中是刷新时沿用当前底图的次数。`VideoWidget` 在小图缓冲执行 `toImage()` 前计实际读回。`Player` 统计成功初始化的播放实例。打开前、静止前后、拖动后、调用后与切回平移均保存计数和进程资源。脚本拒绝同帧重复取图、播放取图或关闭后仍持有图像。迟到回包与上下文重建另见 `gui.playback.reference_images` 的 `navigation-races.json`。
+- `--stress` 在固定窗口和同一暂停长片上分别运行两组 96 轮。每轮存入或覆盖两个位置、打开导航、往返拖动、调用两处、回到平移并适窗。每 4 轮采样，末轮后静置 3 秒，检查私有字节、句柄、USER、GDI、Qt 视频区帧缓冲和释放计数。长测结果写入 `stress.json`。可为原命令追加 `--summarize-only`，用已有原始数据重新核对与汇总。
+
 ### 单独测量框选
 
 ```powershell

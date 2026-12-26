@@ -1,0 +1,344 @@
+#include "app/sessioncontroller.h"
+#include "app/uilanguage.h"
+#include "ui/actions/playeractions.h"
+#include "framingmetrics.h"
+#include "navigationprobe.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMouseEvent>
+#include <QSet>
+#include <QTabWidget>
+#include <QTest>
+#include <QToolButton>
+#include <clocale>
+#include <cstdio>
+
+namespace {
+using namespace FramingMetrics;
+
+void dispatchFor(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, Qt::PreciseTimer, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+class Trace final : public QObject
+{
+public:
+    Trace(Player &player, VideoWidget &video, FramingPad &pad, bool enabled)
+        : player_(player), video_(video), pad_(pad), probe_(pad), images_(enabled && player.paused()),
+          shown_(video.framing()), painted_(shown_)
+    {
+        require(enabled || probe_.useGeometryOnly(), "the map must be inactive at startup");
+        require(pad.isVisible() && pad.isEnabled() && !pad.navigation(), "expected a visible pan pad");
+        video.installEventFilter(this);
+        pad.installEventFilter(this);
+        connect(&video, &VideoWidget::frameSwapped, this, [this] {
+            if (shown_ == painted_) return;
+            shown_ = painted_;
+            swaps_.append({us(), paintedFocus_});
+        });
+        clock_.start();
+    }
+
+    QJsonObject measure()
+    {
+        prepare();
+        waitForView();
+        QTest::qWait(250);
+        swaps_.clear();
+        swaps_.reserve(100);
+        inputs_.reserve(100);
+        beats_.reserve(1500);
+        QJsonObject checkpoints;
+        checkpoints["before"] = snapshot();
+        QTimer heartbeat;
+        heartbeat.setTimerType(Qt::PreciseTimer);
+        connect(&heartbeat, &QTimer::timeout, this, [this] { beats_.append(us()); });
+        heartbeat.start(4);
+        const auto open = us();
+        click("controlNavigationMode");
+        dispatchFor(350);
+        require(pad_.navigation() && firstPaint_ >= open && (imagePaint_ >= open) == images_, "map did not paint");
+        checkCache(images_);
+        const auto key = pad_.preview().cacheKey();
+        checkpoints["ready"] = snapshot();
+        dispatchFor(1000);
+        checkpoints["idle"] = snapshot();
+        checkCache(images_);
+        const auto box = pad_.mapOutline();
+        const auto area = pad_.mapPicture();
+        require(!box.isEmpty() && !area.isEmpty(), "map geometry unavailable");
+        drag(80, 16);
+        waitForView();
+        const auto dragSwaps = swaps_.size();
+        require(dragSwaps > 1, "no effective changes during drag");
+        checkpoints["drag"] = snapshot();
+        for (int i = 0; i < 12; ++i) {
+            const auto n = swaps_.size();
+            const auto target = i % 2 ? .65 : .35;
+            inputs_.append({us(), i % 2 ? "view2" : "view1", target, -1});
+            click(i % 2 ? "controlRecallView2" : "controlRecallView1");
+            waitForView();
+            require(swaps_.size() == n + 1 && atFocus(target), "expected one swap at saved focus");
+            dispatchFor(25);
+        }
+        dispatchFor(200);
+        checkCache(images_);
+        require(key == pad_.preview().cacheKey(), "same frame replaced during interaction");
+        checkpoints["recalled"] = snapshot();
+        click("controlPanMode");
+        dispatchFor(150);
+        heartbeat.stop();
+        checkCache(false);
+        checkpoints["closed"] = snapshot();
+        require(probe_.reads() == quint64(images_) && probe_.requests() == probe_.reads(), "unexpected readback");
+        QJsonArray inputs, swaps, beats;
+        for (const auto &row : inputs_) inputs.append(QJsonArray{row.time, row.action, row.x, row.plan});
+        for (const auto &row : swaps_) swaps.append(QJsonArray{row.time, row.x});
+        for (auto tick : beats_) beats.append(tick);
+        QJsonObject result{{"openUs", open}, {"mapPaintUs", firstPaint_}, {"saveReturnedUs", saves_},
+                           {"mapWidth", area.width()}, {"mapHeight", area.height()}, {"scale", video_.zoomScale()},
+                           {"inputs", inputs}, {"swaps", swaps}, {"dragSwaps", dragSwaps},
+                           {"heartbeatUs", beats}, {"checkpoints", checkpoints}};
+        if (images_) result["imagePaintUs"] = imagePaint_;
+        return result;
+    }
+
+    QJsonObject stress()
+    {
+        QJsonArray samples;
+        QSet<GLuint> names;
+        auto *context = video_.context();
+        const auto viewport = video_.framing().viewportPixels;
+        const auto stamp = player_.playbackIdentity();
+        const auto time = player_.position();
+        const auto checkpoint = [&](int round) {
+            auto sample = snapshot();
+            require(video_.context() == context && video_.framing().viewportPixels == viewport
+                && player_.playbackIdentity() == stamp && player_.paused() && player_.position() == time,
+                "clip, renderer, playback time or window changed");
+            video_.makeCurrent();
+            int live = 0;
+            for (auto name : names) live += context->functions()->glIsFramebuffer(name) == GL_TRUE;
+            video_.doneCurrent();
+            require(live == 1, "wrong number of live viewport framebuffers");
+            sample["round"] = round;
+            sample["liveFramebuffers"] = live;
+            return sample;
+        };
+        for (int i = 1; i <= 96; ++i) {
+            prepare();
+            click("controlNavigationMode");
+            QTest::qWait(100);
+            checkCache(images_);
+            drag(8, 2);
+            click("controlRecallView1");
+            require(atFocus(.35), "wrong first view");
+            click("controlRecallView2");
+            require(atFocus(.65), "wrong second view");
+            click("controlPanMode");
+            video_.resetView();
+            waitForView();
+            checkCache(false);
+            names.insert(video_.defaultFramebufferObject());
+            require(probe_.reads() == (images_ ? i : 0) && probe_.requests() == probe_.reads(),
+                    "expected at most one request per visit");
+            if (i % 4 == 0) {
+                QTest::qWait(150);
+                samples.append(checkpoint(i));
+            }
+        }
+        QTest::qWait(3000);
+        return {{"samples", samples}, {"settled", checkpoint(96)}};
+    }
+
+private:
+    bool eventFilter(QObject *target, QEvent *event) override
+    {
+        if (event->type() != QEvent::Paint) return false;
+        if (target == &video_) {
+            painted_ = video_.framing();
+            paintedFocus_ = video_.viewFocus().x();
+        } else if (pad_.navigation()) {
+            if (firstPaint_ < 0) firstPaint_ = us();
+            if (imagePaint_ < 0 && !pad_.preview().isNull()) imagePaint_ = us();
+        }
+        return false;
+    }
+
+    qint64 us() const { return clock_.nsecsElapsed() / 1000; }
+
+    void click(const char *name)
+    {
+        auto *button = pad_.window()->findChild<QToolButton *>(name);
+        require(button && button->isVisible() && button->isEnabled(), "control unavailable");
+        button->click();
+    }
+
+    void prepare()
+    {
+        for (int i : {1, 2}) {
+            video_.restoreView(8, {i == 1 ? .35 : .65, .5});
+            const auto begin = us();
+            click(i == 1 ? "controlSaveView1" : "controlSaveView2");
+            saves_.append(us() - begin);
+        }
+        video_.restoreView(8, {.5, .5});
+    }
+
+    void waitForView()
+    {
+        require(QTest::qWaitFor([&] { return shown_ == video_.framing(); }), "map swap timed out");
+    }
+
+    bool atFocus(double x) const
+    {
+        return video_.zoomScale() == 8 && (video_.viewFocus() - QPointF(x, .5)).manhattanLength() < 1e-8;
+    }
+
+    void drag(int count, int ms)
+    {
+        const auto origin = pad_.mapOutline().center();
+        const auto width = pad_.mapPicture().width();
+        const auto send = [&](QEvent::Type type, QPointF point) {
+            QMouseEvent event(type, point, pad_.mapToGlobal(point),
+                              type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                              type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(&pad_, &event);
+        };
+        send(QEvent::MouseButtonPress, origin);
+        const auto begin = us();
+        for (int i = 1; i <= count; ++i) {
+            const double offset = .4 * qMin(i, count - i) / count;
+            inputs_.append({us(), "move", .5 + offset, begin + (i - 1) * ms * 1000});
+            send(QEvent::MouseMove, origin + QPointF(width * offset, 0));
+            require(atFocus(.5 + offset), "unexpected drag position");
+            dispatchFor(ms);
+        }
+        send(QEvent::MouseButtonRelease, origin);
+        require(atFocus(.5), "drag did not return to center");
+    }
+
+    void checkCache(bool expected) const
+    {
+        require(probe_.players() == 1 && probe_.accountedFor() && !probe_.failed() && !probe_.stale()
+            && !pad_.preview().isNull() == expected, "unexpected player, pending work or map image");
+    }
+
+    QJsonObject snapshot() const
+    {
+        auto values = resources(player_);
+        values["navigation"] = probe_.counters();
+        values["position"] = player_.position();
+        values["timeUs"] = us();
+        return values;
+    }
+
+    Player &player_;
+    VideoWidget &video_;
+    FramingPad &pad_;
+    NavigationProbe probe_;
+    bool images_;
+    VideoWidget::Framing shown_, painted_;
+    double paintedFocus_ = 0;
+    QElapsedTimer clock_;
+    qint64 firstPaint_ = -1, imagePaint_ = -1;
+    struct Input { qint64 time; const char *action; double x; qint64 plan; };
+    struct Swap { qint64 time; double x; };
+    QList<Input> inputs_;
+    QList<Swap> swaps_;
+    QList<qint64> beats_;
+    QJsonArray saves_;
+};
+
+void run(const QString &path, const QDir &out, const QString &scenario, bool enabled)
+{
+    const bool playing = scenario == "4k-playing";
+    const bool stress = scenario == "stress";
+    require(!out.exists() && out.mkpath("."), "use a fresh output directory");
+    SettingsStore settings(out.filePath("config"));
+    HistoryStore history(out.filePath("data"));
+    Player player;
+    require(player.initialize(), "libmpv unavailable");
+    MainWindow window(player);
+    SessionController session(player, window, settings, history, settings.load(), UiLanguage::SimplifiedChinese);
+    auto &video = window.sessionUi().video;
+    player.setMuted(true);
+    window.resize(960, 640);
+    window.show();
+    require(QTest::qWaitFor([&] { return video.rendererReady(); }, 8000), "renderer unavailable");
+    window.ingestPaths({path}, true);
+    require(QTest::qWaitFor([&] {
+        return player.videoTransformReady() && video.canCaptureTransform(player.videoTransformVersion())
+            && player.position() > 0;
+    }, 15000), "video did not start");
+    if (!playing) {
+        player.setPaused(true);
+        require(QTest::qWaitFor([&] { return player.paused() && player.canSetLoopPoint(); }), "pause unavailable");
+        player.seek(1);
+        require(QTest::qWaitFor([&] { return !player.seekInProgress() && qAbs(player.position() - 1) < .0001; }),
+                "cannot pause at the common timestamp");
+    }
+    window.sessionUi().actions.get(PlayerActions::ControlWindowToggle)->trigger();
+    auto *tabs = window.findChild<QTabWidget *>("controlTabs");
+    require(tabs && tabs->isVisible(), "control window unavailable");
+    tabs->setCurrentIndex(1);
+    auto *pad = tabs->findChild<FramingPad *>("controlPanPad");
+    require(pad != nullptr, "missing map control");
+    QTest::qWait(500);
+    const auto settingsValue = stringProperty(player, "vd-lavc-threads");
+    auto result = environment(player, video);
+    result["media"] = QFileInfo(path).fileName();
+    result["scenario"] = scenario;
+    result["enabled"] = enabled;
+    result["decoderThreadSetting"] = settingsValue;
+    result["startPosition"] = player.position();
+    require(player.paused() != playing && video.canUseSavedViews() && result["hwdec"] == "no",
+            "unexpected initial playback state or decoder");
+    {
+        Trace trace(player, video, *pad, enabled);
+        result["trace"] = stress ? trace.stress() : trace.measure();
+    }
+    result["endPosition"] = player.position();
+    require(player.paused() != playing && player.state() == Player::State::Loaded
+        && (playing ? player.position() > result["startPosition"].toDouble()
+                    : player.position() == result["startPosition"].toDouble())
+        && settingsValue == stringProperty(player, "vd-lavc-threads"), "playback or decoder changed");
+    window.close();
+    player.shutdown();
+    QFile file(out.filePath("results.json"));
+    const auto payload = QJsonDocument(result).toJson();
+    require(file.open(QFile::WriteOnly | QFile::NewOnly) && file.write(payload) == payload.size() && file.flush(),
+            "cannot save map timings");
+}
+}
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    SettingsStore::setApplicationIdentity();
+    UiTranslations translations(UiLanguage::SimplifiedChinese);
+    std::setlocale(LC_NUMERIC, "C");
+    const auto args = app.arguments();
+    const QStringList scenarios{"grid-paused", "4k-paused", "4k-playing", "stress"};
+    if (args.size() != 5 || !scenarios.contains(args[3]) || (args[4] != "image" && args[4] != "geometry")) {
+        std::fputs("Usage: zopana_navigation_trace MEDIA NEW_OUTPUT_DIR grid-paused|4k-paused|4k-playing|stress geometry|image\n", stderr);
+        return 2;
+    }
+    try {
+        run(args[1], QDir(args[2]), args[3], args[4] == "image");
+    } catch (const std::exception &error) {
+        std::fprintf(stderr, "FAIL %s\n", error.what());
+        return 1;
+    }
+    return 0;
+}

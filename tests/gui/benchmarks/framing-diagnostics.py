@@ -26,6 +26,30 @@ def gap_context(trace):
                 events=events[max(0, before - 2):after + 2])
 
 
+def drag_sample(trace):
+    inputs = trace['inputs']
+    events = trace['diagnostics']['events']
+    returned = [t for t, name in events if name == 'returned']
+    if len(returned) != len(inputs) or any(t < row[0] for t, row in zip(returned, inputs)):
+        raise ValueError('missing input handler return')
+    if any(t > row[0] for t, row in zip(returned, inputs[1:])):
+        raise ValueError('overlapping input handlers')
+    moves = [(row[0], t) for row, t in zip(inputs, returned) if row[1] == 'move']
+    if len(moves) != 80:
+        raise ValueError('expected 80 drag inputs')
+    swaps = [row[0] for row in trace['changes'] if moves[0][0] <= row[0] < inputs[-2][0]]
+    gaps = [b - a for a, b in zip(swaps, swaps[1:])]
+    if not gaps or gaps != trace['dragIntervalsUs']:
+        raise ValueError('drag intervals do not match changed swaps')
+    i = gaps.index(max(gaps))
+    start, end = swaps[i:i + 2]
+    return dict(handlerUs=[b - a for a, b in moves],
+                dispatchIntervalsUs=[b[0] - a[0] for a, b in zip(moves, moves[1:])],
+                swapIntervalsUs=gaps, longest=dict(fromUs=start, toUs=end,
+                    moves=[[a, b] for a, b in moves if start <= a <= end],
+                    events=[e for e in events if start <= e[0] <= end]))
+
+
 def input_sample(trace):
     context = gap_context(trace)
     timeline = trace['diagnostics']
@@ -70,7 +94,9 @@ def report(paths):
         for trace, before, after in (('trace', 'before', 'after'), ('repeat', 'repeatBefore', 'repeatAfter')):
             sample = input_sample(data[trace])
             rows.append(dict(path=str(path), desktop=env['desktopMode'], revision=env['revision'], trace=trace,
-                             drops=drops(data[before], data[after]), **sample))
+                             drops=drops(data[before], data[after]), drag=drag_sample(data[trace]),
+                             previewUs=data[trace]['stagesUs']['preview'],
+                             restoreUs=data[trace]['stagesUs']['restore'], **sample))
     return rows
 
 
@@ -108,6 +134,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', type=Path, nargs='+', help='one or more run-framing -Diagnostics directories')
     parser.add_argument('--previews', action='store_true', help='summarize -PreviewMode results instead')
+    parser.add_argument('--include-paused-grid', action='store_true', help='include -Diagnostics -IncludePausedGrid')
+    parser.add_argument('--panel', choices=('hidden', 'open'), default='hidden')
     args = parser.parse_args()
-    rows = previews(args.reports) if args.previews else report([root / '4k-hidden/results.json' for root in args.reports])
+    if args.previews and (args.include_paused_grid or args.panel != 'hidden'):
+        parser.error('preview runs already cover both paused grid panels')
+    media = ('grid', '4k') if args.include_paused_grid else ('4k',)
+    rows = previews(args.reports) if args.previews else report(
+        [root / f'{case}-{args.panel}' / 'results.json' for root in args.reports for case in media])
     print(json.dumps(rows, indent=2))

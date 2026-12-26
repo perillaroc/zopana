@@ -54,6 +54,17 @@ def playback(data, case, selection):
     return clock
 
 
+def resources(data):
+    result = {key + 'Delta': delta(data, key) for key in ('privateBytes', 'handles', 'user', 'gdi')}
+    result.update(frameDrops=delta(data, COUNTERS[0]), decoderDrops=delta(data, COUNTERS[1]))
+    if 'navigation' in data:
+        counters = data['navigation']
+        check(counters['players'] == 1 and all(counters[key] == 0
+              for key in ('requests', 'readbacks', 'pending', 'cached')), 'unexpected navigation activity')
+        result['navigation'] = counters
+    return result
+
+
 def sample(data, case):
     clock = playback(data, case, False)
     trace = data['trace']
@@ -87,8 +98,7 @@ def sample(data, case):
         'wheelIntervalsUs': distribution(intervals([row[0] for row in inputs if row[1] == 'wheel'])),
         'inputIntervalsUs': distribution(intervals([row[0] for row in inputs if row[1] == 'move'])),
         'dragIntervalsUs': distribution(drag_us), 'secondsAdvanced': clock,
-        'privateBytesDelta': delta(data, 'privateBytes'),
-        'frameDrops': delta(data, COUNTERS[0]), 'decoderDrops': delta(data, COUNTERS[1])
+        **resources(data)
     }
     if 'stagesUs' in trace:
         for stage, field in (('first', 'firstZoomUs'), ('preview', 'previewUs'), ('restore', 'restoreUs')):
@@ -120,8 +130,7 @@ def selection_sample(data, case):
         'releaseMs': trace['releaseToSwapUs'] / 1000,
         'undoMs': trace['undoToSwapUs'] / 1000,
         'paints': len(paints), 'drag': trace['dragChanges'], 'commit': trace['releaseChanges'],
-        'swaps': len(swaps), 'privateBytesDelta': delta(data, 'privateBytes'),
-        'frameDrops': delta(data, COUNTERS[0]), 'decoderDrops': delta(data, COUNTERS[1])
+        'swaps': len(swaps), **resources(data)
     }
 
 
@@ -200,28 +209,39 @@ def selections(root):
     return report
 
 
-def compare(root):
-    report = {}
+def compare(root, selection=False):
+    report = {'selection': selection}
     runs = {case: {role: [] for role in ROLES} for case in CASES}
     pooled = {case: {role: [] for role in ROLES} for case in CASES}
     for case, role, path, data in records(root, ROLES, report):
         try:
-            runs[case][role].append(sample(data, case))
+            measure = selection_sample if selection else sample
+            runs[case][role].append(measure(data, case))
         except (KeyError, ValueError, TypeError, IndexError) as error:
             raise ValueError(f'{path}: {error}') from error
-        pooled[case][role].extend(data['trace']['dragIntervalsUs'])
+        if not selection:
+            pooled[case][role].extend(data['trace']['dragIntervalsUs'])
 
     cases = {}
     for case in CASES:
-        group = {role: aggregate(runs[case][role], pooled[case][role]) for role in ROLES}
         pairs = list(zip(*(runs[case][role] for role in ROLES)))
-        group['candidateMinusBaselineUs'] = {
-            field: [new[field] - old[field] for old, new in pairs]
-            for field in ('firstZoomUs', 'settledZoomUs', 'previewUs', 'restoreUs')
-        }
-        for stat in ('median', 'p95', 'max'):
-            group['candidateMinusBaselineUs']['drag_' + stat] = [
-                new['dragIntervalsUs'][stat] - old['dragIntervalsUs'][stat] for old, new in pairs]
+        if selection:
+            fields = ('outlineMs', 'releaseMs', 'undoMs')
+            group = {role: {'runs': series, 'summary': summarize(series, fields)}
+                     for role, series in runs[case].items()}
+            group['candidateMinusBaselineUs'] = {
+                field[:-2] + 'Us': [round((new[field] - old[field]) * 1000) for old, new in pairs]
+                for field in fields
+            }
+        else:
+            group = {role: aggregate(runs[case][role], pooled[case][role]) for role in ROLES}
+            group['candidateMinusBaselineUs'] = {
+                field: [new[field] - old[field] for old, new in pairs]
+                for field in ('firstZoomUs', 'settledZoomUs', 'previewUs', 'restoreUs')
+            }
+            for stat in ('median', 'p95', 'max'):
+                group['candidateMinusBaselineUs']['drag_' + stat] = [
+                    new['dragIntervalsUs'][stat] - old['dragIntervalsUs'][stat] for old, new in pairs]
         group['medianDifferenceUs'] = {key: median(values) for key, values in group['candidateMinusBaselineUs'].items()}
         group['maxAbsoluteDifferenceUs'] = {key: max(map(abs, values))
                                             for key, values in group['candidateMinusBaselineUs'].items()}
@@ -233,9 +253,11 @@ def compare(root):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', type=Path)
-    parser.add_argument('--selection', action='store_true', help='check selection-1 through selection-3')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--selection', action='store_true', help='check selection-1 through selection-3')
+    modes.add_argument('--paired-selection', action='store_true', help='compare three pairs of selection runs')
     args = parser.parse_args()
-    result = selections(args.reports) if args.selection else compare(args.reports)
+    result = selections(args.reports) if args.selection else compare(args.reports, args.paired_selection)
     output = args.reports / ('selection-summary.json' if args.selection else 'comparison.json')
     output.write_text(json.dumps(result, indent=2, allow_nan=False) + '\n', encoding='utf-8')
     print(output)

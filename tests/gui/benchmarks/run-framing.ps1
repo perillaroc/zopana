@@ -6,11 +6,17 @@ param(
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
     [ValidateSet('outline', 'skip', 'hidden')] [string]$PreviewMode,
     [switch]$Diagnostics,
+    [switch]$IncludePausedGrid,
+    [ValidateSet('hidden', 'open')][string]$DiagnosticPanel = 'hidden',
     [switch]$Selection,
     [switch]$Record
 )
 
 $ErrorActionPreference = 'Stop'
+if (($IncludePausedGrid -or $DiagnosticPanel -eq 'open') -and !$Diagnostics) { throw 'Choose -Diagnostics first.' }
+if (($PreviewMode -and ($Selection -or $Diagnostics -or $Record)) -or ($Diagnostics -and ($Selection -or $Record))) {
+    throw 'Preview and diagnostic runs must be separate from each other and from selection or recording.'
+}
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
 $exe = Join-Path $build 'zopana_framing_trace.exe'
@@ -35,10 +41,10 @@ try {
         foreach ($media in 'grid', '4k') {
             foreach ($panel in 'hidden', 'open') {
                 if ($PreviewMode -and $media -ne 'grid') { continue }
-                if ($Diagnostics -and "$media-$panel" -ne '4k-hidden') { continue }
+                if ($Diagnostics -and ($panel -ne $DiagnosticPanel -or ($media -eq 'grid' -and !$IncludePausedGrid))) { continue }
                 $output = Join-Path $reports "$media-$panel"
                 & $exe $fixtures $output $media $panel @options 2>&1 | Out-File -LiteralPath "$output.log" -Encoding utf8
-                if ($LASTEXITCODE) {
+                if ($LASTEXITCODE -or !(Test-Path -LiteralPath "$output/results.json" -PathType Leaf)) {
                     Get-Content -LiteralPath "$output.log" -Tail 15
                     throw "$media-$panel failed ($LASTEXITCODE)"
                 }

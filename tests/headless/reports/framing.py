@@ -1,4 +1,5 @@
 """Exercise framing report checks with small deterministic traces, without opening a window."""
+import copy
 import json
 from pathlib import Path
 import runpy
@@ -30,6 +31,78 @@ def recording(case='grid-hidden'):
 
 
 class FramingEvidence(unittest.TestCase):
+    def test_navigator_path_and_cache(self):
+        nav = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-navigation.py'))
+        targets = [.5 + .4 * min(i, 80 - i) / 80 for i in range(1, 81)] + [.35, .65] * 6
+        names = ['move'] * 80 + ['view1', 'view2'] * 6
+        times = [1500000 + i * 16000 for i in range(92)]
+        inputs = [[t, name, target, t] for t, name, target in zip(times, names, targets)]
+        swaps = [[t + 2000, target] for t, target in zip(times, targets)]
+        trace = dict(inputs=inputs, swaps=swaps, dragSwaps=80, scale=8, openUs=100, mapPaintUs=3000,
+                     imagePaintUs=50000, saveReturnedUs=[50, 60], heartbeatUs=list(range(4000, 3100000, 4000)))
+        points = {}
+        names = ('before', 'ready', 'idle', 'drag', 'recalled', 'closed')
+        for hits, name, time in zip((0, 0, 0, 80, 92, 92), names, (0, 350000, 1350000, 2770000, 3000000, 3100000)):
+            n = int(name != 'before')
+            stats = dict(players=1, cached=int(name not in ('before', 'closed')), peakPending=n, hits=hits,
+                         requests=n, readbacks=n, published=n, canceled=0, failed=0, stale=0, pending=0)
+            points[name] = dict(timeUs=time, position=1, navigation=stats, **dict.fromkeys(nav['RESOURCES'], 1))
+        trace['checkpoints'] = points
+        data = dict(trace=trace, scenario='grid-paused', enabled=True)
+        result = nav['timing'](data)
+        self.assertEqual((result['dragP95Us'], result['recallMaxUs']), (16000, 2000))
+        self.assertIsNone(result['drops']['frame-drop-count'])
+        for name in ('readbacks', 'players', 'cached', 'pending', 'requests', 'peakPending', 'stale'):
+            modified = copy.deepcopy(data)
+            modified['trace']['checkpoints']['closed']['navigation'][name] += 1
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                nav['timing'](modified)
+        for field, index in (('inputs', 5), ('swaps', 10), ('swaps', -1)):
+            modified = copy.deepcopy(data)
+            modified['trace'][field][index][1] = 'skip' if field == 'inputs' else .917
+            with self.subTest(field=field, index=index), self.assertRaises(ValueError):
+                nav['timing'](modified)
+        for field, value in (('enabled', False), ('scenario', '4k-playing')):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                nav['timing']({**data, field: value})
+        with self.assertRaises(ValueError):
+            bench['resources']({'before': {}, 'after': {}, 'navigation': points['closed']['navigation']})
+
+        points['recalled']['navigation']['hits'] = 80
+        with self.assertRaises(ValueError):
+            nav['timing'](data)
+
+    def test_navigator_stress(self):
+        nav = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-navigation.py'))
+        samples = []
+        for n in range(4, 97, 4):
+            stats = dict(players=1, cached=0, peakPending=1, hits=n * 8, requests=n, readbacks=n, published=n,
+                         canceled=0, failed=0, stale=0, pending=0)
+            samples.append(dict(round=n, timeUs=1000000 * n, position=1, liveFramebuffers=1, navigation=stats,
+                                **dict.fromkeys(nav['RESOURCES'], n)))
+        settled = dict(samples[-1], timeUs=99000000)
+        data = dict(enabled=True, trace=dict(samples=samples, settled=settled))
+        self.assertEqual(nav['stress'](data)['resources']['handles']['64'], 64)
+        for field, bad in [('timeUs', 96500000), ('liveFramebuffers', 2), ('position', 2), ('round', 92)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                nav['stress'](dict(enabled=True, trace=dict(samples=samples, settled={**settled, field: bad})))
+        samples.pop(4)
+        with self.assertRaises(ValueError):
+            nav['stress'](data)
+
+    def test_same_build_review(self):
+        review = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/review-framing.py'))['review']
+        case = dict(candidateMinusBaselineUs=dict(drag=[-65, 20, 40]))
+        reference = dict(environment={'gpu': 'same'}, hashes={'binary': 'same'}, revision='a',
+                         cases={'paused': case}, selfCompare=True, stress=False)
+        trial = dict(reference, selfCompare=False)
+        for values, required in [([66, 65, -90], False), ([66, -90, 70], True), ([65, 65, 65], False)]:
+            trial['cases'] = {'paused': dict(candidateMinusBaselineUs=dict(drag=values))}
+            self.assertEqual(review(reference, trial)['paused']['drag']['recheck'], required)
+        for field, value in [('hashes', {}), ('environment', {}), ('revision', 'b'), ('selfCompare', True)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                review(reference, {**trial, field: value})
+
     def test_step_trajectory(self):
         validate = runpy.run_path(str(Path(__file__).resolve().parents[2] /
                                        'gui/benchmarks/compare-steps.py'))['validate_steps']
@@ -134,6 +207,11 @@ class FramingEvidence(unittest.TestCase):
         self.assertEqual(row['wheelDelaysUs'], [2] * 8)
         with self.assertRaises(ValueError):
             bench['sample'](data, 'grid-hidden')
+        trace['diagnostics']['events'] = [[t + 1, 'returned'] for t, *_ in trace['inputs']]
+        self.assertEqual(diagnostics['drag_sample'](trace)['handlerUs'], [1] * 80)
+        trace['diagnostics']['events'].pop()
+        with self.assertRaises(ValueError):
+            diagnostics['drag_sample'](trace)
         trace['diagnostics']['events'] = [[3, 'paint'], [4, 'reuse']]
         self.assertEqual(diagnostics['input_sample'](trace)['stages'], {'reuse': 4})
         trace['diagnostics']['schedule'].pop()
@@ -175,7 +253,10 @@ class FramingEvidence(unittest.TestCase):
                              paintTimesUs=[2, 6, 28], swapTimesUs=[42, 50, 70, 88],
                              firstOutlinePaintUs=1, releaseToSwapUs=5, undoAtUs=85, undoToSwapUs=3,
                              dragChanges=0, releaseChanges=1)
-        self.assertEqual(bench['selection_sample'](data, 'grid-hidden')['releaseMs'], .005)
+        data['navigation'] = dict(players=1, requests=0, readbacks=0, pending=0, cached=0)
+        selected = bench['selection_sample'](data, 'grid-hidden')
+        self.assertEqual(selected['releaseMs'], .005)
+        self.assertEqual(selected['navigation'], data['navigation'])
         for field in ('dragChanges', 'releaseChanges', 'undoToSwapUs'):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 bench['selection_sample']({**data, 'trace': {**data['trace'], field: 2}}, 'grid-hidden')

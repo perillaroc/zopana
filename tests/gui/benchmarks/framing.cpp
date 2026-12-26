@@ -2,6 +2,12 @@
 #include "app/uilanguage.h"
 #include "ui/actions/playeractions.h"
 #include "video/videowidget.h"
+#include "framingmetrics.h"
+
+// Compile the same trace on the pre-navigator baseline.
+#if __has_include("ui/controls/navigationpreview.h")
+#include "navigationprobe.h"
+#endif
 
 #include <QAction>
 #include <QApplication>
@@ -12,9 +18,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMouseEvent>
-#include <QOpenGLFunctions>
 #include <QProcess>
-#include <QScreen>
 #include <QSignalSpy>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -24,9 +28,6 @@
 #include <clocale>
 #include <cstdio>
 #include <memory>
-#include <stdexcept>
-#include <windows.h>
-#include <psapi.h>
 
 // Disabled in the paired latency runs. Sampling mpv counters for every input
 // and waking the event loop for a heartbeat are deliberately diagnostic only.
@@ -80,47 +81,7 @@ private:
 
 namespace {
 
-void require(bool ok, const char *message)
-{
-    if (!ok) throw std::runtime_error(message);
-}
-
-QString stringProperty(Player &player, const char *name)
-{
-    auto *raw = mpv_get_property_string(player.handle(), name);
-    const auto value = QString::fromUtf8(raw);
-    mpv_free(raw);
-    return value;
-}
-
-QJsonObject environment(Player &player, VideoWidget &video)
-{
-    auto *screen = video.screen();
-    const auto pixels = video.framing().viewportPixels;
-    video.makeCurrent();
-    const auto *renderer = video.context()->functions()->glGetString(GL_RENDERER);
-    const QString gpu = QString::fromUtf8(reinterpret_cast<const char *>(renderer));
-    video.doneCurrent();
-    return {{"qt", qVersion()}, {"mpv", player.runtimeVersion()}, {"hwdec", stringProperty(player, "hwdec-current")},
-            {"gpu", gpu}, {"screen", screen->name()}, {"refreshHz", screen->refreshRate()},
-            {"windowDpi", int(GetDpiForWindow(reinterpret_cast<HWND>(video.window()->winId())))},
-            {"devicePixelRatio", video.devicePixelRatioF()},
-            {"viewportWidthPx", pixels.width()}, {"viewportHeightPx", pixels.height()}};
-}
-
-QJsonObject resources(Player &player)
-{
-    QJsonObject values;
-    for (const auto *property : {"frame-drop-count", "decoder-frame-drop-count"}) {
-        int64_t count;
-        if (mpv_get_property(player.handle(), property, MPV_FORMAT_INT64, &count) >= 0)
-            values[property] = qint64(count);
-    }
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory), sizeof(memory)))
-        values["privateBytes"] = qint64(memory.PrivateUsage);
-    return values;
-}
+using namespace FramingMetrics;
 
 // Measure delivery through the real QWidget paint handlers, including painter
 // teardown. Only the preview study suppresses paint or disconnects the overlay.
@@ -533,6 +494,14 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
         result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video, diagnostics ? &player : nullptr).measure();
     result["endPosition"] = player.position();
     result["after"] = resources(player);
+#if __has_include("ui/controls/navigationpreview.h")
+    auto *pad = window.findChild<FramingPad *>("controlPanPad");
+    require(pad && !pad->navigation(), "the paired test must use the unmodified pan mode");
+    NavigationProbe probe(*pad);
+    result["navigation"] = probe.counters();
+    require(!probe.requests() && !probe.reads() && !probe.pending() && probe.players() == 1,
+            "unexpected navigation work during ordinary framing");
+#endif
     if (diagnostics) {
         video.resetView();
         QTest::qWait(350);

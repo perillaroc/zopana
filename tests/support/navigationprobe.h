@@ -13,6 +13,14 @@ class NavigationProbe
 public:
     explicit NavigationProbe(FramingPad &pad) : preview_(*pad.findChild<NavigationPreview *>()) {}
 
+    // Leave the same FramingPad, layout and input path in place for the
+    // geometry-only arm of the timing comparison.
+    bool useGeometryOnly()
+    {
+        return !preview_.observations_ && QObject::disconnect(&preview_.pad_, &FramingPad::mapActivityChanged,
+                                                              &preview_, &NavigationPreview::setActive);
+    }
+
     // Hold a real, completed readback outside the normal queued connection, then
     // submit that same result through the production gate after a newer reply.
     void delayNext()
