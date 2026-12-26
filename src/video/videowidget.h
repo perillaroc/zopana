@@ -42,6 +42,7 @@ public:
     void cancelFullViewPreview();
     bool fullViewPreviewActive() const { return fullViewPreview_.has_value(); }
     bool fullViewPreviewActive(FullViewInput input) const;
+    QRectF fullViewOutline() const;
     Framing framing() const;
     void resetView();
     void centerView();
@@ -78,6 +79,7 @@ protected:
 
 private:
     void releaseRenderer();
+    ViewGeometry viewBeforePreview() const;
     void cancelGestures();
     void prepareVideoBuffer();
     QRect pictureBounds(QSize pixels) const;

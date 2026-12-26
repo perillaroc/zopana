@@ -336,12 +336,21 @@ void VideoWidget::dragTo(QPointF position)
     moveViewTo(view_.topLeft() + delta);
 }
 
-bool VideoWidget::canPanBy(QPointF delta) const
+ViewGeometry VideoWidget::viewBeforePreview() const
 {
-    if (!fullViewPreview_) return view_.canPanBy(delta);
     auto savedView = view_;
     savedView.setFocus(fullViewPreview_->scale, rotatedFocus(fullViewPreview_->focus, rotation_));
-    return savedView.canPanBy(delta);
+    return savedView;
+}
+
+QRectF VideoWidget::fullViewOutline() const
+{
+    return fullViewPreview_ ? viewBeforePreview().visibleAreaAtFit() : QRectF{};
+}
+
+bool VideoWidget::canPanBy(QPointF delta) const
+{
+    return fullViewPreview_ ? viewBeforePreview().canPanBy(delta) : view_.canPanBy(delta);
 }
 
 void VideoWidget::panBy(QPointF delta)

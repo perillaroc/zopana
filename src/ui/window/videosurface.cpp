@@ -7,10 +7,50 @@
 #include <QPushButton>
 #include <QImage>
 #include <QLabel>
+#include <QPainter>
 #include <QPixmap>
 #include <QResizeEvent>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+namespace {
+// A sibling of the OpenGL widget: never part of the captured video framebuffer.
+class ViewOutline final : public QWidget
+{
+public:
+    explicit ViewOutline(VideoWidget &video, QWidget *parent) : QWidget(parent)
+    {
+        setObjectName("viewOutline");
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        hide();
+        connect(&video, &VideoWidget::viewChanged, this, [this, &video] {
+            const auto bounds = video.fullViewOutline();
+            if (bounds.isEmpty()) {
+                if (!isHidden()) hide();
+                return;
+            }
+            setGeometry(video.geometry());
+            bounds_ = bounds;
+            show();
+            update();
+        });
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(QColor(0, 0, 0, 190), 3, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        painter.drawRect(bounds_);
+        painter.setPen(QPen(Qt::white, 1));
+        painter.drawRect(bounds_);
+    }
+
+private:
+    QRectF bounds_;
+};
+}
 
 VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent), video_(video)
 {
@@ -21,6 +61,7 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     referenceImage_->setAttribute(Qt::WA_TransparentForMouseEvents);
     referenceImage_->setScaledContents(true);
     referenceImage_->hide();
+    new ViewOutline(*video_, this);
     referenceNotice_ = new QLabel(this);
     referenceNotice_->setObjectName("referenceFrameNotice");
     referenceNotice_->setAttribute(Qt::WA_TransparentForMouseEvents);

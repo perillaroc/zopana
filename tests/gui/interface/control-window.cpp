@@ -792,6 +792,13 @@ private:
         const auto full = video_->grabFramebuffer();
         require(fitted() && hold->isDown() && zoom()->value() == 100 && markerVisible(full, 1, {.5, .5})
             && samePausedFrame(), "press shows the full rotated picture and keeps the paused frame");
+        auto *outline = window_.findChild<QWidget *>("viewOutline");
+        const auto bounds = video_->fullViewOutline();
+        require(outline && outline->isVisible() && outline->geometry() == video_->geometry()
+            && outline->testAttribute(Qt::WA_TransparentForMouseEvents) && !bounds.isEmpty(),
+            "the full-view outline sits above the video and lets input through");
+        const auto composed = video_->parentWidget()->grab(video_->geometry());
+        require(composed.save(output_.filePath("full-view-outline.png")), "save the displayed outline");
         require(before.save(output_.filePath("before-hold.png")) && full.save(output_.filePath("during-hold.png"))
             && small_->grab().save(output_.filePath("hold-control.png")), "save the rotated crop, full picture and held control");
         dragMove(hold, {-8, -8});
