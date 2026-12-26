@@ -64,6 +64,7 @@ public:
     void zoomSteps(double steps);
     double zoomScale() const { return view_.scale(); }
     QPointF viewFocus() const;
+    const ViewGeometry &viewGeometry() const { return view_; }
     bool canPanBy(QPointF delta) const;
     void panBy(QPointF delta);
     bool cancelInput();

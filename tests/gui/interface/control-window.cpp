@@ -1,6 +1,7 @@
 #include "app/uilanguage.h"
 #include "capture/captureservice.h"
 #include "ui/controls/controlwindow.h"
+#include "ui/controls/framingpad.h"
 #include "ui/mainwindow.h"
 #include "ui/dialogs/playbackdialogs.h"
 #include "ui/actions/playeractions.h"
@@ -760,9 +761,113 @@ private:
         require(video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.74, .53), "fullscreen preserves a saved focus");
         action(Id::Fullscreen)->trigger();
         require(until([&] { return !window_.isFullScreen(); }), "leave fullscreen after recall");
+        navigation();
         video_->clearSavedViews();
         video_->resetView();
         small_->close();
+    }
+
+    void navigation()
+    {
+        showSmall();
+        tabs()->setCurrentIndex(1);
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
+        auto *pan = button("controlPanMode");
+        auto *map = button("controlNavigationMode");
+        require(pad && map && pan && pan->isChecked() && !map->isChecked()
+            && !pad->navigation() && pad->mapPicture().isEmpty(), "F7 keeps the direct pan pad by default");
+        const auto time = player_.position();
+        video_->resetView();
+        QTest::mouseClick(map, Qt::LeftButton);
+        require(until([&] { return pad->height() >= 112 && pad->navigation() && !pad->mapPicture().isEmpty(); })
+            && map->isChecked() && !pan->isChecked() && pad->mapOutline().isEmpty(), "map mode shows the fitted whole picture");
+        QTest::qWait(40);
+        const auto picture = pad->mapPicture();
+        const auto corner = picture.topLeft().toPoint() - QPoint(2, 2);
+        const auto target = (picture.topLeft() + QPointF(.8 * picture.width(), .5 * picture.height())).toPoint();
+        QSignalSpy changed(video_, &VideoWidget::viewChanged);
+        QTest::mouseClick(pad, Qt::LeftButton, Qt::NoModifier, corner);
+        require(changed.isEmpty() && fitted(), "a map margin click never changes framing");
+        QTest::mouseClick(pad, Qt::LeftButton, Qt::NoModifier, target);
+        require(changed.size() == 1 && near(video_->viewFocus().x(), .8, .01) && video_->zoomScale() == 1,
+                "click to center a detail even when no box is drawn");
+        video_->restoreView(2, {.8, .5});
+        const auto clipped = pad->mapOutline();
+        require(!clipped.isEmpty() && near(clipped.right(), picture.right(), .001), "a clipped box ends at the picture edge");
+        const auto prior = video_->framing();
+        const auto press = clipped.center().toPoint() + QPoint(3, 0);
+        QTest::mouseClick(pad, Qt::LeftButton, Qt::NoModifier, press);
+        require(video_->framing() == prior && near(video_->viewFocus().x(), .8, .00001),
+                "grabbing the clipped box away from its center does not recenter the main picture");
+        QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, press);
+        require(!action(Id::SaveView1)->isEnabled() && !action(Id::RecallView2)->isEnabled(), "map drag blocks both saved-view operations");
+        const auto right = press + QPoint(9, 0);
+        dragMove(pad, right);
+        require(video_->framing().picture.left() < prior.picture.left() && video_->zoomScale() == 2
+            && near(pad->mapOutline().left(), clipped.left() + 9, .0001), "dragging the map box right moves the main picture left");
+        const auto edge = right + QPoint(4 * pad->width(), 0);
+        dragMove(pad, edge);
+        const auto limit = video_->viewGeometry().topLeft();
+        dragMove(pad, edge - QPoint(1, 0));
+        require(near(video_->viewGeometry().topLeft().x() - limit.x(), video_->viewGeometry().frameSize().width() / picture.width(), .0001),
+                "one pixel of reverse motion immediately leaves the pan limit");
+        QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, edge - QPoint(1, 0));
+
+        video_->restoreView(8, {.5, .5});
+        video_->panBy({-1e6, -1e6});
+        const auto tiny = pad->mapOutline();
+        const auto hit = (picture.bottomRight() - QPointF(3, 3)).toPoint();
+        const auto atEdge = video_->framing();
+        QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, hit);
+        require(tiny.width() < 2 && !tiny.contains(hit) && pad->mapOutline() == tiny && atEdge == video_->framing(),
+                "an enlarged hit area leaves the tiny visible box unchanged");
+        dragMove(pad, hit - QPoint(2, 2));
+        QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, hit - QPoint(2, 2));
+        require(pad->mapOutline().width() > tiny.width(), "the narrowest corner can be dragged back into view");
+
+        for (int stop = 0; stop < 4; ++stop) {
+            activate(small_);
+            video_->restoreView(4, {.5, .5});
+            const auto center = pad->mapOutline().center().toPoint();
+            QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, center);
+            dragMove(pad, center + QPoint(3, 0));
+            const auto last = video_->framing();
+            require(!video_->canUseSavedViews() && video_->viewFocus().x() > .5, "move before canceling navigation");
+            if (stop == 0) QTest::keyClick(pad, Qt::Key_Escape);
+            if (stop == 1) activate(&window_);
+            if (stop == 2) { small_->close(); showSmall(); }
+            if (stop == 3) { tabs()->setCurrentIndex(0); tabs()->setCurrentIndex(1); }
+            require(until([&] { return video_->canUseSavedViews() && QWidget::mouseGrabber() != pad; }),
+                    "Escape, deactivation, hide and tab change release the pointer");
+            dragMove(pad, center + QPoint(-20, -10));
+            QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, center);
+            require(video_->framing() == last, "cancel keeps the last valid position with no stale movement");
+        }
+        activate(small_);
+        action(Id::RecallView2)->trigger();
+        const auto saved = pad->mapOutline();
+        require(!saved.isEmpty() && video_->zoomScale() == 8 && near(saved.center().x(), picture.left() + .74 * picture.width(), .01),
+                "calling a saved position updates the map");
+        require(small_->grab().save(output_.filePath("navigation.png")), "save the active navigator");
+        button("panRight")->click();
+        require(pad->mapOutline().left() < saved.left(), "the right arrow always moves the picture right");
+        button("controlCenter")->click();
+        require(near(pad->mapOutline().center().x(), picture.center().x(), .01), "center moves the map back to the picture center");
+        const auto centered = pad->mapOutline();
+        video_->panBy({-12, 0});
+        const auto moved = pad->mapOutline();
+        require(moved.left() > centered.left() && video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey)
+            && pad->mapOutline().isEmpty(), "main pan and full preview both update the map");
+        video_->cancelFullViewPreview();
+        require(pad->mapOutline() == moved, "releasing full preview restores the box");
+        QWheelEvent wheel(press, pad->mapToGlobal(press), {}, {0, -120}, Qt::NoButton,
+            Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(pad, &wheel);
+        require(wheel.isAccepted() && until([&] { return video_->canUseSavedViews() && pad->mapOutline().width() > moved.width(); }),
+                "wheel zoom still works over the map");
+        pan->click();
+        require(!pad->navigation() && pad->mapPicture().isEmpty() && player_.paused() && player_.position() == time,
+                "returning to pan preserves the paused frame");
     }
 
     void selectDetail()

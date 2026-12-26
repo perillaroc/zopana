@@ -4,7 +4,6 @@
 #include <QTimer>
 #include <QWidget>
 #include <array>
-#include <optional>
 
 class QAction;
 class QLabel;
@@ -12,6 +11,7 @@ class QMenu;
 class QSlider;
 class QTabWidget;
 class QToolButton;
+class FramingPad;
 class Player;
 class PlayerActions;
 class VideoWidget;
@@ -37,7 +37,6 @@ private:
     bool viewAvailable() const;
     void updateView();
     void cancelPan();
-    bool handlePanPad(QEvent *event);
     bool handleFullViewButton(QEvent *event);
 
     QWidget &main_;
@@ -48,13 +47,14 @@ private:
     QTabWidget *tabs_;
     QToolButton *rate_, *loopA_, *loopB_;
     QLabel *notice_;
-    QLabel *zoomValue_, *panPad_ = nullptr;
+    QLabel *zoomValue_;
+    FramingPad *panPad_ = nullptr;
+    QWidget *panModes_ = nullptr;
     QSlider *zoom_;
     QWidget *framingPage_, *framingControls_;
     QToolButton *fullViewButton_;
     QToolButton *centerButton_;
     std::array<QToolButton *, 4> panButtons_{};
-    std::optional<QPointF> dragPosition_;
     QTimer noticeTimer_;
-    bool placed_ = false, viewReady_ = false, panAvailable_ = false;
+    bool placed_ = false, viewReady_ = false;
 };

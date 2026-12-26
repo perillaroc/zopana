@@ -1,4 +1,5 @@
 #include "controlwindow.h"
+#include "framingpad.h"
 #include "ui/dialogs/playbackdialogs.h"
 #include "playback/player.h"
 #include "ui/actions/playeractions.h"
@@ -24,7 +25,6 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <QWheelEvent>
 #include <cmath>
 
 namespace {
@@ -141,9 +141,11 @@ QHBoxLayout *controlRow(QGridLayout &grid, int row, const QString &name)
         divider->setFixedHeight(1);
         grid.addWidget(divider, 2 * row - 1, 0, 1, 2);
     }
-    auto *label = new QLabel(name);
-    label->setObjectName("controlRowLabel");
-    grid.addWidget(label, 2 * row, 0);
+    if (!name.isEmpty()) {
+        auto *label = new QLabel(name);
+        label->setObjectName("controlRowLabel");
+        grid.addWidget(label, 2 * row, 0);
+    }
     auto *controls = new QHBoxLayout;
     controls->setSpacing(4);
     grid.addLayout(controls, 2 * row, 1);
@@ -179,7 +181,10 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     framingPage_ = createFramingPage(actions);
     tabs_->addTab(framingPage_, tr("Zoom and Pan"));
     const auto syncPage = [this] {
-        if (tabs_->currentWidget() != framingPage_) video_.cancelFullViewPreview();
+        if (tabs_->currentWidget() != framingPage_) {
+            cancelPan();
+            video_.cancelFullViewPreview();
+        }
         for (int i = 0; i < tabs_->count(); ++i)
             tabs_->widget(i)->setSizePolicy(QSizePolicy::Preferred,
                 i == tabs_->currentIndex() ? QSizePolicy::Preferred : QSizePolicy::Ignored);
@@ -216,6 +221,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     connect(&player_, &Player::detailsChanged, this, &ControlWindow::updatePlayback);
     connect(&player_, &Player::mediaChanged, this, [this] { updatePlayback(); updateView(); });
     connect(&player_, &Player::videoTransformChanged, this, &ControlWindow::updateView);
+    connect(&video_, &VideoWidget::fitOnlyChanged, this, &ControlWindow::updateView);
     connect(&video_, &VideoWidget::viewChanged, this, &ControlWindow::updateView);
     connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
         if (viewAvailable() != viewReady_) updateView();
@@ -336,7 +342,25 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     connect(zoom_, &QSlider::sliderReleased, this, [this] { video_.setControlGestureActive(false); });
     connect(zoom_, &QSlider::valueChanged, this, [this](int percent) { video_.setZoomScale(percent / 100.0); });
 
-    auto *panRow = controlRow(*rows, 1, tr("Pan"));
+    auto *panRow = controlRow(*rows, 1, {});
+    panModes_ = new QWidget;
+    auto *modes = new QVBoxLayout(panModes_);
+    modes->setContentsMargins(0, 0, 0, 0);
+    modes->setSpacing(4);
+    const auto addMode = [modes](const char *name, const QString &text, const QString &tip) {
+        auto *button = toolButton(name);
+        button->setText(text);
+        button->setCheckable(true);
+        button->setAutoExclusive(true);
+        button->setToolTip(tip);
+        button->setAccessibleDescription(tip);
+        modes->addWidget(button);
+        return button;
+    };
+    auto *pan = addMode("controlPanMode", tr("Pan"), tr("Drag with the left mouse button to pan. Scroll to zoom"));
+    auto *map = addMode("controlNavigationMode", tr("Map"), tr("Click to center a detail or drag the box. Scroll to zoom"));
+    pan->setChecked(true);
+    rows->addWidget(panModes_, 2, 0, Qt::AlignVCenter);
     auto *arrows = new QGridLayout;
     arrows->setSpacing(4);
     for (size_t i = 0; i < panButtons_.size(); ++i) {
@@ -356,19 +380,25 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     connect(centerButton_, &QToolButton::clicked, &video_, &VideoWidget::centerView);
     arrows->addWidget(centerButton_, 1, 1);
     panRow->addLayout(arrows);
-    panPad_ = new QLabel(tr("Drag to pan · Scroll to zoom"));
-    panPad_->setObjectName("controlPanPad");
-    panPad_->setAccessibleName(tr("Zoom and pan area"));
-    panPad_->setToolTip(tr("Drag with the left mouse button to pan. Scroll to zoom"));
-    panPad_->setAlignment(Qt::AlignCenter);
-    panPad_->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-    panPad_->setMinimumWidth(130);
-    panPad_->setMouseTracking(true);
-    panPad_->installEventFilter(this);
+    panPad_ = new FramingPad(video_);
+    auto *hint = new QLabel(tr("Click to center · Drag the box"));
+    hint->setAlignment(Qt::AlignCenter);
+    const auto setMode = [this, pan, map, hint](bool navigation) {
+        panPad_->setNavigation(navigation);
+        panPad_->setText(navigation ? QString() : tr("Drag to pan · Scroll to zoom"));
+        panPad_->setAccessibleName(navigation ? tr("Picture navigator") : tr("Zoom and pan area"));
+        panPad_->setToolTip((navigation ? map : pan)->toolTip());
+        panPad_->setAccessibleDescription(panPad_->toolTip());
+        hint->setVisible(navigation);
+        if (isVisible()) QTimer::singleShot(0, this, &ControlWindow::ensureOnScreen);
+    };
+    connect(map, &QToolButton::toggled, this, setMode);
+    setMode(false);
     fullViewButton_ = actionButton(actions, Id::HoldFullView, "controlFullView", Qt::ToolButtonTextOnly);
     fullViewButton_->installEventFilter(this);
     auto *padLayout = new QVBoxLayout;
     padLayout->addWidget(panPad_, 1);
+    padLayout->addWidget(hint);
     auto *viewTools = new QHBoxLayout;
     viewTools->addWidget(actionButton(actions, Id::ZoomToSelection, "controlZoomToSelection"));
     viewTools->addWidget(actionButton(actions, Id::UndoSelection, "controlUndoSelection"));
@@ -495,68 +525,21 @@ void ControlWindow::updateView()
     zoom_->setEnabled(canFrame);
     centerButton_->setEnabled(canFrame);
     panPad_->setEnabled(canFrame);
+    panModes_->setEnabled(canFrame);
     fullViewButton_->defaultAction()->setEnabled(canFrame);
     fullViewButton_->setDown(video_.fullViewPreviewActive(Input::ControlMouse) || video_.fullViewPreviewActive(Input::ControlKey));
     const QSignalBlocker blocker(zoom_);
     zoom_->setValue(qRound(video_.zoomScale() * 100));
     zoomValue_->setText(viewReady_ ? QStringLiteral("%1×").arg(video_.zoomScale(), 0, 'f', 2) : QStringLiteral("—"));
-    panAvailable_ = false;
-    for (size_t i = 0; i < panButtons_.size(); ++i) {
-        const bool enabled = viewReady_ && video_.canPanBy(directions[i].delta);
-        panButtons_[i]->setEnabled(enabled);
-        panAvailable_ |= enabled;
-    }
-    if (!panAvailable_) dragPosition_.reset();
-    panPad_->setCursor(dragPosition_ ? Qt::ClosedHandCursor : panAvailable_ ? Qt::OpenHandCursor : Qt::ArrowCursor);
+    for (size_t i = 0; i < panButtons_.size(); ++i)
+        panButtons_[i]->setEnabled(canFrame && video_.canPanBy(directions[i].delta));
 }
 
 void ControlWindow::cancelPan()
 {
-    dragPosition_.reset();
-    video_.setControlGestureActive(false);
-    if (panPad_) panPad_->setCursor(panAvailable_ ? Qt::OpenHandCursor : Qt::ArrowCursor);
+    if (panPad_) panPad_->cancelDrag();
+    if (zoom_ && zoom_->isSliderDown()) zoom_->setSliderDown(false);
     for (auto *button : panButtons_) if (button) button->setDown(false);
-}
-
-bool ControlWindow::handlePanPad(QEvent *event)
-{
-    if (event->type() == QEvent::Wheel && viewReady_) {
-        auto *wheel = static_cast<QWheelEvent *>(event);
-        const double steps = wheel->pixelDelta().isNull() ? wheel->angleDelta().y() / 60.0 : wheel->pixelDelta().y() / 120.0;
-        if (steps == 0) return false;
-        if (!dragPosition_) video_.zoomSteps(steps);
-        wheel->accept();
-        return true;
-    }
-    if (event->type() == QEvent::MouseButtonPress) {
-        auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() != Qt::LeftButton || !panAvailable_) return false;
-        video_.cancelFullViewPreview();
-        dragPosition_ = mouse->position();
-        video_.setControlGestureActive(true);
-        panPad_->setCursor(Qt::ClosedHandCursor);
-        return true;
-    }
-    if (event->type() == QEvent::MouseMove && dragPosition_) {
-        auto *mouse = static_cast<QMouseEvent *>(event);
-        if (!mouse->buttons().testFlag(Qt::LeftButton)) {
-            cancelPan();
-            return true;
-        }
-        const auto delta = mouse->position() - *dragPosition_;
-        dragPosition_ = mouse->position();
-        video_.panBy(delta);
-        return true;
-    }
-    if (event->type() == QEvent::MouseButtonRelease && dragPosition_
-        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
-        const auto delta = static_cast<QMouseEvent *>(event)->position() - *dragPosition_;
-        cancelPan();
-        video_.panBy(delta);
-        return true;
-    }
-    if (event->type() == QEvent::UngrabMouse || event->type() == QEvent::Hide) cancelPan();
-    return false;
 }
 
 bool ControlWindow::handleFullViewButton(QEvent *event)
@@ -617,8 +600,6 @@ bool ControlWindow::eventFilter(QObject *object, QEvent *event)
     if (object == &main_) {
         if (event->type() == QEvent::Show || event->type() == QEvent::Hide || event->type() == QEvent::WindowStateChange)
             syncVisibility();
-    } else if (object == panPad_) {
-        if (handlePanPad(event)) return true;
     } else if (object == fullViewButton_) {
         if (handleFullViewButton(event)) return true;
     } else if (event->type() == QEvent::PaletteChange) {

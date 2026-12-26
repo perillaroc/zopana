@@ -284,6 +284,22 @@ Skip outro  %1 – %2</source>
         <source>Views</source>
         <translation>取景</translation>
     </message>
+    <message>
+        <source>Map</source>
+        <translation>导航</translation>
+    </message>
+    <message>
+        <source>Click to center a detail or drag the box. Scroll to zoom</source>
+        <translation>点按定位或拖动取景框，滚动鼠标滚轮调整缩放</translation>
+    </message>
+    <message>
+        <source>Click to center · Drag the box</source>
+        <translation>点按定位 · 拖动取景框</translation>
+    </message>
+    <message>
+        <source>Picture navigator</source>
+        <translation>画面导航图</translation>
+    </message>
 </context>
 <context>
     <name>HistoryStore</name>
