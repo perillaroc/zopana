@@ -874,7 +874,7 @@ struct Probe
         check(saved.volume == restartVolume && saved.muted, "normal close persists the newest volume and mute state");
     }
 
-    void time4K()
+    void time4K(bool study = false)
     {
         openVideo(fixtures.filePath("motion-4k.mp4"));
         activate(main);
@@ -888,11 +888,9 @@ struct Probe
         RestartClock clock(player);
         const auto start = now();
         QJsonArray timings;
-        for (double from : {1.266667, 4.733333, 8.833333, 11.566667, 13.766667, 16.333333}) {
-            const double target = previousFrame(frames, from);
-            prime(target);
-            const auto expected = displayedRows(*video);
-            prime(from);
+        const auto step = [&](double from, double target, const QByteArray &expected, const QString &scenario) {
+            const bool forward = target > from;
+            check(near(player.position(), from), "step starts on the expected frame");
             check(maxChannelDifference(displayedRows(*video), expected) > 1, "sampled framebuffer rows distinguish adjacent 4K frames");
             qint64 shown = 0;
             const auto connection = QObject::connect(video, &QOpenGLWidget::frameSwapped, &main, [&] {
@@ -902,22 +900,68 @@ struct Probe
             const auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
             requests.clear();
             const auto pressed = now();
-            key(QEvent::KeyPress, Qt::Key_Z);
-            key(QEvent::KeyRelease, Qt::Key_Z);
-            const bool reached = until([&] { return shown && clock.lastRestart() > pressed && !player.seekInProgress(); });
-            check(reached && near(player.position(), target) && player.paused() && operationCount(requests, "frame-back-step ") == 1,
+            const auto shortcut = forward ? Qt::Key_D : Qt::Key_Z;
+            key(QEvent::KeyPress, shortcut);
+            key(QEvent::KeyRelease, shortcut);
+            const bool reached = until([&] {
+                return shown && (forward || clock.lastRestart() > pressed) && !player.seekInProgress()
+                    && player.paused() && near(player.position(), target);
+            });
+            const auto commands = operationCount(requests, forward ? "frame-step " : "frame-back-step ");
+            if (!reached || commands != 1) {
+                for (auto *name : {"time-pos", "video-pts", "audio-pts", "estimated-frame-number", "pause"}) {
+                    auto *value = mpv_get_property_string(player.handle(), name);
+                    std::fprintf(stderr, "mpv %s = %s\n", name, value ? value : "unavailable");
+                    mpv_free(value);
+                }
+                std::fprintf(stderr, "Expected %.6f -> %.6f, position %.9f, matched %d, difference %d, paused %d, commands %lld\n",
+                    from, target, player.position(), int(shown != 0), maxChannelDifference(displayedRows(*video), expected),
+                    int(player.paused()), static_cast<long long>(commands));
+            }
+            check(reached && commands == 1,
                 "one shortcut shows the independent 4K reference frame and stays paused");
+            // A forward step can advance the decoder without starting a seek.
             const auto engine = clock.lastRestart();
-            std::printf("4K %.6f -> %.6f, key %.3f, restart %.3f, swap %.3f, latency %.3f / %.3f ms\n",
-                from, player.position(), milliseconds(pressed - start), milliseconds(engine - start),
-                milliseconds(shown - start), milliseconds(engine - pressed), milliseconds(shown - pressed));
-            timings.append(QJsonObject{{"from", from}, {"target", target}, {"confirmed", player.position()},
-                {"keyMs", milliseconds(pressed - start)}, {"restartMs", milliseconds(engine - start)},
-                {"swapMs", milliseconds(shown - start)}, {"keyToRestartMs", milliseconds(engine - pressed)},
-                {"keyToSwapMs", milliseconds(shown - pressed)}});
+            std::printf("4K %s %.6f -> %.6f, key to swap %.3f ms\n",
+                        qPrintable(scenario), from, player.position(), milliseconds(shown - pressed));
+            QJsonObject sample{{"scenario", scenario}, {"from", from}, {"target", target}, {"confirmed", player.position()},
+                {"positionReads", int(operationCount(requests, "get time-pos"))},
+                {"keyMs", milliseconds(pressed - start)}, {"swapMs", milliseconds(shown - start)},
+                {"keyToSwapMs", milliseconds(shown - pressed)}};
+            if (engine > pressed) {
+                sample["restartMs"] = milliseconds(engine - start);
+                sample["keyToRestartMs"] = milliseconds(engine - pressed);
+            }
+            timings.append(sample);
+        };
+        const auto afterSeek = [&](double from) {
+            const double target = previousFrame(frames, from);
+            prime(target);
+            const auto expected = displayedRows(*video);
+            prime(from);
+            step(from, target, expected, "after-seek");
+        };
+        for (double from : {1.266667, 4.733333, 8.833333, 11.566667, 13.766667, 16.333333})
+            afterSeek(from);
+        if (study) {
+            // These are the two non-initial keyframes of the standard 4K fixture.
+            for (double anchor : {8.333333, 16.666667}) {
+                const auto it = std::ranges::find_if(frames, [=](double pts) { return near(pts, anchor); });
+                check(it - frames.begin() >= 2 && frames.end() - it >= 3, "4K keyframe has two neighbors on each side");
+                for (int i = -1; i <= 2; ++i) afterSeek(it[i]);
+                QList<QByteArray> rows;
+                for (int i = -2; i <= 2; ++i) {
+                    prime(it[i]);
+                    rows.append(displayedRows(*video));
+                }
+                // No intervening seeks, so timing includes the preceding step's decoder state.
+                for (int i = 2; i > -2; --i) step(it[i], it[i - 1], rows[i + 1], "backward");
+                for (int i = -2; i < 2; ++i) step(it[i], it[i + 1], rows[i + 3], "forward");
+            }
         }
         QFile log(evidence.filePath("4k-timings.json"));
-        check(log.open(QIODevice::WriteOnly) && log.write(QJsonDocument(timings).toJson()) > 0, "write the six 4K timing samples");
+        const auto data = QJsonDocument(timings).toJson();
+        check(log.open(QIODevice::WriteOnly) && log.write(data) == data.size() && log.flush(), "write 4K timing samples");
 
         prime(8.833333);
         const auto before = displayedRows(*video);
@@ -952,7 +996,8 @@ int main(int argc, char **argv)
     const bool renderTimeout = args.size() == 4 && args[3] == "--render-timeout";
     const bool slowSettings = args.size() == 4 && args[3] == "--slow-settings";
     const bool readSettings = args.size() == 4 && args[3] == "--read-slow-settings";
-    if (!reference && !renderTimeout && !slowSettings && !readSettings && args.size() != 3) return 2;
+    const bool study = args.size() == 4 && args[3] == "--study";
+    if (!reference && !renderTimeout && !slowSettings && !readSettings && !study && args.size() != 3) return 2;
     try {
         if (slowSettings) {
             SettingsWritePause write;
@@ -973,6 +1018,11 @@ int main(int argc, char **argv)
             return 0;
         }
         probe.bindShortcut();
+        if (study) {
+            probe.player.setMuted(true);
+            probe.time4K(true);
+            return 0;
+        }
         if (renderTimeout) {
             probe.renderTimeout();
             return 0;

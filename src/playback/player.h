@@ -143,7 +143,7 @@ private:
     void submitPendingLoad();
     enum class Command { Load, Seek, Pause, Volume, Mute, Stop, Subtitle, ResetLoop,
                          Property, FramePause, Frame, BackStepPause, ReadBackStepPause, Screenshot, RestoreProperty,
-                         RestoreSubtitle, RestoreSeek, ReadProperty, ReadSeekPosition, FinishOutro };
+                         RestoreSubtitle, RestoreSeek, ReadProperty, ReadSeekPosition, ReadFramePosition, FinishOutro };
     struct Request {
         Command command;
         uint64_t generation, epoch;
@@ -221,6 +221,7 @@ private:
     bool pauseTarget_ = false, engineLoaded_ = false;
     bool videoOutputObserved_ = false;
     bool framePending_ = false, startHeld_ = false;
+    quint64 framePositionRequest_ = 0;
     bool recovering_ = false, lastLoadWasRecovery_ = false;
     int restoreStage_ = 0;
     bool restoreRestarted_ = false;

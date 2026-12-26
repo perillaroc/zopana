@@ -338,6 +338,7 @@ double Player::positionTarget() const
 
 void Player::clearSeek()
 {
+    framePositionRequest_ = 0;
     const bool wasSeeking = seekInProgress();
     seekTimer_.stop(); seekTimeout_.stop();
     pendingSeek_.reset(); submittedSeek_.reset(); relativeSeekOrigin_.reset();
@@ -360,6 +361,7 @@ void Player::seekFrom(double seconds, double origin)
 
 void Player::queueSeek(Seek seek)
 {
+    framePositionRequest_ = 0;
     const bool wasSeeking = seekInProgress();
     const bool user = seek.origin.has_value() || seek.undo;
     seek.target = std::clamp(seek.target, 0.0, lastPosition());
@@ -646,8 +648,9 @@ void Player::handleReply(const mpv_event &event)
     const bool global = request.command == Command::Property && globalProperty(request.subject);
     const bool current = global || (request.generation == generation_ && request.epoch == renderEpoch_ && (!request.entry || request.entry == selectedEntry_));
     emit requestFinished(event.reply_userdata, current, event.error >= 0);
-    if (request.command == Command::ReadSeekPosition) {
-        if (current && event.reply_userdata == seekRequest_) {
+    if (request.command == Command::ReadSeekPosition || request.command == Command::ReadFramePosition) {
+        const bool forward = request.command == Command::ReadFramePosition;
+        if (current && event.reply_userdata == (forward ? framePositionRequest_ : seekRequest_)) {
             std::optional<double> position;
             if (event.error >= 0) {
                 const auto &property = *static_cast<mpv_event_property *>(event.data);
@@ -656,7 +659,14 @@ void Player::handleReply(const mpv_event &event)
                     if (node.format == MPV_FORMAT_DOUBLE && std::isfinite(node.u.double_)) position = node.u.double_;
                 }
             }
-            settleSeek(position);
+            if (!forward) settleSeek(position);
+            else {
+                framePositionRequest_ = 0;
+                if (position && paused_ && pauseTarget_ && !seekInProgress() && *position != position_) {
+                    position_ = *position;
+                    emit positionChanged(position_);
+                }
+            }
         }
         submitPendingLoad(); return;
     }
@@ -678,7 +688,9 @@ void Player::handleReply(const mpv_event &event)
                 const auto value = nodeValue(*static_cast<mpv_node *>(property.data)); applyProperty(request.subject,value);
                 if (request.subject == "pause" && framePending_ && value.toBool()) {
                     framePending_ = false;
-                    const char *args[] = {"frame-step","1","mute",nullptr}; submitControl(Command::Frame,args);
+                    const char *args[] = {"frame-step","1","mute",nullptr};
+                    framePositionRequest_ = nextRequest_;
+                    if (!submitControl(Command::Frame,args)) framePositionRequest_ = 0;
                 }
             }
         }
@@ -708,6 +720,16 @@ void Player::handleReply(const mpv_event &event)
         }
         if (request.command == Command::FramePause && current) {
             if (event.error >= 0) readProperty("pause"); else framePending_ = false;
+        }
+        if (request.command == Command::Frame && current && event.reply_userdata == framePositionRequest_) {
+            // Immediately reversing direction may coalesce the time-pos notification
+            // away. Only re-read if the normal observer hasn't advanced the clock.
+            if (event.error < 0) framePositionRequest_ = 0;
+            else QTimer::singleShot(150, this, [this, id = event.reply_userdata] {
+                if (framePositionRequest_ != id || !paused_ || !pauseTarget_ || !videoTransformReady()) return;
+                framePositionRequest_ = nextRequest_;
+                if (!readProperty("time-pos", Command::ReadFramePosition)) framePositionRequest_ = 0;
+            });
         }
         if (request.command == Command::BackStepPause && current && event.reply_userdata == seekRequest_) {
             seekRequest_ = nextRequest_;
@@ -863,6 +885,7 @@ void Player::propertyChanged(const mpv_event &event)
         if (submittedSeek_) return;
         const double before = position_;
         position_ = *static_cast<double *>(property.data);
+        if (position_ != before) framePositionRequest_ = 0;
         const auto playback = playbackIdentity();
         const bool advancing = naturalProgress();
         emit positionChanged(position_);
@@ -1084,6 +1107,7 @@ bool Player::canFrameBackStep() const
 void Player::frameBackStep()
 {
     if (!canFrameBackStep() || framePending_) return;
+    framePositionRequest_ = 0;
     // Use the seek's restart and position confirmation without recording an undo point.
     // Keep the pre-step position available for renderer recovery while the seek is pending.
     submittedSeek_ = Seek{position_, std::nullopt, false, true};

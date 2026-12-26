@@ -18,6 +18,19 @@ cmake --build $build --target zopana_framing_trace
 - `trace.changes` 只列出交换时取景有变化的画面，各项是时间、倍率以及画面矩形的 x、y、宽、高（物理像素）。`dragIntervalsUs` 为连续拖动的有效交换间隔。交换时间不代表显示器实际显示时间。
 - `before` 和 `after` 在整段动作前后采样。分别相减得到呈现与解码丢帧增量，缺失或回退的计数不可作零处理。私有内存会受播放缓冲影响，重复运行后比较趋势。
 
+## 4K 逐帧定位
+
+单独运行逐帧扩展测量，在新输出目录保留原六个采样点及两个关键帧附近的对照。默认的 `gui.playback.frame_step` 仍只测六点。
+
+```powershell
+cmake --build $build --target zopana_playback_frames
+& ./tests/gui/playback/run-frame-step.ps1 -Study -BuildDir $build -FixtureDir $fixtures -QtRoot $qt -ReportDir "$build/reports/steps-1"
+```
+
+使用原版 `motion-4k.mp4`。8.333333 秒和 16.666667 秒是该片开头之后的两个关键帧。每处用 FFprobe 时间戳选取前后各两帧，单独定位取得五帧的图像样本。分别从四个起点独立定位后退一步（`after-seek`），连续按四次后退键（`backward`），再按四次前进键（`forward`）。每次都等到上一操作结束。核对暂停、命令数量、时间戳和已交换图像的七行像素。
+
+`4k-timings.json` 逐点记录按键到播放恢复事件、目标帧交换的时间差。向前逐帧可能不发生重新定位，没有对应恢复事件时省略这两项恢复时间。比较相同起点、相同方向的耗时，避免将交换通知当作桌面实际显示时间。
+
 ## 主窗口拖边缩放
 
 在[测试环境](../../README.md)中单独构建 `zopana_resize_trace`。它复用播放器的主窗口和会话，使用新的配置和历史目录，静音启动。这个工具需要交互操作，默认构建和 CTest 不运行。以下示例在仓库根目录执行，沿用构建时的 `$build`、`$qt` 和 `$fixtures`。

@@ -4,12 +4,13 @@ param(
     [Parameter(Mandatory)] [string]$FixtureDir,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
     [switch]$Reference,
+    [switch]$Study,
     [switch]$RenderTimeout,
     [switch]$SlowSettings
 )
 
 $ErrorActionPreference = 'Stop'
-if (([int]$Reference.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
+if (([int]$Reference.IsPresent + [int]$Study.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
     throw 'Choose one focused frame-step mode.'
 }
 $buildPath = (Resolve-Path -LiteralPath $BuildDir).Path
@@ -50,6 +51,7 @@ try {
     $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
     $probeArgs = @($fixtures, $runPath)
     if ($Reference) { $probeArgs += '--reference' }
+    if ($Study) { $probeArgs += '--study' }
     if ($RenderTimeout) { $probeArgs += '--render-timeout' }
     if ($SlowSettings) { $probeArgs += '--slow-settings' }
     & $exe @probeArgs 2>&1 | Out-File -LiteralPath $log -Encoding utf8
