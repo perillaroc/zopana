@@ -204,6 +204,7 @@ void MainWindow::bindActions()
     connect(action(PlayerActions::Shortcuts), &QAction::triggered, this, &MainWindow::showShortcuts);
     connect(action(PlayerActions::Escape), &QAction::triggered, this, [this] {
         if (QApplication::activeWindow() == playlistHost_->window()) return;
+        if (video_->selectingZoom()) { video_->setSelectingZoom(false); return; }
         if (controls_->cancelSeekPreview() || video_->cancelInput()) { fullscreen_->revealControls(); return; }
         if (playlistHost_->dismissOverlay()) return;
         if (fullscreen_->isImmersive()) { fullscreen_->toggleFullscreen(); return; }

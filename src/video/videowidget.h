@@ -127,5 +127,6 @@ private:
     bool selectingZoom_ = false;
     DragTarget dragTarget_ = DragTarget::None;
     bool suppressRelease_ = false;
+    bool selectionPress_ = false;
     QPointF dragPosition_;
 };

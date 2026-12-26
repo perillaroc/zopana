@@ -247,6 +247,72 @@ public:
         check("fit zoom stays hidden", zoom->isHidden());
         key(Qt::Key_V); QTest::qWait(80);
     }
+    void cancelSelection()
+    {
+        auto *select = action("view.zoomToSelection");
+        auto *outline = widget<QWidget>("viewOutline");
+        const bool fullscreen = window.isFullScreen();
+        video->setFocus();
+        require("selection ready", until([&] { return video->hasFocus() && select->isEnabled(); }));
+        video->setZoomScale(.5);
+        const auto center = video->rect().center();
+        const auto end = center + QPoint(50, 40);
+        const auto before = video->framing();
+        QSignalSpy toggles(video, &VideoWidget::playbackToggleRequested);
+        QSignalSpy moves(video, &VideoWidget::windowMoveRequested);
+        const auto begin = [&] {
+            select->trigger();
+            QTest::mousePress(video, Qt::LeftButton, Qt::ControlModifier, center);
+            QMouseEvent move(QEvent::MouseMove, end, video->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(video, &move);
+            require("the one-shot drag takes precedence over Ctrl and the current mouse mode",
+                    video->gestureActive() && outline->isVisible() && moves.isEmpty());
+        };
+        const auto canceled = [&] {
+            return !select->isChecked() && !video->selectingZoom() && !video->gestureActive() && !outline->isVisible()
+                && video->framing() == before && !window.isMinimized() && window.isFullScreen() == fullscreen;
+        };
+        for (const auto *mode : {"view.mode.feature", "view.mode.standard"}) {
+            action(mode)->trigger();
+            select->trigger();
+            key(Qt::Key_Escape);
+            check("Esc disarms before a drag without changing window state", canceled());
+            select->trigger();
+            QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, center);
+            QTest::mouseDClick(video, Qt::LeftButton, Qt::NoModifier, center);
+            QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, center);
+            check("an accidental double click does not play or zoom", canceled() && toggles.isEmpty());
+            select->trigger();
+            QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, QPoint(15, 15));
+            QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, QPoint(65, 50));
+            check("a selection wholly in the black margin is discarded", canceled());
+            begin();
+            wheel(3, Qt::ControlModifier);
+            key(Qt::Key_Escape);
+            QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+            check("first Esc cancels the drag and ignores a late release", canceled() && action(mode)->isChecked());
+            begin();
+            QFocusEvent lost(QEvent::FocusOut);
+            QApplication::sendEvent(video, &lost);
+            QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+            check("focus loss discards the pending selection", canceled());
+        }
+        begin();
+        QEvent ungrab(QEvent::UngrabMouse);
+        QApplication::sendEvent(video, &ungrab);
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+        check("losing the mouse grab removes the outline", canceled());
+        if (!fullscreen) {
+            const auto size = window.size();
+            begin();
+            window.resize(size + QSize(30, 20));
+            require("resizing cancels before release", until([&] { return !video->selectingZoom(); }));
+            QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+            window.resize(size);
+            check("restoring the window size reveals the unchanged framing", until(canceled));
+        }
+        key(Qt::Key_R);
+    }
     void panAndZoomOut()
     {
         const auto fit = video->grabFramebuffer();
@@ -265,6 +331,9 @@ public:
         };
         QSignalSpy windowMoves(video, &VideoWidget::windowMoveRequested);
         const auto center = video->rect().center();
+        require("plain drag requests a window move after selection is canceled",
+                !drag(center, Qt::NoModifier) && windowMoves.size() == 1 && video->framing().scale == 1);
+        windowMoves.clear();
         require("Ctrl drag pans at fit without leaving regular mode", drag(center, Qt::ControlModifier)
             && action("view.mode.standard")->isChecked() && windowMoves.isEmpty() && video->zoomScale() == 1);
         key(Qt::Key_R);
@@ -478,6 +547,7 @@ public:
         check("keyboard-revealed controls still hide after inactivity", hidden,
               {{"active", window.isActiveWindow()}, {"videoFocused", video->hasFocus()},
                {"pointerY", video->mapFromGlobal(QCursor::pos()).y()}, {"videoHeight", video->height()}});
+        cancelSelection();
         moveOverVideo(bottom);
         auto *slider = widget<QSlider>("seekSlider");
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center());
@@ -563,8 +633,15 @@ public:
     }
     void dropping()
     {
+        video->setFocus();
+        action("view.zoomToSelection")->trigger();
+        QTest::mousePress(video, Qt::LeftButton);
+        require("selection active before switching files", video->selectingZoom() && video->gestureActive());
         drop({fixtures + "/grid.mp4", fixtures + "/audio.m4a"});
         require("multiple media drop opens first queued item", until([this] { return state == Player::State::Loaded && path.endsWith("grid.mp4"); }));
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, QPoint(60, 50));
+        check("a late selection release cannot change the next file", !video->selectingZoom()
+            && !video->gestureActive() && !widget<QWidget>("viewOutline")->isVisible() && video->zoomScale() == 1);
         player.setPaused(true); require("dropped item pauses", until([this] { return flag("pause"); }));
         const auto current = path;
         auto *queue = window.findChild<PlaylistController *>();
@@ -602,7 +679,7 @@ public:
         open();
         for (const auto size : {QSize(1120, 720), QSize(800, 500), QSize(640, 400)}) { window.resize(size); QTest::qWait(60); screenshot(QString("m2-%1x%2").arg(size.width()).arg(size.height())); }
     }
-    void run() { playback(); audioAndView(); panAndZoomOut(); mouse(); timelineAndDialogs(); windowDragRegions(); fullscreen(); escapeMinimizes(); dropping(); }
+    void run() { playback(); audioAndView(); cancelSelection(); panAndZoomOut(); mouse(); timelineAndDialogs(); windowDragRegions(); fullscreen(); escapeMinimizes(); dropping(); }
     bool save()
     {
         bool passed = true; for (const auto &value : checks) passed &= value.toObject()["passed"].toBool();

@@ -118,7 +118,8 @@ void VideoWidget::restoreView(double scale, QPointF focus)
 
 bool VideoWidget::beginFullViewPreview(FullViewInput input)
 {
-    if (fullViewPreview_ || !videoTransform_ || !canCaptureTransform(*videoTransform_)) return false;
+    if (fullViewPreview_ || dragTarget_ == DragTarget::Selection
+        || !videoTransform_ || !canCaptureTransform(*videoTransform_)) return false;
     fullViewPreview_ = FullViewPreview{input, zoomScale(), viewFocus()};
     restoreView(1, {0.5, 0.5});
     return true;
@@ -254,6 +255,7 @@ void VideoWidget::wheelEvent(QWheelEvent *event)
 void VideoWidget::setZoomScale(double scale)
 {
     if (!canCapture() || gestureActive() || !std::isfinite(scale)) return;
+    setSelectingZoom(false);
     cancelFullViewPreview();
     zoomTimer_.stop();
     const double previous = view_.scale();
@@ -269,6 +271,7 @@ void VideoWidget::zoomSteps(double steps) { zoomAt({width() / 2.0, height() / 2.
 void VideoWidget::zoomAt(QPointF pointer, double steps)
 {
     if (!hasFrame_ || !view_.valid() || gestureActive()) return;
+    setSelectingZoom(false);
     cancelFullViewPreview();
     const bool continuing = zoomTimer_.isActive() && (zoomTarget_ - view_.scale()) * steps > 0;
     const double base = continuing ? zoomTarget_ : view_.scale();
@@ -310,7 +313,8 @@ void VideoWidget::advanceZoom()
 void VideoWidget::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::RightButton) cancelGestures();
-    if (selectingZoom_ && event->button() == Qt::LeftButton) {
+    if (event->button() == Qt::LeftButton) selectionPress_ = selectingZoom_;
+    if (event->button() == Qt::LeftButton && selectionPress_) {
         dragTarget_ = DragTarget::Selection;
         dragPosition_ = event->position();
         event->accept();
@@ -335,6 +339,7 @@ void VideoWidget::mousePressEvent(QMouseEvent *event)
 void VideoWidget::mouseMoveEvent(QMouseEvent *event)
 {
     if (!gestureActive() || !(event->buttons() & Qt::LeftButton)) {
+        if (dragTarget_ == DragTarget::Selection) setSelectingZoom(false);
         dragTarget_ = DragTarget::None;
         QOpenGLWidget::mouseMoveEvent(event);
         return;
@@ -398,6 +403,7 @@ bool VideoWidget::canPanBy(QPointF delta) const
 void VideoWidget::panBy(QPointF delta)
 {
     if (!canCapture() || gestureActive()) return;
+    setSelectingZoom(false);
     cancelFullViewPreview();
     zoomTimer_.stop();
     moveViewTo(view_.topLeft() + delta);
@@ -436,10 +442,14 @@ void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
 void VideoWidget::mouseDoubleClickEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton) { QOpenGLWidget::mouseDoubleClickEvent(event); return; }
+    // Qt delivers a double-click in place of the second press, after the
+    // first release has already consumed the one-shot selection.
+    const bool selecting = selectingZoom_ || selectionPress_;
+    selectionPress_ = false;
     cancelGestures();
     suppressRelease_ = true;
     event->accept();
-    emit playbackToggleRequested();
+    if (!selecting) emit playbackToggleRequested();
 }
 
 void VideoWidget::initializeGL()
