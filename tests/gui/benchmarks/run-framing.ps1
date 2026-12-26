@@ -25,22 +25,8 @@ $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
 $env:QT_SCALE_FACTOR_ROUNDING_POLICY = 'PassThrough'
 $env:QT_SCALE_FACTOR = '1'
 
-$inputs = foreach ($path in $exe, "$build/libmpv-2.dll", "$fixtures/grid.mp4", "$fixtures/motion-4k.mp4") {
-    [ordered]@{ name = Split-Path -Leaf $path; sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
-}
-[ordered]@{
-    revision = $Revision
-    testDesktop = $env:ZOPANA_TEST_DESKTOP
-    desktopMode = if ($env:ZOPANA_TEST_DESKTOP) { 'background' } else { 'foreground' }
-    processors = @(Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
-    playerSha256 = (Get-FileHash -LiteralPath "$build/zopana.exe").Hash
-    qtLibraries = @(foreach ($name in 'Core', 'Gui', 'Widgets', 'OpenGL', 'OpenGLWidgets', 'Test') {
-        [ordered]@{ name = "Qt6$name.dll"; sha256 = (Get-FileHash -LiteralPath "$QtRoot/bin/Qt6$name.dll").Hash }
-    })
-    time = (Get-Date).ToString('o')
-    inputs = $inputs
-    graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentRefreshRate)
-} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$reports/environment.json" -Encoding utf8
+$paths = $exe, "$build/libmpv-2.dll", "$fixtures/grid.mp4", "$fixtures/motion-4k.mp4"
+& "$PSScriptRoot/save-environment.ps1" -Build $build -QtRoot $QtRoot -Reports $reports -Revision $Revision -Paths $paths
 
 $lock = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
 try {

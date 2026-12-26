@@ -33,7 +33,9 @@ def main():
     batch.add_argument('--batch', type=Path, help='new directory for checkpoints and individual logs')
     batch.add_argument('--resume', type=Path, help='run interrupted and pending cases in this batch')
     batch.add_argument('--retry-failed', type=Path, help='retest only the failed cases in this batch')
-    for name in ('framing', 'compare'):
+    scripts = {'framing': 'benchmarks/run-framing.ps1', 'compare': 'benchmarks/compare-framing.ps1',
+               'stress': 'playback/run-integration.ps1'}
+    for name in scripts:
         bench = modes.add_parser(name, help=f'run {name} benchmark with its PowerShell arguments')
         bench.add_argument('arguments', nargs=argparse.REMAINDER, help='pass script arguments after --')
     args = parser.parse_args()
@@ -42,11 +44,11 @@ def main():
         if args.regex and (args.resume or args.retry_failed):
             parser.error('A resumed batch already has its own test selection')
         return run_batch(args, run)
-    script = 'compare-framing.ps1' if args.mode == 'compare' else 'run-framing.ps1'
+    script = scripts[args.mode]
     options = args.arguments
     if options[:1] == ['--']:
         options = options[1:]
-    return run(['pwsh', '-NoProfile', '-NonInteractive', '-File', str(GUI / 'benchmarks' / script), *options])
+    return run(['pwsh', '-NoProfile', '-NonInteractive', '-File', str(GUI / script), *options])
 
 
 def run(cmd):

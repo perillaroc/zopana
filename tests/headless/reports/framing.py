@@ -2,9 +2,11 @@
 import json
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'gui/benchmarks'))
 bench = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/framing-evidence.py'))
 
 
@@ -28,6 +30,45 @@ def recording(case='grid-hidden'):
 
 
 class FramingEvidence(unittest.TestCase):
+    def test_playback_inputs(self):
+        from benchmark_inputs import Inputs
+        probes = Inputs()
+        meta = dict(inputs=[dict(name='fixture', sha256='a' * 64)], desktopMode='background', testDesktop='D1',
+                    processors=['CPU'], graphics=['GPU'], qtLibraries=['qt'], ffmpeg='8', ffprobe='8')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            def verify(**changes):
+                (root / 'environment.json').write_text(json.dumps({**meta, **changes}), encoding='utf-8')
+                probes.check(root, {'fixture'})
+            verify()
+            verify(testDesktop='D2')
+            for change in (dict(inputs=[]), dict(inputs=meta['inputs'] * 2), dict(graphics=['GPU2']),
+                           dict(testDesktop=''), dict(inputs=[dict(name='fixture', sha256='b' * 64)])):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    verify(**change)
+
+    def test_stress_checkpoints(self):
+        check = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-stress.py'))
+        points = [dict(round=i, generation=2 * i, width=960, height=540, decoderThreadSetting=8,
+                       liveFramebuffers=1, privateMiB=i, handles=4, gdi=3, user=2) for i in range(4, 97, 4)]
+        details = dict(group='switch', automatic=False, logicalProcessors=20, firstThreadSetting=0,
+                       checkpointResources=points, settled=points[-1], dpr=1, hwdec="no", mpv="0.42", refreshRate=60)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            def measured():
+                (root / 'switch.json').write_text(json.dumps(dict(passed=True, details=details, qt="6.11")), encoding='utf-8')
+                return check['summary'](root, 'switch', False)
+            self.assertEqual(measured()['resources']['privateMiB']['12-96'], 84)
+            for key in ('generation', 'decoderThreadSetting', 'liveFramebuffers', 'width', 'round'):
+                original = points[5][key]
+                points[5][key] += 1
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    measured()
+                points[5][key] = original
+            points.pop()
+            with self.assertRaises(ValueError):
+                measured()
+
     def test_preview_repetitions(self):
         measure = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/framing-diagnostics.py'))
         data = recording()

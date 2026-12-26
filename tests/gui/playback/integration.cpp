@@ -42,6 +42,19 @@
 #include <windows.h>
 #include <psapi.h>
 
+// Only the long diagnostic can opt out of the per-file replay limit.
+// Loading is published after the policy is chosen and before loadfile.
+class DecoderThreadProbe
+{
+public:
+    static void useAutomatic(Player &player)
+    {
+        QObject::connect(&player, &Player::mediaChanged, &player, [&player](Player::State state) {
+            if (state == Player::State::Loading) player.limitReplayThreads_ = false;
+        });
+    }
+};
+
 namespace {
 using Actions = PlayerActions;
 using Reason = Player::CompletionReason;
@@ -311,8 +324,15 @@ public:
                        && !QFile::exists(profile + "/data/history.json"), "runtime preferences survived across four media opens with history off");
     }
 
-    void stress()
+    void stress(const QString &group = {}, bool automatic = false)
     {
+        const bool longRun = !group.isEmpty();
+        const bool framingOnly = group == "framing";
+        const bool switchOnly = group == "switch";
+        if (automatic) DecoderThreadProbe::useAutomatic(player);
+        report.details["group"] = longRun ? group : "standard";
+        report.details["automatic"] = automatic;
+        report.details["logicalProcessors"] = QThread::idealThreadCount();
         auto p = session.preferences();
         p.skipEnabled = p.introEnabled = p.outroEnabled = true; p.introSeconds = 4; p.outroSeconds = 6;
         report.require(session.applyPreferences(p), "mixed stress enables both skips");
@@ -322,12 +342,28 @@ public:
         waitMedia(ids[0], player.generation());
         const auto checkThreads = [&](bool smallReplay) {
             int64_t threads = -1;
-            const int expected = smallReplay && QThread::idealThreadCount() > 8 ? 8 : 0;
+            const int expected = smallReplay && !automatic && QThread::idealThreadCount() > 8 ? 8 : 0;
             const int result = mpv_get_property(player.handle(), "vd-lavc-threads", MPV_FORMAT_INT64, &threads);
             report.require(result == 0 && threads == expected,
                            QString("per-file software decoder threads %1, expected %2").arg(threads).arg(expected));
+            return int(threads);
         };
-        checkThreads(false);
+        report.details["firstThreadSetting"] = checkThreads(false);
+        if (longRun) {
+            player.setMuted(true);
+            report.details["refreshRate"] = window.screen()->refreshRate();
+            report.details["mpv"] = player.runtimeVersion();
+            auto *hwdec = mpv_get_property_string(player.handle(), "hwdec-current");
+            const auto decoder = QString::fromUtf8(hwdec);
+            mpv_free(hwdec);
+            report.details["hwdec"] = decoder;
+            report.require(decoder == "no", "software decoding");
+            // The pending intro seek releases its startup pause when it completes.
+            report.wait([&] { return starts.value(player.generation()) == QList{Start::SkipIntro}
+                && !player.seekInProgress() && !player.paused(); }, "intro startup completed");
+            player.setPaused(true);
+            report.wait([&] { return player.paused() && !player.seekInProgress(); }, "start from one paused frame");
+        }
         QJsonArray samples;
         QSet<GLuint> framebuffers;
         auto *const context = video.context();
@@ -336,7 +372,7 @@ public:
         });
         const auto disconnect = qScopeGuard([&] { QObject::disconnect(frameSwapped); });
         constexpr Actions::Id scales[] = {Actions::Scale50, Actions::Scale100, Actions::Scale150, Actions::Scale200};
-        for (int i = 0; i < 32; ++i) {
+        const auto layout = [&](int i) {
             host.setVisible(true, false);
             host.setDetached(i % 2 == 0);
             trigger(Actions::Fullscreen);
@@ -352,8 +388,10 @@ public:
                     window.minimumSize(), bars, host.dockExtent(), host.dockThreshold());
                 return window.size() == expected.client.size();
             }, "ratio exits fullscreen to a normal window");
-            const int angle = (i % 4 + 1) * 90 % 360;
             trigger(Actions::RotateNext);
+        };
+        const auto switchMedia = [&](int i) {
+            const int angle = switchOnly ? 0 : (i % 4 + 1) * 90 % 360;
             const auto prior = player.generation();
             const auto next = ids[i % 2];
             queue.play(ids[(i + 1) % 2]); queue.play(next);
@@ -364,7 +402,16 @@ public:
             report.require(completions.value(prior + 1).isEmpty() && video.context() == context && context->isValid() &&
                            video.defaultFramebufferObject() != 0 && window.videoContextValid(), "no stale completion; viewport has a live framebuffer");
             if (i < 3) checkThreads(i != 1); // A replay, B first open, A replay.
-            exerciseFraming();
+        };
+        const auto fixedSize = window.size();
+        if (video.defaultFramebufferObject()) framebuffers.insert(video.defaultFramebufferObject());
+        for (int i = 0; i < (longRun ? 96 : 32); ++i) {
+            if (!framingOnly && !switchOnly) layout(i);
+            if (!framingOnly) switchMedia(i);
+            if (!switchOnly) exerciseFraming();
+            if (framingOnly || switchOnly)
+                report.require(window.size() == fixedSize && video.zoomScale() == 1 && video.viewFocus() == QPointF(.5, .5),
+                               "fixed window and fitted checkpoint");
             if (i % 4 == 3) {
                 player.setPaused(true);
                 report.wait([&] { return player.paused(); }, "paused checkpoint");
@@ -378,6 +425,8 @@ public:
                 video.doneCurrent();
                 report.require(live == 1, "only the current Qt viewport framebuffer is still live");
                 sample["round"] = i + 1;
+                sample["decoderThreadSetting"] = checkThreads(!framingOnly);
+                sample["generation"] = qint64(player.generation());
                 sample["width"] = image.width();
                 sample["height"] = image.height();
                 sample["framebufferNamesSeen"] = framebuffers.size();
@@ -385,6 +434,12 @@ public:
                 samples.append(sample);
                 report.details["checkpointResources"] = samples;
             }
+        }
+        if (longRun) {
+            QTest::qWait(3000);
+            report.details["settled"] = resources();
+            report.require(samples.size() == 24 && player.paused(), "all 96 diagnostic rounds sampled at rest");
+            return;
         }
         const auto early = samples[2].toObject(), late = samples.last().toObject();
         report.require(late["gdi"].toInt() <= early["gdi"].toInt() + 2 &&
@@ -547,7 +602,7 @@ int main(int argc, char **argv)
     SettingsStore::setApplicationIdentity();
     app.setQuitOnLastWindowClosed(false);
     const auto args = app.arguments();
-    if (args.size() != 4) return 2;
+    if (args.size() != 4 && (args.size() != 5 || args[4] != "--automatic")) return 2;
     const auto mode = args[1];
     const QDir output(args[3]);
     if (!output.exists()) return 2;
@@ -560,6 +615,8 @@ int main(int argc, char **argv)
         else if (mode == "write") suite.write();
         else if (mode == "read") suite.read();
         else if (mode == "stress") suite.stress();
+        else if (mode == "framing" || mode == "switch" || mode == "mixed")
+            suite.stress(mode, args.value(4) == "--automatic");
         else return 2;
         passed = true;
     } catch (const std::exception &error) {

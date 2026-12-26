@@ -140,6 +140,7 @@ signals:
     void startPositionResolved(const Player::PlaybackIdentity &playback, Player::StartPosition reason, bool succeeded);
 
 private:
+    friend class DecoderThreadProbe;
     void queueLoad(bool recovery = false);
     void submitPendingLoad();
     enum class Command { Load, Seek, Pause, Volume, Mute, Stop, Subtitle, ResetLoop,

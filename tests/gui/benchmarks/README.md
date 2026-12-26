@@ -92,6 +92,18 @@ python ./tests/gui/benchmarks/framing-evidence.py --selection "$build/reports"
 
 这组数字仅用于复查同机现象。新旧版前台都有长停顿。新版第三轮 4K 收起 F7 时首次取景交换一度用时 9.138 秒，整段新增 271 帧呈现丢失、0 帧解码丢失。复测三轮该场景共新增 1 帧呈现丢失。两组独立后台桌面对照均无新增丢帧，但网格片的全图预览耗时仍增加。试过把辅助框控件缩到描边范围，三轮复查未能稳定降低耗时，保留原有绘制范围。
 
+## 换片与取景长测
+
+在两份独立 Release 源码中用同一版 `tests/gui/playback/integration.cpp` 和 `Player` 的 `DecoderThreadProbe` 测试友元构建 `zopana_playback_release`。准备基础素材及同级的 `zopana-ui-m2-v1/long-grid.mp4`。在仓库根目录执行，`$baseline` 和 `$build` 为两个构建目录，示例屏幕原生缩放为 200%。
+
+```powershell
+python tests/gui/benchmarks/compare-stress.py $baseline $build $fixtures "$build/reports/stress-1" --qt $qt --native-dpr 2
+```
+
+每组单独创建后台桌面和进程，保持有效 DPR 1。`framing` 只在一段暂停视频中重复取景和参考帧操作，`switch` 在固定窗口中快速换片，`mixed` 另加窗口、停靠、全屏、旋转和取景。各组先跑自动线程的基线、候选，再按相反顺序跑原有策略。`vd-lavc-threads` 读回 0 代表自动，不能用来推断解码器实际启动的线程数。超过 8 个逻辑处理器时，已知不超过 720p 的片子重播才设为 8。
+
+每 4 轮在暂停状态采样，`summary.json` 保留环境、输入校验值、第 12、32、64、96 轮、采样峰值和最后等待 3 秒的资源值，`12-32` 等字段表示后者减前者。`--groups switch mixed` 可在新目录复查指定组，`--summarize-only` 可重新核对已有数据。另跑 `gui.playback.integration`，按原 32 轮的第 12 至 32 轮判定私有内存、句柄、GDI 和 USER 增量。长测不替代它。
+
 ## 4K 逐帧定位
 
 单独运行逐帧扩展测量，在新输出目录保留原六个采样点及两个关键帧附近的对照。默认的 `gui.playback.frame_step` 仍只测六点。
