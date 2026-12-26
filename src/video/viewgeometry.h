@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 // Coordinates are logical pixels within the video widget, including letterboxing.
 class ViewGeometry
@@ -57,20 +58,57 @@ public:
         placeAtFocus();
     }
 
-    // Both rectangles use widget-local logical pixels in the displayed orientation.
-    // A saved focus can be outside the picture, so project the actual visible edges.
-    QRectF visibleAreaAtFit() const
+    static QPointF rotatedFocus(QPointF point, int degrees)
     {
-        if (!valid()) return {};
+        switch ((degrees % 360 + 360) % 360) {
+        case 90: return {1 - point.y(), point.x()};
+        case 180: return {1 - point.x(), 1 - point.y()};
+        case 270: return {point.y(), 1 - point.x()};
+        default: return point;
+        }
+    }
+
+    // Display size already accounts for rotation and the pixel aspect ratio.
+    QRectF navigationPicture(QRectF area) const
+    {
+        if (!valid() || area.isEmpty()) return {};
+        const auto size = display_.scaled(area.size(), Qt::KeepAspectRatio);
+        return {area.center() - QPointF(size.width(), size.height()) / 2, size};
+    }
+
+    QRectF navigationOutline(QRectF area) const
+    {
+        const auto map = navigationPicture(area);
+        if (map.isEmpty()) return {};
         const QRectF viewport(QPointF{}, viewport_);
         const QRectF picture(topLeft_, frameSize());
         const auto visible = viewport.intersected(picture);
         // Compare the corners. Subtracting large offsets to recover the width
         // of a very narrow picture can change its size by a rounding error.
         if (visible.isEmpty() || qFuzzyCompare(visible, picture)) return {};
-        const auto fitSize = picture.size() / scale_;
-        const auto fitOrigin = viewport.center() - QPointF(fitSize.width(), fitSize.height()) / 2;
-        return {fitOrigin + (visible.topLeft() - topLeft_) / scale_, visible.size() / scale_};
+        const auto ratio = map.width() / picture.width();
+        return {map.topLeft() + (visible.topLeft() - topLeft_) * ratio, visible.size() * ratio};
+    }
+
+    QRectF visibleAreaAtFit() const
+    {
+        return navigationOutline({QPointF{}, viewport_});
+    }
+
+    std::optional<QPointF> navigationFocus(QRectF area, QPointF point) const
+    {
+        const auto map = navigationPicture(area);
+        if (map.isEmpty() || !map.contains(point)) return std::nullopt;
+        return QPointF((point.x() - map.left()) / map.width(), (point.y() - map.top()) / map.height());
+    }
+
+    // The clipped outline need not be centered on the focus. Apply each pointer
+    // delta to the existing picture origin, consuming overshoot at a pan limit.
+    QPointF navigationPan(QRectF area, QPointF delta) const
+    {
+        const auto map = navigationPicture(area);
+        if (map.isEmpty()) return {};
+        return -delta * (frameSize().width() / map.width());
     }
 
     QRectF clippedSelection(QRectF drag) const

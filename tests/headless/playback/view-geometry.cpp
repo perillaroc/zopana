@@ -66,6 +66,71 @@ void fullViewBounds()
     check(!view.visibleAreaAtFit().isEmpty(), "the same narrow picture is outlined when partly outside");
 }
 
+void navigationBounds()
+{
+    ViewGeometry view;
+    const QRectF area(0, 0, 200, 125);
+    const auto near = [](QPointF a, QPointF b) {
+        return std::abs(a.x() - b.x()) < 1e-9 && std::abs(a.y() - b.y()) < 1e-9;
+    };
+    const auto matches = [&](QRectF a, QRectF b) {
+        return near(a.topLeft(), b.topLeft()) && near(a.bottomRight(), b.bottomRight());
+    };
+    const auto drag = [&](QPointF delta) { view.moveTo(view.topLeft() + view.navigationPan(area, delta)); };
+    check(view.navigationPicture(area).isEmpty() && view.navigationOutline(area).isEmpty()
+        && !view.navigationFocus(area, {}) && view.navigationPan(area, {1, 1}).isNull(), "no navigation before video");
+    view.setSizes({800, 500}, {1920, 1080});
+    check(matches(view.navigationPicture(area), {0, 6.25, 200, 112.5}) && view.navigationOutline(area).isEmpty()
+        && view.navigationFocus(area, {160, 62.5}) == QPointF(.8, .5), "fit has no box but supports point navigation");
+    check(view.zoomToSelection({200, 125, 400, 250}) && near(view.topLeft(), {-400, -200})
+        && matches(view.navigationOutline(area), {50, 31.25, 100, 62.5}), "selected center projected into letterboxed map");
+    drag({25, 0});
+    check(near(view.focus(), {.625, .5}) && near(view.topLeft(), {-600, -200})
+        && matches(view.navigationOutline(area), {75, 31.25, 100, 62.5}), "moving the box right pans the picture left");
+    view.setFocus(2, *view.navigationFocus(area, {160, 62.5}));
+    check(!view.navigationFocus(area, {160, 2}) && !view.navigationFocus({}, {0, 0})
+        && near(view.topLeft(), {-880, -200}) && matches(view.navigationOutline(area), {110, 31.25, 90, 62.5}),
+        "ignore black bars and project the actual intersection");
+    drag({});
+    check(near(view.focus(), {.8, .5}), "a stationary press inside a clipped box never adopts the box center");
+    drag({-5, 2.25});
+    check(near(view.focus(), {.775, .52}), "off-center grab retains its offset in both axes");
+    view.setFocus(8, {.5, .5});
+    drag({1e6, 1e6});
+    check(view.focus().x() > 1 && view.focus().y() > 1
+        && matches(view.navigationOutline(area), {199.5, 118.25, .5, .5}), "half-pixel corner when focus is outside");
+    drag({-1, -1});
+    check(matches(view.navigationOutline(area), {198.5, 117.25, 1.5, 1.5}), "reverse as soon as the pointer moves back");
+    view.setFocus(.1, {.5, .5});
+    check(view.navigationOutline(area).isEmpty(), "all pixels visible below fit");
+    drag({-1e6, -1e6});
+    check(matches(view.navigationOutline(area), {0, 6.25, 40, 40}), "small picture partly outside the top left");
+
+    const auto offset = area.translated(12.5, 3.25);
+    view.setSizes({800, 500}, {1080, 1920});
+    const auto rotated = ViewGeometry::rotatedFocus({.8, .5}, 90);
+    view.setFocus(2, rotated);
+    check(near(rotated, {.5, .8}) && matches(view.navigationPicture(offset), {77.34375, 3.25, 70.3125, 125})
+        && matches(view.navigationOutline(offset), {77.34375, 72, 70.3125, 56.25})
+        && !view.navigationFocus(offset, {12.5, 54}), "portrait projection excludes side bars in an inset map");
+    for (const auto angle : {0, 90, 180, 270}) {
+        const auto point = ViewGeometry::rotatedFocus({1.1, -.2}, angle);
+        check(near(ViewGeometry::rotatedFocus(point, -angle), {1.1, -.2}), "rotation round trip outside the picture");
+    }
+    // 720 x 576 with sample aspect ratio 16:15 is displayed as 768 x 576.
+    view.setSizes({800, 500}, {768, 576});
+    view.setFocus(1, {.5, .5});
+    check(matches(view.navigationPicture(area), {100.0 / 6, 0, 1000.0 / 6, 125})
+        && near(view.navigationFocus(area, {50, 62.5}).value(), {.2, .5}), "non-square pixels use the display aspect");
+    view.setSizes({1070, 129}, {25, 7838});
+    view.setFocus(1, {.5, .5});
+    check(view.navigationOutline(area).isEmpty(), "subpixel fit remains unmarked");
+    view.moveTo({1070, 50});
+    const auto strip = view.navigationOutline(area);
+    check(strip.width() > 0 && strip.width() < .2 && near(strip.topLeft(), view.navigationPicture(area).topLeft()),
+          "the thinnest visible strip retains fractional precision");
+}
+
 void restoredPixelEdges()
 {
     ViewGeometry view;
@@ -98,6 +163,7 @@ void runChecks(const QDir &)
 {
     selectionBounds();
     fullViewBounds();
+    navigationBounds();
     restoredPixelEdges();
     ViewGeometry geometry;
     geometry.setSizes({800, 500}, {1920, 1080});

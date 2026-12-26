@@ -39,16 +39,6 @@ std::unique_ptr<QOpenGLFramebufferObject> createVideoBuffer(QSize pixels)
     return std::make_unique<QOpenGLFramebufferObject>(pixels, format);
 }
 
-QPointF rotatedFocus(QPointF point, int degrees)
-{
-    switch ((degrees % 360 + 360) % 360) {
-    case 90: return {1 - point.y(), point.x()};
-    case 180: return {1 - point.x(), 1 - point.y()};
-    case 270: return {point.y(), 1 - point.x()};
-    default: return point;
-    }
-}
-
 } // namespace
 
 VideoWidget::VideoWidget(mpv_handle *handle, QWidget *parent)
@@ -86,7 +76,7 @@ void VideoWidget::setVideoSize(QSize displaySize, int rotation)
     displaySize_ = displaySize;
     bufferHasFrame_ = false;
     view_.setSizes(size(), displaySize_);
-    if (rotationChanged) view_.setFocus(view_.scale(), rotatedFocus(focus, rotation_));
+    if (rotationChanged) view_.setFocus(view_.scale(), ViewGeometry::rotatedFocus(focus, rotation_));
     if (displaySize_.isEmpty()) {
         hasFrame_ = false;
         selectionUndo_.reset();
@@ -114,7 +104,7 @@ void VideoWidget::setVideoTransform(std::optional<quint64> version)
 
 QPointF VideoWidget::viewFocus() const
 {
-    return rotatedFocus(view_.focus(), -rotation_);
+    return ViewGeometry::rotatedFocus(view_.focus(), -rotation_);
 }
 
 VideoWidget::Framing VideoWidget::framing() const
@@ -127,7 +117,7 @@ void VideoWidget::restoreView(double scale, QPointF focus)
 {
     if (fitOnly_) return;
     cancelGestures();
-    view_.setFocus(scale, rotatedFocus(focus, rotation_));
+    view_.setFocus(scale, ViewGeometry::rotatedFocus(focus, rotation_));
     emit viewChanged();
     update();
 }
@@ -473,7 +463,7 @@ ViewGeometry VideoWidget::viewBeforePreview() const
 {
     auto savedView = view_;
     const auto &saved = fullViewPreview_->saved;
-    savedView.setFocus(saved.scale, rotatedFocus(saved.focus, rotation_));
+    savedView.setFocus(saved.scale, ViewGeometry::rotatedFocus(saved.focus, rotation_));
     return savedView;
 }
 
