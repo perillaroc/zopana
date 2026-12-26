@@ -39,6 +39,8 @@ public:
     void restoreView(double scale, QPointF focus);
     bool selectingZoom() const { return selectingZoom_; }
     void setSelectingZoom(bool active);
+    bool canUndoSelection() const { return selectionUndo_.has_value(); }
+    void undoSelection();
     bool beginFullViewPreview(FullViewInput input);
     void endFullViewPreview(FullViewInput input);
     void cancelFullViewPreview();
@@ -110,11 +112,15 @@ private:
     QSize displaySize_;
     int rotation_ = 0;
     ViewGeometry view_;
-    struct FullViewPreview {
-        FullViewInput input;
+    struct SavedView {
         double scale;
         QPointF focus;
     };
+    struct FullViewPreview {
+        FullViewInput input;
+        SavedView saved;
+    };
+    std::optional<SavedView> selectionUndo_;
     std::optional<FullViewPreview> fullViewPreview_;
     ViewGeometry zoomStart_;
     QTimer zoomTimer_;

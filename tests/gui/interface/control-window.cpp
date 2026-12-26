@@ -553,19 +553,38 @@ private:
             && near(video_->zoomScale(), 2, .01) && (video_->viewFocus() - QPointF(.5, .75)).manhattanLength() < .005,
             "release centers the left half of the rotated picture once, excluding the margin");
         require(video_->grabFramebuffer().save(output_.filePath("selected.png")), "save the selected detail");
-        video_->setZoomScale(8);
-        const auto oldFocus = video_->viewFocus();
+        const auto first = video_->framing();
+        const auto firstFocus = video_->viewFocus();
         const auto selectAround = [&](QPoint point) {
             select->trigger();
             QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, point + QPoint(25, 20));
             QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, point - QPoint(25, 20));
         };
+        selectAround(center);
+        require(video_->zoomScale() == 8 && video_->canUndoSelection(), "a second selection replaces the undo target");
+        require(video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "temporarily inspect the whole frame");
+        video_->cancelFullViewPreview();
+        select->trigger();
+        QTest::mouseClick(video_, Qt::LeftButton);
+        select->trigger();
+        video_->cancelInput();
+        selectAround(center);
+        video_->undoSelection();
+        require(!video_->canUndoSelection() && video_->framing() == first && video_->viewFocus() == firstFocus,
+                "undo returns to the first detail after preview, cancellation, a click and a no-op");
+        video_->undoSelection();
+        require(video_->framing() == first, "there is no second undo");
+        video_->setZoomScale(8);
+        const auto oldFocus = video_->viewFocus();
         selectAround(center + QPoint(40, -35));
         require(video_->zoomScale() == 8 && video_->viewFocus() != oldFocus, "at 8x a reverse selection recenters");
         changes.clear();
         selectAround(center);
         require(changes.isEmpty() && player_.paused() && near(player_.position(), time, .001),
                 "a centered selection at 8x leaves the view and paused frame untouched");
+        video_->undoSelection();
+        require(video_->zoomScale() == 8 && video_->viewFocus() == oldFocus && !video_->canUndoSelection(),
+                "undo also restores a same-scale recentering at 8x");
         video_->resetView();
     }
 

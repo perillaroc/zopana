@@ -120,7 +120,7 @@ bool VideoWidget::beginFullViewPreview(FullViewInput input)
 {
     if (fullViewPreview_ || dragTarget_ == DragTarget::Selection
         || !videoTransform_ || !canCaptureTransform(*videoTransform_)) return false;
-    fullViewPreview_ = FullViewPreview{input, zoomScale(), viewFocus()};
+    fullViewPreview_ = FullViewPreview{input, {zoomScale(), viewFocus()}};
     restoreView(1, {0.5, 0.5});
     return true;
 }
@@ -138,7 +138,7 @@ void VideoWidget::endFullViewPreview(FullViewInput input)
 void VideoWidget::cancelFullViewPreview()
 {
     if (!fullViewPreview_) return;
-    const auto saved = *fullViewPreview_;
+    const auto saved = fullViewPreview_->saved;
     fullViewPreview_.reset();
     restoreView(saved.scale, saved.focus);
 }
@@ -368,11 +368,22 @@ void VideoWidget::finishSelection(QPointF position)
     if (!next.zoomToSelection({dragPosition_, position})) return;
     const QSize pixels = size() * devicePixelRatioF();
     if (pictureBounds(pixels, next) == pictureBounds(pixels, view_)) return;
-    const double previous = view_.scale();
+    selectionUndo_ = SavedView{zoomScale(), viewFocus()};
     view_ = next;
-    if (previous != view_.scale()) emit zoomChanged(view_.scale());
+    if (selectionUndo_->scale != view_.scale()) emit zoomChanged(view_.scale());
     emit viewChanged();
     update();
+}
+
+void VideoWidget::undoSelection()
+{
+    if (!selectionUndo_ || !videoTransform_ || !canCaptureTransform(*videoTransform_)) return;
+    cancelFullViewPreview();
+    const auto saved = *selectionUndo_;
+    selectionUndo_.reset();
+    const double previous = zoomScale();
+    restoreView(saved.scale, saved.focus);
+    if (previous != zoomScale()) emit zoomChanged(zoomScale());
 }
 
 void VideoWidget::dragTo(QPointF position)
@@ -386,7 +397,8 @@ void VideoWidget::dragTo(QPointF position)
 ViewGeometry VideoWidget::viewBeforePreview() const
 {
     auto savedView = view_;
-    savedView.setFocus(fullViewPreview_->scale, rotatedFocus(fullViewPreview_->focus, rotation_));
+    const auto &saved = fullViewPreview_->saved;
+    savedView.setFocus(saved.scale, rotatedFocus(saved.focus, rotation_));
     return savedView;
 }
 
