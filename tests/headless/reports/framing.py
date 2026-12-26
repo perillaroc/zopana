@@ -86,6 +86,30 @@ class FramingEvidence(unittest.TestCase):
             group = bench['compare'](root)['cases']['4k-open']
             self.assertEqual(group['baseline']['summary']['dragIntervalsUs']['n'], 237)
             self.assertEqual(group['candidateMinusBaselineUs']['previewUs'], [0, 0, 0])
+            self.assertEqual(group['maxAbsoluteDifferenceUs']['firstZoomUs'], 0)
+            meta_path = root / 'candidate-2/environment.json'
+            original = meta_path.read_text(encoding='utf-8')
+            for field in ('desktopMode', 'grid.mp4', 'motion-4k.mp4', 'libmpv-2.dll', 'processors',
+                          'qtLibraries', 'missing', 'duplicate', 'player', 'binary'):
+                meta = json.loads(original)
+                if field == 'desktopMode':
+                    meta.update(testDesktop='ZopanaTests-1', desktopMode='background')
+                elif field == 'missing':
+                    meta['inputs'].pop(0)
+                elif field == 'duplicate':
+                    meta['inputs'].append(meta['inputs'][0])
+                elif field == 'binary':
+                    meta['inputs'][-1]['sha256'] = 'different'
+                elif field == 'player':
+                    meta['playerSha256'] = 'different'
+                elif field in ('processors', 'qtLibraries'):
+                    meta[field] = ['different']
+                else:
+                    next(item for item in meta['inputs'] if item['name'] == field)['sha256'] = 'different'
+                meta_path.write_text(json.dumps(meta), encoding='utf-8')
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    bench['compare'](root)
+            meta_path.write_text(original, encoding='utf-8')
             path = root / 'candidate-2/grid-open/results.json'
             for key in ('recorded', 'devicePixelRatio', 'trace'):
                 data = recording('grid-open')

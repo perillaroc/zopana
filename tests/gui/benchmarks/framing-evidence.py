@@ -139,7 +139,7 @@ def aggregate(runs, pooled):
 
 def records(root, roles, metadata):
     hashes, revisions, fixtures, environment = {}, {}, {}, {}
-    trajectories = {}
+    trajectories, players = {}, {}
     previous = None
     for n in range(1, 4):
         for role in (roles if n % 2 else roles[::-1]):
@@ -151,27 +151,38 @@ def records(root, roles, metadata):
             check(previous is None or timestamp > previous, f'{folder}: unexpected run order')
             previous = timestamp
             files = {item['name']: item['sha256'] for item in meta['inputs']}
+            check(len(meta['inputs']) == len(files) and all(files.values()), f'{folder}: missing or duplicate input hash')
+            check('zopana_framing_trace.exe' in files, f'{folder}: missing benchmark binary')
             binary = files.pop('zopana_framing_trace.exe')
+            player = meta.get('playerSha256')
+            check(player == players.setdefault(role, player), f'{folder}: player changed between runs')
             check(binary == hashes.setdefault(role, binary), f'{folder}: binary changed between runs')
             check(meta['revision'] == revisions.setdefault(role, meta['revision']), f'{folder}: inconsistent revision')
-            check(set(files) == {'grid.mp4', 'motion-4k.mp4', 'libmpv-2.dll'}, 'incomplete input hashes')
+            check(set(files) == {'grid.mp4', 'motion-4k.mp4', 'libmpv-2.dll'}, f'{folder}: incomplete input hashes')
             if not fixtures:
                 fixtures = files
-            check(files == fixtures, f'{folder}: different fixture or libmpv DLL')
+            for name, sha in files.items():
+                check(sha == fixtures[name], f'{folder}: different input {name}')
+            mode = 'background' if meta.get('testDesktop') else 'foreground'
+            check(meta.get('desktopMode', mode) == mode, f'{folder}: desktop marker mismatch')
             for case in CASES:
                 path = folder / case / 'results.json'
                 data = load(path)
                 config = {k: data[k] for k in CONFIG}
                 config['graphics'] = meta['graphics']
                 config['hasStageTiming'] = 'stagesUs' in data['trace']
-                config['desktopMode'] = 'background' if meta.get('testDesktop') else 'unmarked'
+                config['desktopMode'] = mode if 'desktopMode' in meta or mode == 'background' else 'unmarked'
+                for key in ('processors', 'qtLibraries'):
+                    config[key] = meta.get(key)
                 if not environment:
                     environment = config
-                check(config == environment, f'{path}: environment mismatch')
+                for key, value in config.items():
+                    check(value == environment[key], f'{path}: environment mismatch for {key}')
                 trajectory = [row[1:] for row in data['trace']['inputs']]
                 check(trajectory == trajectories.setdefault(case, trajectory), f'{path}: different input path')
                 yield case, role, path, data
-    metadata.update(revisions=revisions, executables=hashes, inputs=fixtures, environment=environment)
+    metadata.update(revisions=revisions, executables=hashes, players=players, inputs=fixtures,
+                    environment=environment, trajectories=trajectories)
 
 
 def selections(root):
@@ -210,6 +221,9 @@ def compare(root):
         for stat in ('median', 'p95', 'max'):
             group['candidateMinusBaselineUs']['drag_' + stat] = [
                 new['dragIntervalsUs'][stat] - old['dragIntervalsUs'][stat] for old, new in pairs]
+        group['medianDifferenceUs'] = {key: median(values) for key, values in group['candidateMinusBaselineUs'].items()}
+        group['maxAbsoluteDifferenceUs'] = {key: max(map(abs, values))
+                                            for key, values in group['candidateMinusBaselineUs'].items()}
         cases[case] = group
     report['cases'] = cases
     return report

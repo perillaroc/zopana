@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)] [string]$CandidateRevision,
     [Parameter(Mandatory)] [string]$FixtureDir,
     [Parameter(Mandatory)] [string]$ReportDir,
+    [switch]$SelfCompare,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
 )
 
@@ -17,9 +18,11 @@ foreach ($path in $builds.Values) {
         throw "Build zopana_framing_trace first in $path"
     }
 }
-if ((Resolve-Path -LiteralPath $BaselineBuild).Path -eq (Resolve-Path -LiteralPath $CandidateBuild).Path) {
-    throw 'Keep the two executables in separate build directories.'
+$sameBuild = (Resolve-Path -LiteralPath $BaselineBuild).Path -eq (Resolve-Path -LiteralPath $CandidateBuild).Path
+if ($SelfCompare -and (!$sameBuild -or $BaselineRevision -ne $CandidateRevision)) {
+    throw 'Self-comparison requires one build and one revision.'
 }
+if (!$SelfCompare -and $sameBuild) { throw 'Use -SelfCompare to measure variation within a single build.' }
 $root = (New-Item -ItemType Directory -Path $ReportDir).FullName
 $variables = 'PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_SCALE_FACTOR_ROUNDING_POLICY', 'QT_SCALE_FACTOR'
 $saved = @{}

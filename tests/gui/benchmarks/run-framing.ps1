@@ -27,6 +27,12 @@ $inputs = foreach ($path in $exe, "$build/libmpv-2.dll", "$fixtures/grid.mp4", "
 [ordered]@{
     revision = $Revision
     testDesktop = $env:ZOPANA_TEST_DESKTOP
+    desktopMode = if ($env:ZOPANA_TEST_DESKTOP) { 'background' } else { 'foreground' }
+    processors = @(Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
+    playerSha256 = (Get-FileHash -LiteralPath "$build/zopana.exe").Hash
+    qtLibraries = @(foreach ($name in 'Core', 'Gui', 'Widgets', 'OpenGL', 'OpenGLWidgets', 'Test') {
+        [ordered]@{ name = "Qt6$name.dll"; sha256 = (Get-FileHash -LiteralPath "$QtRoot/bin/Qt6$name.dll").Hash }
+    })
     time = (Get-Date).ToString('o')
     inputs = $inputs
     graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentRefreshRate)

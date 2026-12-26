@@ -32,6 +32,8 @@ cmake --build $build --target zopana_framing_trace
 
 在独立的 [Windows 后台桌面](../../README.md#windows-后台桌面)上运行时，将首行的 `& ./tests/gui/benchmarks/compare-framing.ps1` 换成 `python tests/gui/run-background.py compare --`。两版本的所有运行会在同一个测试桌面内串行完成。单次 `run-framing.ps1` 同理换成 `python tests/gui/run-background.py framing --`。后台入口会把独立桌面名写入 `environment.json` 的 `testDesktop` 字段。汇总会拒绝混有后台标记和未标记的报告。旧报告需要手工核对实际使用的桌面。
 
+测量同一版本的自然波动时，使用同一构建目录和提交并指定 `-SelfCompare`。保存该目录的 Release 二进制和源码，单独记录播放器与探针的版本。`environment.json` 还记录处理器、桌面模式、播放器及 Qt 库的 SHA-256。不同组的驱动、库、素材和输入轨迹必须一致。`medianDifferenceUs` 和 `maxAbsoluteDifferenceUs` 分别给出同轮差的中位数和最大绝对值。若候选的同一指标在至少两轮变慢且各自超出同版最大绝对差，另开一批复查。该规则不替代测试断言。
+
 脚本按旧新、新旧、旧新的顺序串行测三轮，共 24 份记录。也可用 `python ./tests/gui/benchmarks/framing-evidence.py "$build/reports/framing-pairs"` 重新汇总。程序核对运行顺序、构建与素材哈希、屏幕与渲染环境、输入轨迹、有效交换时间和恢复的取景。若有差异，先检查原始报告。
 
 `comparison.json` 按样片和 F7 状态分组，`runs` 保留逐轮数据，`candidateMinusBaselineUs` 给出同轮差值。首次变化、缩放结束、全图和恢复响应各取三轮中位数。拖动合并三轮的有效交换间隔，P95 取从小到大第 ⌈0.95 × 样本数⌉ 项。两类丢帧分别求和，私有字节变化取中位数，任一轮计数缺失或重置时对应结果为 `null`。
