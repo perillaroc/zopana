@@ -23,6 +23,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QPushButton>
@@ -586,7 +587,7 @@ struct Probe
         video->resetView();
     }
 
-    void referenceComparison()
+    void referenceComparison(bool verifyClipboard)
     {
         auto *captures = main.findChild<CaptureService *>();
         auto *pin = actions->get(Id::PinReferenceFrame);
@@ -615,12 +616,15 @@ struct Probe
         openVideo(evidence.filePath("marker.mkv"));
         actions->get(Id::RotateNext)->trigger();
         check(until([&] { return player.videoRotation() == 90 && pin->isEnabled(); }), "the rotated video can be pinned");
+        const auto rgb = [](const QImage &image) { return image.convertToFormat(QImage::Format_RGB32); };
+        const auto viewport = [&] { return rgb(captures->viewportImage()); };
+        video->resetView();
+        prime(1.04);
+        const auto fit = viewport();
         video->restoreView(8, {.505, .46});
         prime(.96);
         player.seek(1);
         at(1, "seek to the green marker and establish an undo point");
-        const auto rgb = [](const QImage &image) { return image.convertToFormat(QImage::Format_RGB32); };
-        const auto viewport = [&] { return rgb(captures->viewportImage()); };
         const auto green = viewport();
         check(greenMarker(green).isValid() && green.size() == video->framing().viewportPixels
             && video->zoomScale() == 8 && player.canUndoSeek(), "the 90-degree 8× crop contains the green marker");
@@ -653,13 +657,18 @@ struct Probe
         // Keep testing the reference lifecycle even if the desktop denies clipboard access.
         QStringList clipboardFailures;
         const auto checkOutputs = [&](const QImage &expected, const QString &name, const QString &time) {
-            QTest::mouseClick(control->findChild<QToolButton *>("controlCopyViewport"), Qt::LeftButton);
-            const auto clipboard = rgb(QApplication::clipboard()->image());
+            check(!expected.isNull() && viewport() == expected, "the image supplied to Copy matches the expected pixels");
             QString file;
             const auto screenshot = rgb(capture(Id::CaptureViewport, &file));
             check(screenshot == expected && QFileInfo(file).fileName().contains('-' + time + "s-viewport-"),
                 "viewport PNG matches the shown frame, with its time in the filename");
             check(QFile::copy(file, evidence.filePath(name + "-viewport.png")), "retain viewport PNG");
+            if (!verifyClipboard) return;
+            if (video->selectingZoom() || video->fullViewPreviewActive())
+                actions->get(Id::CopyViewport)->trigger();
+            else
+                QTest::mouseClick(control->findChild<QToolButton *>("controlCopyViewport"), Qt::LeftButton);
+            const auto clipboard = rgb(QApplication::clipboard()->image());
             if (clipboard.isNull()) clipboardFailures << name + " (no image)";
             else {
                 check(clipboard.save(evidence.filePath(name + "-clipboard.png")), "retain clipboard PNG");
@@ -678,6 +687,29 @@ struct Probe
         check(capture(Id::CaptureSource) == liveSource && liveSource.size() == QSize(360, 640),
             "the full-frame screenshot still comes from the current live frame");
 
+        auto *outline = main.findChild<QWidget *>("viewOutline");
+        const auto start = video->rect().center();
+        const auto end = start + QPoint(120, 90);
+        const auto beginSelection = [&] {
+            activate(main);
+            actions->get(Id::ZoomToSelection)->trigger();
+            QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, start);
+            QMouseEvent move(QEvent::MouseMove, end, video->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(video, &move);
+            check(outline->isVisible() && video->selectingZoom() && captures->hasReference(),
+                "dragging an outline preserves the pinned frame");
+        };
+        beginSelection();
+        check(visible() && main.grab().save(evidence.filePath("selection-on-reference.png")),
+            "the reference and selection are visible together");
+        checkOutputs(green, "selected-reference", "1.000");
+        check(capture(Id::CaptureSource) == liveSource && outline->isVisible(),
+            "a selection on a reference does not affect the current full-frame PNG");
+        QTest::keyClick(video, Qt::Key_Escape);
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+        check(!outline->isVisible() && visible() && viewport() == green,
+            "canceling a selection leaves the pinned frame on screen");
+        activate(*control);
         QTest::mouseClick(control->findChild<QToolButton *>("controlReferenceFrameBackward"), Qt::LeftButton);
         check(!visible() && toggle->isEnabled(), "the framing-tab backward step also returns to live");
         at(1, "backward step returns to the original green frame");
@@ -704,6 +736,9 @@ struct Probe
         auto *hold = control->findChild<QToolButton *>("controlFullView");
         QTest::mousePress(hold, Qt::LeftButton);
         check(!visible() && !toggle->isEnabled() && video->zoomScale() == 1, "hold to fit starts from live video");
+        checkOutputs(fit, "full-preview", "1.040");
+        check(outline->isVisible() && capture(Id::CaptureSource) == liveSource && video->fullViewPreviewActive(),
+            "the preview outline is absent from both kinds of PNG");
         QTest::mouseRelease(hold, Qt::LeftButton);
         check(!visible() && toggle->isEnabled() && video->zoomScale() == 8,
             "releasing hold to fit restores the crop and keeps the reference");
@@ -711,6 +746,25 @@ struct Probe
         video->restoreView(video->zoomScale(), video->viewFocus());
         check(visible() && viewport() == blue, "an unchanged view preserves the pinned reference");
 
+        toggle->trigger();
+        const auto crop = video->framing();
+        beginSelection();
+        checkOutputs(blue, "selected-live", "1.040");
+        check(outline->isVisible() && viewport() == blue && video->framing() == crop,
+            "capturing the live selection excludes the visible outline");
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+        check(noReference() && !outline->isVisible() && video->framing() != crop && video->canUndoSelection(),
+            "committing a new crop invalidates the pinned frame");
+        const auto selected = viewport();
+        check(selected != blue, "the committed crop moves the marker");
+        checkOutputs(selected, "committed", "1.040");
+        check(capture(Id::CaptureSource) == liveSource, "selection changes only the viewport PNG");
+        actions->get(Id::UndoSelection)->trigger();
+        check(noReference() && video->framing() == crop && viewport() == blue && !video->canUndoSelection(),
+            "selection undo restores the pixels without resurrecting the reference");
+        pin->trigger();
+        toggle->trigger();
+        check(visible() && viewport() == blue, "explicit repinning works after selection undo");
         player.setPaused(false);
         check(until([&] { return !player.paused() && player.position() > 1.16; }) && visible() && viewport() == blue,
             "live playback advances while the pinned frame remains visible");
@@ -768,6 +822,7 @@ struct Probe
         pinAndShow();
         player.stop();
         check(noReference() && !pin->isEnabled(), "stopping releases the reference and disables the controls");
+        if (!verifyClipboard) return;
         if (!clipboardFailures.isEmpty())
             std::fprintf(stderr, "Clipboard failures: %s\n", qPrintable(clipboardFailures.join(", ")));
         check(clipboardFailures.isEmpty(), "clipboard matches both live and reference frames");
@@ -992,7 +1047,7 @@ int main(int argc, char **argv)
     app.setApplicationName("zopana");
     std::setlocale(LC_NUMERIC, "C");
     const auto args = app.arguments();
-    const bool reference = args.size() == 4 && args[3] == "--reference";
+    const bool reference = args.size() == 4 && (args[3] == "--reference" || args[3] == "--reference-images");
     const bool renderTimeout = args.size() == 4 && args[3] == "--render-timeout";
     const bool slowSettings = args.size() == 4 && args[3] == "--slow-settings";
     const bool readSettings = args.size() == 4 && args[3] == "--read-slow-settings";
@@ -1014,7 +1069,7 @@ int main(int argc, char **argv)
             return 0;
         }
         if (reference) {
-            probe.referenceComparison();
+            probe.referenceComparison(args[3] == "--reference");
             return 0;
         }
         probe.bindShortcut();

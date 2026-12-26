@@ -4,13 +4,14 @@ param(
     [Parameter(Mandatory)] [string]$FixtureDir,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
     [switch]$Reference,
+    [switch]$ReferenceImages,
     [switch]$Study,
     [switch]$RenderTimeout,
     [switch]$SlowSettings
 )
 
 $ErrorActionPreference = 'Stop'
-if (([int]$Reference.IsPresent + [int]$Study.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
+if (([int]$Reference.IsPresent + [int]$ReferenceImages.IsPresent + [int]$Study.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
     throw 'Choose one focused frame-step mode.'
 }
 $buildPath = (Resolve-Path -LiteralPath $BuildDir).Path
@@ -51,6 +52,7 @@ try {
     $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
     $probeArgs = @($fixtures, $runPath)
     if ($Reference) { $probeArgs += '--reference' }
+    if ($ReferenceImages) { $probeArgs += '--reference-images' }
     if ($Study) { $probeArgs += '--study' }
     if ($RenderTimeout) { $probeArgs += '--render-timeout' }
     if ($SlowSettings) { $probeArgs += '--slow-settings' }
@@ -63,6 +65,8 @@ try {
     $environment = (Select-String -LiteralPath $log -Pattern '^Qt ').Line
     if ($Reference) {
         Write-Output "PASS reference comparison ($checks checks, $environment)"
+    } elseif ($ReferenceImages) {
+        Write-Output "PASS reference images without clipboard access ($checks checks, $environment)"
     } elseif ($RenderTimeout) {
         Write-Output "PASS render timeout recovery ($checks checks, $environment)"
         Select-String -LiteralPath $log -Pattern '^4K render stall ' | ForEach-Object Line

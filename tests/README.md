@@ -41,6 +41,8 @@ ctest --test-dir $build -L gui -j 1 --output-on-failure
 
 `gui.interface.topmost` 在 100%、125%、150% 缩放下检查顶栏四种置顶图标、播放与暂停、窗口焦点、最大化与沉浸式全屏切换、Windows 实际置顶状态和模式保存。`gui.settings.restart` 和 `gui.settings.fullscreen_restart` 检查关闭窗口后重启能否恢复全屏置顶模式。
 
+`gui.playback.reference_images` 在同一段标记视频中核对固定参考帧、取消框选、提交、撤销和临时全图预览。它比较完整画面 PNG、当前取景 PNG 和传给复制动作的像素，不访问系统剪贴板。`gui.playback.reference_frame` 还会把图像写入系统剪贴板并读回。桌面拒绝访问时，单独记录该项和两个 `gui.interface.clipboard_*` 用例，在具备剪贴板权限的会话中复测。
+
 合成素材共用工作区 `test-media/`。新工作区可在空目录依次生成下列四个素材库，已有库可直接复用。
 
 ```powershell
