@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../probe-report.ps1"
 $buildPath = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixturePath = (Resolve-Path -LiteralPath $FixtureDir).Path
 $exe = (Resolve-Path -LiteralPath "$buildPath/zopana_playback_preferences.exe").Path
@@ -33,14 +34,12 @@ try {
         $profilePath = Join-Path $runPath "dpr-$percent"
         foreach ($mode in 'write', 'read') {
             $log = Join-Path $runPath "dpr-$percent-$mode.log"
-            & $exe $mode $mediaPath $profilePath 2>&1 | Out-File -LiteralPath $log -Encoding utf8
-            if ($LASTEXITCODE) {
-                Get-Content -LiteralPath $log -Tail 30 -Encoding utf8
-                throw "P01 $percent $mode failed ($LASTEXITCODE)"
+            $files = if ($mode -eq 'write') {
+                "$profilePath/config/settings.ini", "$profilePath/view-before.png"
+            } else {
+                "$profilePath/view-after.png", "$profilePath/view-portrait.png"
             }
-            $checks = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
-            $environment = (Select-String -LiteralPath $log -Pattern '^Qt ').Line
-            Write-Output "PASS $percent $mode ($checks checks, $environment)"
+            Invoke-CheckedProbe $exe @($mode, $mediaPath, $profilePath) $mode $log -RequiredFiles $files
             if ($mode -eq 'write') {
                 Copy-Item -LiteralPath "$profilePath/config/settings.ini" -Destination "$profilePath/saved-before-restart.ini"
             }

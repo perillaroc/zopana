@@ -1043,9 +1043,17 @@ int main(int argc, char **argv)
         report["failure"] = QString::fromUtf8(error.what());
         std::fprintf(stderr,"%s\n",error.what());
     }
+    const bool restart = args.value(4) == "--read";
+    const auto run = qgetenv("ZOPANA_PROBE_RUN");
+    const char *stage = restart ? "restart" : "rotation";
     report["passed"] = passed;
-    QFile evidence(output.filePath(args.value(4) == "--read" ? "restart.json" : "results.json"));
-    if (!evidence.open(QIODevice::WriteOnly)) return 2;
-    evidence.write(QJsonDocument(report).toJson());
-    return passed ? 0 : 1;
+    report["stage"] = stage;
+    report["run"] = QString::fromLatin1(run);
+    QFile evidence(output.filePath(restart ? "restart.json" : "results.json"));
+    const auto json = QJsonDocument(report).toJson();
+    if (!evidence.open(QIODevice::WriteOnly) || evidence.write(json) != json.size() || !evidence.flush()) return 2;
+    evidence.close();
+    if (!passed) return 1;
+    std::printf("COMPLETE %s %s\n", stage, run.constData());
+    return 0;
 }
