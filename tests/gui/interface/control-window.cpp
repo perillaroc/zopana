@@ -592,6 +592,21 @@ private:
             require(scale < 1 ? rect.isEmpty() && !outline->isVisible()
                     : outline->isVisible() && near(rect.width(), 16 / scale, .001) && near(rect.height(), 16 / scale, .001),
                 "hide a complete picture or project only the remaining 16-DIP corner");
+            if (scale == 8) {
+                const auto ink = outline->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+                const auto pixels = QTransform::fromScale(ink.devicePixelRatio(), ink.devicePixelRatio());
+                const auto visible = pixels.mapRect(rect).toAlignedRect().adjusted(-2, -2, 2, 2).intersected(ink.rect());
+                const auto white = [&] {
+                    for (int y = visible.top(); y <= visible.bottom(); ++y) {
+                        for (int x = visible.left(); x <= visible.right(); ++x) {
+                            const auto pixel = ink.pixel(x, y);
+                            if (qAlpha(pixel) && qRed(pixel) > 240 && qGreen(pixel) > 240 && qBlue(pixel) > 240) return true;
+                        }
+                    }
+                    return false;
+                };
+                require(white() && ink.save(output_.filePath("outline-corner.png")), "a two-DIP corner still has a white stroke");
+            }
             video_->cancelFullViewPreview();
             require(!outline->isVisible() && previous == video_->framing(), "release restores even an off-screen center");
         }

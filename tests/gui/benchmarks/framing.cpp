@@ -122,6 +122,32 @@ QJsonObject resources(Player &player)
     return values;
 }
 
+// Measure delivery through the real QWidget paint handlers, including painter
+// teardown. Only the preview study suppresses paint or disconnects the overlay.
+class PreviewApplication final : public QApplication
+{
+public:
+    using QApplication::QApplication;
+    QWidget *video = nullptr;
+    QWidget *outline = nullptr;
+    bool skipOutline = false;
+    qint64 outlineNs = 0, videoNs = 0;
+    int paints = 0;
+
+    bool notify(QObject *receiver, QEvent *event) override
+    {
+        if (event->type() != QEvent::Paint || (receiver != video && receiver != outline))
+            return QApplication::notify(receiver, event);
+        const bool overlay = receiver == outline;
+        if (overlay) ++paints;
+        QElapsedTimer clock;
+        clock.start();
+        const bool handled = (overlay && skipOutline) || QApplication::notify(receiver, event);
+        (overlay ? outlineNs : videoNs) += clock.nsecsElapsed();
+        return handled;
+    }
+};
+
 class OutlinePaints final : public QObject
 {
 public:
@@ -214,6 +240,53 @@ public:
                 {"firstOutlinePaintUs", paints.times.first().toInteger() - inputs_[1].us},
                 {"releaseToSwapUs", changes_.first().us - inputs_.last().us},
                 {"undoToSwapUs", changes_.last().us - undoAt}};
+    }
+
+    QJsonObject previews(PreviewApplication &app, const QString &mode, const QDir &out)
+    {
+        auto *outline = video_.window()->findChild<QWidget *>("viewOutline");
+        require(outline && !outline->isVisible(), "unexpected initial outline");
+        if (mode == "hidden") QObject::disconnect(&video_, nullptr, outline, nullptr);
+        app.skipOutline = mode == "skip";
+        video_.restoreView(8, {.39, .58});
+        waitForView();
+        const auto crop = shown_;
+        const auto before = video_.grabFramebuffer();
+        require(!before.isNull() && before.save(out.filePath("before.png")), "cannot save initial crop");
+        app.video = &video_;
+        app.outline = outline;
+        const auto phase = [&](bool entering) {
+            app.videoNs = app.outlineNs = app.paints = 0;
+            const auto start = us();
+            if (entering) require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "cannot preview");
+            else video_.cancelFullViewPreview();
+            const auto returned = us();
+            waitForView();
+            const auto &change = changes_.last();
+            require(change.paint >= start && change.us >= change.paint, "missing target paint");
+            require(entering ? shown_.scale == 1 : shown_ == crop, "wrong preview state");
+            require((app.paints > 0) == (entering && mode != "hidden"), "unexpected overlay activity");
+            QJsonObject row{{"returnedUs", returned - start}, {"paintUs", change.paint - start},
+                            {"swapUs", change.us - start}, {"outlinePaints", app.paints},
+                            {"outlineUs", app.outlineNs / 1000.0}, {"videoUs", app.videoNs / 1000.0}};
+            if (change.compose >= change.paint) {
+                row["paintToComposeUs"] = change.compose - change.paint;
+                row["composeToSwapUs"] = change.us - change.compose;
+            }
+            return row;
+        };
+        QJsonArray rounds;
+        for (int i = 0; i <= 10; ++i) {
+            const auto enter = phase(true);
+            dispatchFor(200);
+            const auto release = phase(false);
+            rounds.append(QJsonObject{{"enter", enter}, {"release", release}});
+            dispatchFor(100);
+        }
+        app.video = app.outline = nullptr;
+        const auto after = video_.grabFramebuffer();
+        require(before == after && after.save(out.filePath("after.png")), "restored pixels differ");
+        return {{"previewMode", mode}, {"rounds", rounds}, {"restored", true}};
     }
 
     QJsonObject measure()
@@ -409,7 +482,7 @@ private:
     QTimer timer_;
 };
 
-void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, bool selection, bool record, bool diagnostics)
+void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, bool selection, bool record, bool diagnostics, const QString &preview)
 {
     require(!out.exists() && out.mkpath("."), "use a new output directory");
     SettingsStore settings(out.filePath("config"));
@@ -454,7 +527,10 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
     result["selection"] = selection;
     result["before"] = resources(player);
     result["startPosition"] = player.position();
-    result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video, diagnostics ? &player : nullptr).measure();
+    if (!preview.isEmpty())
+        result["trace"] = Trace(video).previews(*static_cast<PreviewApplication *>(qApp), preview, out);
+    else
+        result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video, diagnostics ? &player : nullptr).measure();
     result["endPosition"] = player.position();
     result["after"] = resources(player);
     if (diagnostics) {
@@ -484,7 +560,7 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
 
 int main(int argc, char **argv)
 {
-    QApplication app(argc, argv);
+    PreviewApplication app(argc, argv);
     SettingsStore::setApplicationIdentity();
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     std::setlocale(LC_NUMERIC, "C");
@@ -492,13 +568,18 @@ int main(int argc, char **argv)
     const auto options = args.mid(5);
     const bool selection = options.contains("--selection"), record = options.contains("--record");
     const bool diagnostics = options.contains("--diagnostics");
+    QString preview;
+    for (const auto &mode : {QString("outline"), QString("skip"), QString("hidden")})
+        if (options.contains("--preview-" + mode)) preview = mode;
     if (args.size() < 5 || (args[3] != "grid" && args[3] != "4k") || (args[4] != "hidden" && args[4] != "open")
-        || (diagnostics && (record || selection)) || options.size() != int(selection) + int(record) + int(diagnostics)) {
-        std::fputs("Usage: zopana_framing_trace FIXTURES NEW_OUTPUT_DIR grid|4k hidden|open [--selection] [--record] | [--diagnostics]\n", stderr);
+        || (!preview.isEmpty() && (args[3] != "grid" || selection || record || diagnostics))
+        || (diagnostics && (record || selection))
+        || options.size() != int(selection) + int(record) + int(diagnostics) + int(!preview.isEmpty())) {
+        std::fputs("Usage: zopana_framing_trace FIXTURES NEW_OUTPUT_DIR grid|4k hidden|open [--selection] [--record] | [--diagnostics] | [--preview-outline|--preview-skip|--preview-hidden]\n", stderr);
         return 2;
     }
     try {
-        run(QDir(args[1]), QDir(args[2]), args[3] == "4k", args[4] == "open", selection, record, diagnostics);
+        run(QDir(args[1]), QDir(args[2]), args[3] == "4k", args[4] == "open", selection, record, diagnostics, preview);
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL %s\n", error.what());
         return 1;

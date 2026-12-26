@@ -35,6 +35,12 @@ cmake --build $build --target zopana_framing_trace
 python tests/gui/benchmarks/framing-diagnostics.py "$build/reports/stalls/candidate-1"
 ```
 
+### 全图轮廓开销
+
+为 `run-framing.ps1` 指定 `-PreviewMode outline`、`skip` 或 `hidden`。各自测试暂停网格、F7 收起和打开。每个进程从同一处 8× 取景开始，首次按住 200 ms，松开 100 ms，再重复十次。每轮校验交换时的取景，结束后逐像素对照初始与最终 PNG。三种模式依次为正常绘制、保留控件显隐但跳过轮廓的绘制事件、仅在测量程序内断开轮廓更新。按三种起始顺序轮换，输出到各自的新目录。
+
+`python tests/gui/benchmarks/framing-diagnostics.py --previews <目录1> <目录2> ...` 分开汇总首次和随后十次的中位数。`outlineUs` 和 `videoUs` 是派发绘制事件的 CPU 耗时，`paintToComposeUs` 从主视频收到绘制到合成通知，`composeToSwapUs` 是合成通知到交换。区间可能重叠。跳过绘制不会跳过控件显隐和窗口合成准备。
+
 ### 修改前后对照
 
 保留两份使用同一版 `framing.cpp` 测量代码构建的目录，分别包含 `zopana_framing_trace.exe` 和 `libmpv-2.dll`。记录每份程序对应的播放器提交和测量代码提交。关闭录屏，保持窗口所在显示器不变。将以下变量换成这两份目录和对应的播放器提交。

@@ -2,6 +2,7 @@
 import argparse
 from bisect import bisect_right
 import json
+from statistics import median
 from pathlib import Path
 
 
@@ -73,8 +74,40 @@ def report(paths):
     return rows
 
 
+def preview_sample(data):
+    trace = data['trace']
+    rounds = trace['rounds']
+    if not data['paused'] or data['startPosition'] != data['endPosition'] or not trace['restored'] or len(rounds) != 11:
+        raise ValueError('Expected 11 complete holds and the same paused crop')
+    result = dict(mode=trace['previewMode'], drops=drops(data['before'], data['after']))
+    for phase in ('enter', 'release'):
+        samples = [row[phase] for row in rounds]
+        expected = phase == 'enter' and result['mode'] != 'hidden'
+        if any(bool(row['outlinePaints']) != expected for row in samples):
+            raise ValueError('Unexpected overlay activity')
+        fields = ('outlineUs', 'videoUs', 'paintToComposeUs', 'composeToSwapUs', 'swapUs')
+        repeated = {}
+        for field in fields:
+            times = [item.get(field) for item in samples[1:]]
+            repeated[field] = None if None in times else median(times)
+        result[phase] = dict(first=samples[0], repeated=repeated)
+    return result
+
+
+def previews(roots):
+    reports = []
+    for root in roots:
+        for panel in ('hidden', 'open'):
+            path = root / ('grid-' + panel) / 'results.json'
+            data = json.loads(path.read_text(encoding='utf-8-sig'))
+            reports.append(dict(path=str(path), panel=panel, **preview_sample(data)))
+    return reports
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', type=Path, nargs='+', help='one or more run-framing -Diagnostics directories')
+    parser.add_argument('--previews', action='store_true', help='summarize -PreviewMode results instead')
     args = parser.parse_args()
-    print(json.dumps(report([root / '4k-hidden/results.json' for root in args.reports]), indent=2))
+    rows = previews(args.reports) if args.previews else report([root / '4k-hidden/results.json' for root in args.reports])
+    print(json.dumps(rows, indent=2))

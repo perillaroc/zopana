@@ -28,6 +28,23 @@ def recording(case='grid-hidden'):
 
 
 class FramingEvidence(unittest.TestCase):
+    def test_preview_repetitions(self):
+        measure = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/framing-diagnostics.py'))
+        data = recording()
+        rounds = [dict(enter=dict(outlinePaints=1, swapUs=100 if not i else i),
+                       release=dict(outlinePaints=0, swapUs=2)) for i in range(11)]
+        data['trace'] = dict(previewMode='outline', rounds=rounds, restored=True)
+        row = measure['preview_sample'](data)
+        self.assertEqual(row['enter']['first']['swapUs'], 100)
+        self.assertEqual(row['enter']['repeated']['swapUs'], 5.5)
+        self.assertIsNone(row['enter']['repeated']['composeToSwapUs'])
+        data['trace']['previewMode'] = 'hidden'
+        with self.assertRaises(ValueError):
+            measure['preview_sample'](data)
+        rounds.pop()
+        with self.assertRaises(ValueError):
+            measure['preview_sample'](data)
+
     def test_diagnostic_gap_and_render(self):
         diagnostics = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/framing-diagnostics.py'))
         data = recording()
