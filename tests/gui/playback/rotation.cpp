@@ -1107,6 +1107,8 @@ private:
         QWheelEvent wheel(center, video_->mapToGlobal(center), {}, {0, 120},
             Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
         QApplication::sendEvent(video_, &wheel);
+        require(video_->zoomScale() > 1 && video_->zoomScale() < 1.15 && !video_->canUseSavedViews(),
+                "the next paint already has a zoom step before any timer can run");
         const auto zoomed = [this] { return std::abs(video_->zoomScale() - 1.15) < .00001; };
         require(until(zoomed), "one wheel step in Zoom and Pan magnifies the picture to 1.15x");
         key(Qt::Key_V);

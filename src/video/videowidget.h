@@ -119,6 +119,7 @@ private:
     void skipFrame();
     void stopZoom();
     void advanceZoom();
+    void applyZoomProgress(double progress);
     void zoomAt(QPointF pointer, double steps);
     bool usesPictureControls(Qt::KeyboardModifiers modifiers) const;
     bool withinClickDistance(QPointF position) const;

@@ -21,6 +21,7 @@
 
 namespace {
 
+constexpr int zoomDurationMs = 80;
 const auto frameUpdateEvent = static_cast<QEvent::Type>(QEvent::registerEventType());
 
 void requestFrameUpdate(void *widget)
@@ -367,11 +368,15 @@ void VideoWidget::zoomAt(QPointF pointer, double steps)
     zoomStart_ = view_;
     zoomTarget_ = target;
     zoomPointer_ = pointer;
-    zoomDeadline_.setRemainingTime(80, Qt::PreciseTimer);
+    zoomDeadline_.setRemainingTime(zoomDurationMs, Qt::PreciseTimer);
     if (!zoomTimer_.isActive()) {
         sinceZoomFrame_.start();
         zoomTimer_.start();
         emit viewInteractionChanged();
+        // A pending video frame can hold the GUI thread until presentation.
+        // Include one animation step in that frame, keeping the same deadline.
+        if (zoomTimer_.isActive())
+            applyZoomProgress(double(zoomTimer_.interval()) / zoomDurationMs);
     }
 }
 
@@ -388,7 +393,11 @@ void VideoWidget::advanceZoom()
     // time and extend only the finish deadline when more input arrives.
     const double elapsed = sinceZoomFrame_.restart();
     const double remaining = zoomDeadline_.remainingTime();
-    const double progress = remaining > 0 ? elapsed / (elapsed + remaining) : 1.0;
+    applyZoomProgress(remaining > 0 ? elapsed / (elapsed + remaining) : 1.0);
+}
+
+void VideoWidget::applyZoomProgress(double progress)
+{
     const double scale = std::lerp(view_.scale(), zoomTarget_, progress);
     view_ = zoomStart_;
     view_.zoomAt(zoomPointer_, scale);
