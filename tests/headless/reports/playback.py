@@ -156,6 +156,33 @@ class PlaybackReports(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_trial(path, 'present', 10, 32)
 
+    def test_playlist_cycles(self):
+        from switch_memory import ordered_media, switch_targets
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            files = [folder / f'{i:03d}.mp4' for i in range(4)]
+            for i in (2, 1, 3, 0):
+                files[i].write_bytes(bytes([i % 2]))
+            plan = dict(media=ordered_media(folder), mode='single', rounds=8, cycle=4)
+            self.assertEqual(plan['media'], [p.resolve().as_posix() for p in files])
+            for cycle in (2, 4):
+                entries = [files[0]] + files[:cycle] * (8 // cycle)
+                self.assertEqual(switch_targets(dict(plan, cycle=cycle)), [(p.name, 1) for p in entries])
+            self.assertEqual(switch_targets(dict(plan, mode='idle')), [(files[0].name, 1)])
+            for bad in (dict(mode='burst'), dict(rounds=6), dict(cycle=0), dict(cycle=3), dict(cycle=6),
+                        dict(cycle=2.0), dict(media=plan['media'][:2] * 2)):
+                with self.assertRaises(ValueError):
+                    switch_targets({**plan, **bad})
+            files[2].write_bytes(b'wrong clip')
+            with self.assertRaises(ValueError):
+                ordered_media(folder)
+            files[2].unlink()
+            with self.assertRaises(ValueError):
+                ordered_media(folder)
+        with self.assertRaises(ValueError):
+            switch_targets(dict(mode='single', rounds=8, media=plan['media']))
+
     def test_gpu_memory(self):
         from gpu_memory import gpu_usage
 

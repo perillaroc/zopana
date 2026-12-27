@@ -166,7 +166,12 @@ void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &m
     const int play = plan["playMs"].toInt();
     trace.check(!play || (play >= 300 && play <= 1500 && play < dwell && intro == "none"
                          && (mode == "single" || mode == "reload")), "invalid active playback plan");
-    trace.check(media.size() == 2 && rounds >= 4 && rounds <= 512 && rounds % 4 == 0 && dwell >= 0 && dwell <= 2000
+    const int cycle = plan.contains("cycle") ? plan["cycle"].toInt() : 2;
+    const bool validMedia = plan.contains("cycle")
+        ? (mode == "single" || mode == "idle") && cycle >= 2 && cycle <= media.size()
+          && cycle % 2 == 0 && rounds % cycle == 0 && media.size() <= 512 && media.size() % 2 == 0
+        : media.size() == 2;
+    trace.check(validMedia && rounds >= 4 && rounds <= 512 && rounds % 4 == 0 && dwell >= 0 && dwell <= 2000
                 && QStringList{"idle", "seek", "reload", "single", "burst"}.contains(mode)
                 && QStringList{"none", "manual", "auto"}.contains(intro)
                 && QStringList{"short", "hold", "release"}.contains(release), "invalid switch plan");
@@ -209,7 +214,7 @@ void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &m
     for (int round = 0; round <= rounds; ++round) {
         const auto start = trace.us();
         const bool load = !round || (mode != "idle" && mode != "seek");
-        const int index = round && (mode == "single" || mode == "burst") ? (round - 1) % 2 : 0;
+        const int index = round && (mode == "single" || mode == "burst") ? (round - 1) % cycle : 0;
         if (load) {
             const int before = skips;
             trial->load(index, round && mode == "burst");

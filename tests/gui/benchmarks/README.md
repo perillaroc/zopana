@@ -62,6 +62,24 @@ python tests/gui/benchmarks/wgl_memory.py $build "$root/wgl-reverse" --rounds 96
 
 `plain` 不建 OpenGL 上下文。其他三组先清屏并交换一次。`idle` 随后不再绘制，`draw` 每轮清屏并提交绘制，`present` 还会调用 `SwapBuffers`。每组都做不创建线程的对照。工作线程只等待 2 ms，主线程等它们全部结束才绘制。每轮至少 50 ms，初始和每四轮记录进程私有字节、工作集、私有提交区、最大连续私有提交区和资源计数。末轮后保持 3 秒记为 −1，销毁窗口及上下文再等 3 秒记为 −2。私有字节与区域读数不可相加。成功调用交换只说明 API 返回成功，不能证明已经上屏。这组不测媒体播放耗时。
 
+### 区分列表首遍与重播
+
+用同一份 256 项列表，对照只循环前两项与依次播放整份列表。原素材来自集成测试，保持字节内容相同。只在新的诊断目录创建副本，约占用 360 MiB。每项使用独立文件名，首遍和第二遍在同一进程中进行。按以下顺序分别启动不同进程。
+
+```powershell
+$copies = New-Item -ItemType Directory -Path "$root/playlist-copies" -ErrorAction Stop
+foreach ($i in 0..255) {
+    $source = Join-Path $media ("长片 {0}.mp4" -f 'AB'[$i % 2])
+    Copy-Item -LiteralPath $source -Destination (Join-Path $copies ('{0:D3}.mp4' -f $i))
+}
+python $tool $build $copies "$root/two" @opts --modes idle single --cycle 2 --rounds 512 --intro none
+python $tool $build $copies "$root/list" @opts --modes single --cycle 256 --rounds 512 --intro none
+python $tool $build $copies "$root/list-auto" @opts --modes single --cycle 256 --rounds 512 --intro none --automatic
+python $tool $build $copies "$root/two-auto" @opts --modes single --cycle 2 --rounds 512 --intro none --automatic
+```
+
+`--cycle N` 只用于 `idle` 或 `single`。目录内全部 MP4 按文件名排序，验证 A/B 交替的 SHA-256 和不同路径。将全部路径一次加入队列，先打开第 1 项，换片第 1 轮仍重开第 1 项，第 2 轮打开第 2 项，随后在前 N 项中循环。N 为偶数且整除总轮数。按每次实际加载核对队列条目与输出身份。判断线程设置时把首开、首遍中的重播与第二遍拆开。该试验控制内容和队列规模，只测路径与首次打开的差异。
+
 ## 实际像素与参考帧的基线
 
 以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。

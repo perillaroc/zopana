@@ -1,5 +1,6 @@
 """Isolate reopens, seeks, burst requests, intro handling and framebuffer reads."""
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from statistics import median
 
@@ -93,13 +94,46 @@ def validate_layer(rows):
                 medianLoadMs=median(r['loadUs'] for r in loads) / 1000)
 
 
+def ordered_media(folder):
+    """Require distinct queue paths with alternating byte-identical A and B content."""
+    paths = sorted(p.resolve() for p in folder.glob('*.mp4') if p.is_file())
+    if not 2 <= len(paths) <= 512 or len(paths) % 2 or len(set(paths)) != len(paths):
+        raise ValueError('expected 2–512 distinct paths in pairs')
+    hashes = []
+    for path in paths:
+        digest = sha256()
+        with path.open('rb') as stream:
+            for part in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(part)
+        hashes.append(digest.digest())
+    if hashes[0] == hashes[1] or hashes != hashes[:2] * (len(paths) // 2):
+        raise ValueError('expected alternating A and B copies in filename order')
+    return [p.as_posix() for p in paths]
+
+
+def switch_targets(plan):
+    names = [Path(p).name for p in plan['media']]
+    count, mode = plan['rounds'], plan['mode']
+    cycle = plan.get('cycle', 2)
+    if ('cycle' not in plan and len(names) != 2
+            or 'cycle' in plan and mode not in ('single', 'idle')
+            or type(cycle) is not int or not 2 <= cycle <= len(names) <= 512
+            or len(set(names)) != len(names) or len(names) % 2 or cycle % 2 or count % cycle):
+        raise ValueError('invalid playlist cycle')
+    targets = [(names[0], 1)]
+    if mode in ('single', 'burst', 'reload'):
+        targets += [(names[0 if mode == 'reload' else i % cycle], 2 if mode == 'burst' else 1)
+                    for i in range(count)]
+    return targets
+
+
 def validate(rows):
     plan = rows[0]
     count, mode = plan['rounds'], plan['mode']
     if (count not in ROUNDS or mode not in MODES or plan['intro'] not in ('manual', 'auto', 'none')
             or plan['release'] not in ('short', 'hold', 'release')):
         raise ValueError('invalid switch plan')
-    a, b = (Path(p).name for p in plan['media'])
+    targets = switch_targets(plan)
     rounds = [row for row in rows if row['kind'] == 'round']
     points = [row for row in rows if row['kind'] == 'checkpoint']
     rest = [row for row in rows if row['kind'] == 'settle']
@@ -111,11 +145,15 @@ def validate(rows):
         raise ValueError('missing or duplicate environment')
     env = first[0]
     loading = mode in ('single', 'burst', 'reload')
-    targets = [(a, 1)]
-    if loading:
-        targets += [(a if mode == 'reload' or i % 2 == 0 else b, 2 if mode == 'burst' else 1)
-                    for i in range(count)]
     loads = validate_loads(rows, targets)
+    if 'cycle' in plan:
+        expected = {Path(p).name: Path(p) for p in plan['media']}
+        items = {}
+        for row, (name, _) in zip(loads, targets):
+            if (Path(row['path']) != expected[name] or items.setdefault(row['item'], name) != name):
+                raise ValueError('cycle changed paths or reused a queue item')
+        if len(items) != (plan['cycle'] if loading else 1):
+            raise ValueError('cycle changed queue identities')
     decoder('no', [env['hwdec']] + [row['decoder'] for row in loads + points])
     intro = plan['intro']
     for i, row in enumerate(rounds):
@@ -199,6 +237,7 @@ def main():
     parser.add_argument('--play-ms', type=int, default=0)
     parser.add_argument('--readback', action='store_true')
     parser.add_argument('--automatic', action='store_true')
+    parser.add_argument('--cycle', type=int, help='load an ordered folder of A/B copies, cycling over its first N items')
     parser.add_argument('--gpu-memory', action='store_true', help='record process DXGI usage in a separate run')
     args = parser.parse_args()
     if args.play_ms and (not args.modes or set(args.modes) - {'single', 'reload'} or args.intro != 'none'
@@ -210,7 +249,14 @@ def main():
         parser.error('the window control has no decoder')
     if not 0 <= args.dwell_ms <= 2000 or not 0 <= args.workers <= 32:
         parser.error('expected a dwell of 0–2000 ms and 0–32 workers')
-    media = [] if args.windows else [(args.media / f'长片 {clip}.mp4').resolve(strict=True).as_posix() for clip in 'AB']
+    if args.cycle is not None:
+        if not args.modes or set(args.modes) - {'single', 'idle'}:
+            parser.error('--cycle requires single or idle in a dedicated directory of A/B copies')
+        media = ordered_media(args.media)
+        if not 2 <= args.cycle <= len(media) or args.cycle % 2 or args.rounds % args.cycle:
+            parser.error('--cycle must be an even number of items dividing the round count')
+    else:
+        media = [] if args.windows else [(args.media / f'长片 {clip}.mp4').resolve(strict=True).as_posix() for clip in 'AB']
     if (args.layers or args.windows) and (args.intro == 'auto' or args.readback or args.release != 'short'):
         parser.error('automatic intro, readback and staged release require the full window')
     args.output.mkdir(parents=True)
@@ -224,6 +270,8 @@ def main():
         else:
             plan.update(scenario='switch', mode=name, intro=args.intro, readback=args.readback, release=args.release,
                         playMs=args.play_ms)
+            if args.cycle is not None:
+                plan['cycle'] = args.cycle
             if args.gpu_memory:
                 plan['gpuMemory'] = True
         folder = args.output / name
