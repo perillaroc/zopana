@@ -1096,6 +1096,31 @@ private:
             && !action(PlayerActions::RotateNext)->isEnabled(), "audio-only media has no ratio or rotation command");
     }
 
+    void zoomNoticeDuringPan()
+    {
+        auto *notice = window_.findChild<QLabel *>("playerOsd");
+        const auto center = video_->rect().center();
+        QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, center);
+        require(video_->panningPicture(), "a picture pan is in progress");
+        surface_->showOsd("zoom", "1.15x", 1);
+        require(notice && notice->isVisible() && until([&] { return !notice->isVisible(); }),
+                "zoom feedback expires even if the pointer stops before release");
+
+        surface_->showOsd("zoom", "1.15x", 1);
+        QTest::qWait(12);
+        surface_->showOsd("playback", "Paused");
+        const auto point = center + QPoint(8, 0);
+        QMouseEvent move(QEvent::MouseMove, point, video_->mapToGlobal(point), Qt::NoButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(video_, &move);
+        QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, center);
+        QTest::qWait(80);
+        require(!video_->panningPicture() && player_.paused() && notice->isVisible()
+                && notice->property("kind") == "playback",
+                "neither the next pan nor the zoom timeout dismisses newer feedback");
+        surface_->dismissOsd("playback");
+    }
+
     void policies(const Sample &wide, const Sample &rotated)
     {
         open(wide);
@@ -1111,6 +1136,7 @@ private:
                 "the next paint already has a zoom step before any timer can run");
         const auto zoomed = [this] { return std::abs(video_->zoomScale() - 1.15) < .00001; };
         require(until(zoomed), "one wheel step in Zoom and Pan magnifies the picture to 1.15x");
+        zoomNoticeDuringPan();
         key(Qt::Key_V);
         require(action(PlayerActions::StandardMode)->isChecked() && zoomed(), "Normal Playback carries over the current framing");
         windowSample(wide,1,"normal-playback");

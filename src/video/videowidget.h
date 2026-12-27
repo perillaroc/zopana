@@ -71,6 +71,7 @@ public:
     void panBy(QPointF delta);
     bool cancelInput();
     bool gestureActive() const { return dragTarget_ != DragTarget::None; }
+    bool panningPicture() const { return dragTarget_ == DragTarget::Picture; }
     quint64 bufferRevision() const { return bufferRevision_; }
     QSize renderedBufferSize() const;
     QImage navigationImage();

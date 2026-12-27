@@ -58,6 +58,7 @@ private:
     QLabel *resumeText_;
     QPushButton *resumeButton_;
     QTimer osdTimer_;
+    bool zoomHidePending_ = false;
     bool fullscreen_ = false;
     bool empty_ = false;
     int topInset_ = 0;

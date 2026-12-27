@@ -81,10 +81,21 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     osd_->setAutoFillBackground(true); osd_->hide();
     osd_->setAccessibleName(tr("Playback notification"));
     osdTimer_.setSingleShot(true);
-    connect(&osdTimer_, &QTimer::timeout, osd_, &QWidget::hide);
+    connect(&osdTimer_, &QTimer::timeout, this, [this] {
+        // During a pan, hiding the notice between moves can take an extra
+        // swap. Share the next view update, with a fallback if motion stops.
+        if (!zoomHidePending_ && video_->panningPicture() && osd_->property("kind") == "zoom") {
+            zoomHidePending_ = true;
+            osdTimer_.start(32);
+            return;
+        }
+        dismissOsd();
+    });
+    connect(video_, &VideoWidget::viewChanged, this, [this] {
+        if (zoomHidePending_) dismissOsd("zoom");
+    });
     captureFolder_ = new QToolButton(this); captureFolder_->setObjectName("captureFolderButton");
     captureFolder_->setMinimumSize(100,32); captureFolder_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); captureFolder_->hide();
-    connect(&osdTimer_, &QTimer::timeout, captureFolder_, &QWidget::hide);
     setupResumePrompt();
 }
 
@@ -179,6 +190,7 @@ void VideoSurface::setFullscreen(bool fullscreen, int topInset)
 void VideoSurface::showOsd(const QString &kind, const QString &text, int milliseconds)
 {
     if (kind == "zoom" && osd_->isVisible() && osd_->property("kind") == "reference") return;
+    zoomHidePending_ = false;
     captureFolder_->hide();
     osd_->setProperty("kind", kind); osd_->setText(text); osd_->setAccessibleDescription(text);
     positionNotices();
@@ -199,7 +211,11 @@ void VideoSurface::showToggleOsd(const QString &label, bool enabled)
 bool VideoSurface::dismissOsd(const QString &kind)
 {
     if (osd_->isHidden() || (!kind.isEmpty() && osd_->property("kind") != kind)) return false;
-    osdTimer_.stop(); osd_->hide(); captureFolder_->hide(); return true;
+    zoomHidePending_ = false;
+    osdTimer_.stop();
+    osd_->hide();
+    captureFolder_->hide();
+    return true;
 }
 void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
 {
