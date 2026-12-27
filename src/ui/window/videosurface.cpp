@@ -1,4 +1,5 @@
 #include "videosurface.h"
+#include "referenceoverlay.h"
 #include "video/videowidget.h"
 
 #include <QAction>
@@ -65,11 +66,7 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
 {
     setObjectName("videoSurface");
     video_->setParent(this);
-    referenceImage_ = new QLabel(this);
-    referenceImage_->setObjectName("referenceFrameImage");
-    referenceImage_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    referenceImage_->setScaledContents(true);
-    referenceImage_->hide();
+    referenceImage_ = new ReferenceOverlay(*video_, this);
     new ViewOutline(*video_, this);
     referenceNotice_ = new QLabel(this);
     referenceNotice_->setObjectName("referenceFrameNotice");
@@ -209,21 +206,17 @@ void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
     captureFolder_->adjustSize(); captureFolder_->show(); raiseNotice(captureFolder_);
 }
 
-void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice)
+void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice, int column)
 {
     const bool showing = !image.isNull();
+    referenceImage_->setFrame(image, column);
     if (showing) {
-        referenceImage_->setPixmap(QPixmap::fromImage(image));
-        referenceImage_->lower();
-        video_->lower();
         referenceNotice_->setText(notice);
         referenceNotice_->adjustSize();
         raiseNotice(referenceNotice_);
     } else {
-        referenceImage_->clear();
         referenceNotice_->clear();
     }
-    referenceImage_->setVisible(showing);
     referenceNotice_->setVisible(showing);
     positionNotices();
 }

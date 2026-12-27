@@ -1,4 +1,5 @@
 #include "captureservice.h"
+#include "framecomparison.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -25,6 +26,27 @@ CaptureService::CaptureService(Player &player, VideoWidget &video, QObject *pare
     connect(&player_, &Player::stopping, this, &CaptureService::clearReference);
     connect(&player_, &Player::mediaChanged, this, &CaptureService::updateReferenceFraming);
     connect(&player_, &Player::seekRequested, this, &CaptureService::showLiveViewport);
+    connect(&player_, &Player::videoTransformChanged, this, &CaptureService::updateReferenceFraming);
+    connect(&player_, &Player::pausedChanged, this, [this](bool paused) {
+        if (!paused && comparing()) showLiveViewport();
+    });
+    const auto awaitFrame = [this] {
+        priorBuffer_ = video_.bufferRevision();
+        if (comparing()) showLiveViewport();
+    };
+    connect(&player_, &Player::frameStepSubmitted, this, awaitFrame);
+    connect(&player_, &Player::seekActivityChanged, this, [this, awaitFrame] {
+        if (player_.seekInProgress()) awaitFrame();
+    });
+    connect(&player_, &Player::requestSubmitted, this, [this] {
+        if (comparing() && (!player_.pauseTarget() || player_.frameStepInProgress())) showLiveViewport();
+    });
+    connect(&video_, &VideoWidget::zoomSelectionChanged, this, [this] {
+        if (comparing() && video_.selectingZoom()) showLiveViewport();
+    });
+    connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
+        if (reference_ && video_.renderedBufferSize() != reference_->texture) updateReferenceFraming();
+    });
     connect(&video_, &VideoWidget::viewChanged, this, &CaptureService::updateReferenceFraming);
 }
 void CaptureService::source()
@@ -55,8 +77,15 @@ CaptureService::ViewportFrame CaptureService::liveViewport()
 
 CaptureService::ViewportFrame CaptureService::displayedViewport()
 {
-    if (const auto *reference = shownReference()) return *reference;
-    return liveViewport();
+    if (display_ == Display::Reference) return reference_->frame;
+    if (!comparing()) return liveViewport();
+    const auto column = column_;
+    const auto pinned = reference_->frame.image;
+    auto current = liveViewport();
+    if (!comparing() || !canCompare() || current.image.isNull()) return {};
+    current.image = FrameComparison::compose(pinned, std::move(current.image), column);
+    if (current.image.isNull()) emit failed(tr("Could not read the current view"));
+    return current;
 }
 
 QImage CaptureService::viewportImage()
@@ -79,7 +108,37 @@ bool CaptureService::canPinReference() const
 
 const CaptureService::ViewportFrame *CaptureService::shownReference() const
 {
-    return showingReference_ ? &reference_->frame : nullptr;
+    return display_ == Display::Current ? nullptr : &reference_->frame;
+}
+
+bool CaptureService::canCompare() const
+{
+    return reference_ && player_.paused() && player_.pauseTarget() && !player_.frameStepInProgress()
+        && !player_.seekInProgress() && !video_.selectingZoom() && !video_.fullViewPreviewActive()
+        && canCaptureViewport() && !video_.fitOnly() && video_.bufferRevision() != priorBuffer_
+        && reference_->playback == player_.playbackIdentity() && reference_->transform == player_.videoTransformVersion()
+        && reference_->texture == video_.renderedBufferSize() && reference_->framing == video_.framing();
+}
+
+void CaptureService::toggleComparison()
+{
+    if (comparing()) {
+        showLiveViewport();
+        return;
+    }
+    if (!canCompare()) return;
+    display_ = Display::Comparison;
+    column_ = FrameComparison::columnAt(.5, reference_->frame.image.width());
+    emit referenceChanged();
+}
+
+void CaptureService::setComparisonColumn(int column)
+{
+    if (!comparing()) return;
+    column = std::clamp(column, 0, reference_->frame.image.width());
+    if (column_ == column) return;
+    column_ = column;
+    emit comparisonColumnChanged(column_);
 }
 
 bool CaptureService::pinReference()
@@ -87,8 +146,10 @@ bool CaptureService::pinReference()
     if (!canPinReference()) return false;
     const auto framing = video_.framing();
     auto frame = liveViewport();
-    if (frame.image.isNull() || video_.framing() != framing) return false;
-    reference_ = ReferenceFrame{std::move(frame), player_.playbackIdentity(), framing};
+    if (frame.image.isNull() || video_.framing() != framing || frame.image.size() != framing.viewportPixels) return false;
+    reference_ = ReferenceFrame{std::move(frame), player_.playbackIdentity(), framing,
+                                player_.videoTransformVersion(), video_.renderedBufferSize()};
+    if (comparing()) display_ = Display::Current;
     emit referenceChanged();
     return true;
 }
@@ -96,21 +157,21 @@ bool CaptureService::pinReference()
 void CaptureService::toggleReference()
 {
     if (!reference_ || video_.fullViewPreviewActive()) return;
-    showingReference_ = !showingReference_;
+    display_ = display_ == Display::Reference ? Display::Current : Display::Reference;
     emit referenceChanged();
 }
 
 void CaptureService::showLiveViewport()
 {
-    if (!showingReference_) return;
-    showingReference_ = false;
+    if (display_ == Display::Current) return;
+    display_ = Display::Current;
     emit referenceChanged();
 }
 
 void CaptureService::clearReference()
 {
     if (!reference_) return;
-    showingReference_ = false;
+    display_ = Display::Current;
     reference_.reset();
     emit referenceChanged();
 }
@@ -121,6 +182,11 @@ void CaptureService::updateReferenceFraming()
     if (player_.state() != Player::State::Loaded || !video_.rendererReady()
         || player_.playbackIdentity() != reference_->playback) {
         clearReference();
+    } else if (player_.videoTransformVersion() != reference_->transform
+               || (video_.fitOnly() && !reference_->texture.isEmpty())
+               || (!video_.renderedBufferSize().isEmpty() && video_.renderedBufferSize() != reference_->texture)) {
+        clearReference();
+        emit referenceInvalidated();
     } else if (video_.fullViewPreviewActive()) {
         showLiveViewport();
     } else if (video_.framing() != reference_->framing) {

@@ -36,6 +36,8 @@
 #include <QTableWidget>
 #include <QTest>
 #include <QThread>
+#include <QThreadPool>
+#include <QtConcurrentRun>
 #include <QTimer>
 #include <QToolButton>
 #include <mpv/stream_cb.h>
@@ -598,6 +600,316 @@ struct Probe
         video->resetView();
     }
 
+    void compareViewport(double expectedDpr, bool clipboard)
+    {
+        player.setMuted(true);
+        auto *captures = main.findChild<CaptureService *>();
+        auto *surface = main.findChild<VideoSurface *>();
+        auto *divider = main.findChild<QWidget *>("comparisonDivider");
+        auto *toggle = actions->get(Id::CompareFrames);
+        auto *whole = actions->get(Id::ToggleReferenceFrame);
+        auto *pin = actions->get(Id::PinReferenceFrame);
+        auto *button = control->findChild<QToolButton *>("controlCompareFrames");
+        auto *menu = main.findChild<QMenu *>("referenceFrameMenu");
+        auto *notice = main.findChild<QLabel *>("referenceFrameNotice");
+        const auto image = [&] { return captures->viewportImage().convertToFormat(QImage::Format_RGB32); };
+        const auto stable = [&] {
+            QImage first, last;
+            const bool ready = until([&] {
+                first = last;
+                last = image();
+                return !last.isNull() && first == last;
+            });
+            if (!ready) {
+                first.save(evidence.filePath("previous.png"));
+                last.save(evidence.filePath("latest.png"));
+            }
+            check(ready, "two consecutive viewport samples agree");
+            return last;
+        };
+        check(divider && divider->isHidden() && !toggle->isEnabled() && toggle->shortcuts().isEmpty()
+            && button->defaultAction() == toggle && !button->icon().isNull() && menu->actions().contains(toggle)
+            && video->devicePixelRatioF() == expectedDpr, "one unbound comparison action at the requested screen density");
+        main.resize(expectedDpr == 1 ? 1001 : 801, 611);
+        const auto path = evidence.filePath("../inspection/adjacent.mkv");
+        openVideo(path);
+        prime(1);
+        video->resetView();
+        if (expectedDpr == 1) actions->get(Id::ActualPixels)->trigger();
+        QTest::qWait(180);
+        const auto a = stable();
+        const int width = a.width();
+        check(a.size() == video->framing().viewportPixels && (expectedDpr != 1 || width == 1001)
+            && a.save(evidence.filePath("a.png")), "save the live reference before pinning");
+        pin->trigger();
+        check(toggle->isEnabled() && captures->hasReference(), "comparison becomes available on a paused frame");
+        const auto revision = video->bufferRevision();
+        actions->get(Id::FrameForward)->trigger();
+        check(!captures->canCompare() && !toggle->isEnabled(), "no comparison while the forward step is pending");
+        at(1.04, "advance to the adjacent B frame");
+        check(until([&] { return video->bufferRevision() > revision && toggle->isEnabled() && captures->canCompare(); }),
+              "the new buffer and clock are both ready");
+        QTest::qWait(180);
+        const auto b = stable();
+        check(a != b && b.save(evidence.filePath("b.png")), "save the distinct current frame before comparison");
+        const auto source = capture(Id::CaptureSource);
+        actions->get(Id::ControlWindowToggle)->setChecked(true);
+        activate(*control);
+        auto *tabs = control->findChild<QTabWidget *>("controlTabs");
+        tabs->setCurrentIndex(1);
+        auto *pad = control->findChild<FramingPad *>("controlPanPad");
+        control->findChild<QToolButton *>("controlNavigationMode")->click();
+        check(until([&] { return !pad->preview().isNull(); }), "paused navigator is ready before comparison");
+        QTest::mouseClick(button, Qt::LeftButton);
+        const auto comparing = [&] {
+            return captures->comparing() && toggle->isChecked() && !whole->isChecked()
+                && divider->isVisible() && notice->isVisible();
+        };
+        check(comparing() && captures->comparisonColumn() == (width + 1) / 2 && pad->preview().isNull()
+            && notice->text().contains("00:00:01.000") && notice->text().contains("00:00:01.040")
+            && control->grab().save(evidence.filePath("controls.png")), "centered comparison identifies both frames and hides the map image");
+        activate(main);
+        surface->dismissOsd();
+        requests.clear();
+        const auto start = video->framing();
+        const auto move = [&](double ratio, Qt::MouseButtons buttons = Qt::LeftButton) {
+            const QPointF point(ratio * video->width() - divider->x(), divider->height() * .5);
+            QMouseEvent drag(QEvent::MouseMove, point, divider->mapToGlobal(point),
+                             Qt::NoButton, buttons, Qt::NoModifier);
+            QApplication::sendEvent(divider, &drag);
+        };
+        const auto press = [&] { QTest::mousePress(divider, Qt::LeftButton); };
+        press();
+        move(-.25);
+        check(captures->comparisonColumn() == 0, "drag beyond the left edge");
+        move(1.25);
+        check(captures->comparisonColumn() == width, "drag beyond the right edge");
+        move(.75);
+        check(captures->comparisonColumn() == qRound(width * .75), "immediate reversal at the right edge");
+        QTest::keyClick(divider, Qt::Key_Escape);
+        move(.2);
+        check(comparing() && captures->comparisonColumn() == qRound(width * .75), "first Escape ends only the drag");
+        QTest::mouseRelease(divider, Qt::LeftButton);
+        const int k = captures->comparisonColumn();
+        QTest::keyClick(divider, Qt::Key_Left);
+        check(captures->comparisonColumn() == k - 1, "focused divider moves left by one physical pixel");
+        QTest::keyClick(divider, Qt::Key_Right);
+        check(captures->comparisonColumn() == k && player.paused() && near(player.position(), 1.04)
+            && video->framing() == start && requests.isEmpty(), "divider keys never seek or change the crop");
+        QTest::keyClick(divider, Qt::Key_Escape);
+        check(!captures->comparing() && captures->hasReference() && divider->isHidden() && image() == b,
+              "second Escape returns to B and retains A");
+        toggle->trigger();
+        whole->trigger();
+        check(!captures->comparing() && whole->isChecked() && image() == a, "whole reference and comparison are exclusive");
+        toggle->trigger();
+        check(comparing() && capture(Id::CaptureSource) == source, "source screenshot still uses B");
+        for (int endpoint : {0, width}) {
+            captures->setComparisonColumn(endpoint);
+            QTest::mouseClick(divider, Qt::LeftButton);
+            check(captures->comparisonColumn() == endpoint && !QWidget::mouseGrabber(),
+                  "clicking an edge handle without moving keeps the exact boundary");
+        }
+        surface->dismissOsd();
+        QJsonArray cases;
+        for (int column : {0, 1, qRound(width * .25), (width + 1) / 2, qRound(width * .75), width - 1, width}) {
+            captures->setComparisonColumn(column);
+            const auto prefix = QString::number(column);
+            const auto save = [&](const QImage &im, const QString &suffix) {
+                check(!im.isNull() && im.save(evidence.filePath(prefix + "-" + suffix + ".png")), "save separate comparison evidence");
+            };
+            surface->dismissOsd();
+            QTest::qWait(50);
+            save(surface->grab(video->geometry()).toImage(), "screen");
+            save(image(), "input");
+            QString file;
+            capture(Id::CaptureViewport, &file);
+            check(file.contains("-1.040s-viewport-") && QFile::copy(file, evidence.filePath(prefix + "-viewport.png")),
+                "the comparison viewport PNG uses the current time");
+            if (clipboard) {
+                actions->get(Id::CopyViewport)->trigger();
+                save(QApplication::clipboard()->image(), "clipboard");
+            }
+            cases.append(QJsonObject{{"column",column},{"handleX",divider->x()},{"handleWidth",divider->width()},
+                {"noticeBottom",notice->geometry().bottom()},{"a",captures->shownReference()->position},{"b",player.position()}});
+        }
+        QFile report(evidence.filePath("comparison.json"));
+        const auto bytes = QJsonDocument(QJsonObject{{"dpr",expectedDpr},{"width",width},{"height",a.height()},
+            {"cases",cases},{"clipboard",clipboard}}).toJson();
+        check(report.open(QFile::WriteOnly) && report.write(bytes) == bytes.size() && report.flush(),
+              "record all viewport columns and both frame times");
+        if (!clipboard) {
+            captures->setComparisonColumn(width / 2);
+            for (int end = 0; end < 3; ++end) {
+                press();
+                move(.25);
+                if (end == 0) video->setFocus();
+                if (end == 1) tabs->setCurrentIndex(0);
+                if (end == 2) control->hide();
+                move(.75);
+                check(comparing() && !QWidget::mouseGrabber() && captures->comparisonColumn() == qRound(.25 * width),
+                    "focus loss, a tab switch or closing F7 cancels dragging without changing frames");
+                QTest::mouseRelease(divider, Qt::LeftButton);
+                tabs->setCurrentIndex(1);
+            }
+            activate(main);
+            actions->get(Id::SaveView1)->trigger();
+            actions->get(Id::RecallView1)->trigger();
+            check(comparing() && video->framing() == start, "saving or recalling the same framing preserves comparison");
+            check(video->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey)
+                && !toggle->isEnabled() && captures->hasReference() && divider->isHidden(), "hold for the full frame exits comparison");
+            video->cancelFullViewPreview();
+            check(!captures->comparing() && toggle->isEnabled() && video->framing() == start, "releasing does not reopen the divider");
+            toggle->trigger();
+            press();
+            video->setSelectingZoom(true);
+            check(!QWidget::mouseGrabber() && divider->isHidden() && captures->hasReference(), "selection disarms the divider");
+            video->cancelInput();
+            toggle->trigger();
+            check(comparing(), "cancelled selection keeps the reference available");
+        }
+        pin->trigger();
+        check(!captures->comparing() && !whole->isChecked() && divider->isHidden() && image() == b,
+              "repinning while comparing returns to live B");
+        whole->trigger();
+        check(image() == b, "the replacement contains no columns from A");
+        actions->get(Id::ClearReferenceFrame)->trigger();
+        check(!toggle->isEnabled() && !captures->hasReference(), "clearing releases comparison state");
+        control->hide();
+        if (!clipboard && expectedDpr == 1) comparisonLifetime(path);
+    }
+
+    void comparisonLifetime(const QString &path)
+    {
+        auto *captures = main.findChild<CaptureService *>();
+        auto *toggle = actions->get(Id::CompareFrames);
+        auto *divider = main.findChild<QWidget *>("comparisonDivider");
+        auto *layer = main.findChild<QLabel *>("referenceFrameImage");
+        const auto cleared = [&] {
+            return !captures->hasReference() && !toggle->isEnabled() && !toggle->isChecked()
+                && divider->isHidden() && layer->isHidden() && layer->pixmap().isNull() && !QWidget::mouseGrabber();
+        };
+        const auto enter = [&] {
+            check(until([&] { return toggle->isEnabled(); }), "current frame can be compared again");
+            const auto before = video->framing();
+            toggle->trigger();
+            if (!captures->comparing() || !divider->isVisible()) {
+                std::fprintf(stderr, "Before %dx%d, after %dx%d, pinned=%d ready=%d comparing=%d visible=%d\n",
+                    before.viewportPixels.width(), before.viewportPixels.height(), video->framing().viewportPixels.width(),
+                    video->framing().viewportPixels.height(), int(captures->hasReference()), int(captures->canCompare()),
+                    int(captures->comparing()), int(divider->isVisible()));
+            }
+            check(captures->comparing() && divider->isVisible(), "enter a fresh comparison");
+        };
+        const auto pinAndEnter = [&] {
+            check(until([&] { return player.paused() && !player.frameStepInProgress() && captures->canPinReference(); })
+                && captures->pinReference(), "pin a ready paused frame");
+            enter();
+        };
+        activate(main);
+        pinAndEnter();
+        player.setPaused(false);
+        check(!captures->comparing() && !toggle->isEnabled() && captures->hasReference()
+            && until([&] { return !player.paused() && player.position() > 1.12; }), "playing closes the divider but keeps A");
+        player.setPaused(true);
+        enter();
+        player.seek(1.04);
+        check(!toggle->isEnabled() && !captures->comparing() && captures->hasReference(), "a pending seek cannot compare");
+        at(1.04, "seek settles before re-entering");
+        enter();
+        actions->get(Id::FrameBackward)->trigger();
+        check(!captures->comparing() && !toggle->isEnabled(), "backward step returns to live");
+        at(1, "step back to A");
+        enter();
+        actions->get(Id::FrameForward)->trigger();
+        check(!captures->comparing() && !toggle->isEnabled(), "forward step returns to live");
+        at(1.04, "step forward to B");
+        enter();
+        QSignalSpy invalidated(captures, &CaptureService::referenceInvalidated);
+        actions->get(Id::FeatureMode)->trigger();
+        const QPoint start(76, 120), end(120, 150);
+        QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+        check(cleared() && invalidated.size() == 1, "an off-divider picture drag clears the old frame exactly once");
+        pinAndEnter();
+        actions->get(Id::StandardMode)->trigger();
+        QTest::mousePress(video, Qt::LeftButton, Qt::ControlModifier, start);
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::ControlModifier, end);
+        check(cleared() && invalidated.size() == 2, "Ctrl-drag still pans in standard mode");
+        pinAndEnter();
+        const auto before = video->framing();
+        main.resize(main.width() - 44, main.height());
+        check(until([&] { return video->framing() != before && cleared(); }), "resize drops the old overlay");
+        pinAndEnter();
+        QSignalSpy swaps(video, &VideoWidget::frameSwapped);
+        actions->get(Id::Fullscreen)->trigger();
+        check(until([&] { return main.isFullScreen() && cleared() && !swaps.isEmpty()
+            && video->size() == main.screen()->geometry().size(); }), "entering full screen discards the old projection");
+        pinAndEnter();
+        QTest::keyClick(video, Qt::Key_Escape);
+        check(main.isFullScreen() && !captures->comparing() && captures->hasReference(), "Escape closes comparison before fullscreen");
+        enter();
+        swaps.clear();
+        actions->get(Id::Fullscreen)->trigger();
+        check(until([&] { return !main.isFullScreen() && cleared() && !swaps.isEmpty(); }),
+              "restoring the window drops the fullscreen reference");
+        pinAndEnter();
+        pendingComparisonCapture(*captures);
+        check(cleared(), "the old layer stays empty after the delayed capture and rotation");
+        pinAndEnter();
+        const auto generation = player.generation();
+        player.openFile(path);
+        check(cleared() && player.generation() > generation, "reopening the same path cannot restore the previous image");
+        check(until([&] { return player.canSeek(); }), "same-size video loaded");
+        player.setPaused(true);
+        pinAndEnter();
+        const auto epoch = player.renderEpoch();
+        player.setRendererReady(false);
+        check(cleared() && player.renderEpoch() != epoch, "renderer loss clears the divider and reference immediately");
+        player.setRendererReady(true);
+        check(until([&] { return !player.recovering() && captures->canPinReference(); }) && cleared(),
+              "renderer recovery does not resurrect old pixels");
+        pinAndEnter();
+        QTest::mousePress(divider, Qt::LeftButton);
+        player.stop();
+        check(cleared(), "stop releases an active divider grab");
+    }
+
+    void pendingComparisonCapture(CaptureService &captures)
+    {
+        auto *pool = QThreadPool::globalInstance();
+        const int limit = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore entered, release;
+        auto blocker = QtConcurrent::run([&] { entered.release(); release.acquire(); });
+        auto cleanup = qScopeGuard([&] { release.release(); blocker.waitForFinished(); pool->setMaxThreadCount(limit); });
+        check(entered.tryAcquire(1, 2000), "delay the comparison PNG worker");
+        const auto pending = evidence.filePath("delayed");
+        captures.setDirectory(pending);
+        QSignalSpy saved(&captures, &CaptureService::saved);
+        const auto old = video->framing();
+        const auto version = player.videoTransformVersion();
+        captures.viewport();
+        auto *layer = main.findChild<QLabel *>("referenceFrameImage");
+        layer->update();
+        actions->get(Id::RotateNext)->trigger();
+        check(until([&] { return player.videoRotation() == 90 && captures.canPinReference(); })
+            && !captures.hasReference() && layer->isHidden() && layer->pixmap().isNull(),
+            "rotation rejects the old queued paint before the PNG completes");
+        release.release();
+        blocker.waitForFinished();
+        pool->setMaxThreadCount(limit);
+        cleanup.dismiss();
+        check(pool->waitForDone(5000) && until([&] { return QDir(pending).entryList(QDir::Files | QDir::Hidden).isEmpty(); })
+            && saved.isEmpty(), "no stale PNG or success notification after rotation");
+        const QJsonObject identity{{"generation",qint64(player.generation())},{"epoch",qint64(player.renderEpoch())},
+            {"oldTransform",qint64(version)},{"currentTransform",qint64(player.videoTransformVersion())},
+            {"oldPicture",QJsonArray{old.picture.x(),old.picture.y(),old.picture.width(),old.picture.height()}},
+            {"order",QJsonArray{"request","rotate","complete"}},{"saved",saved.size()}};
+        QFile log(evidence.filePath("late-comparison.json"));
+        check(log.open(QFile::WriteOnly) && log.write(QJsonDocument(identity).toJson()) > 0, "save the delayed comparison identity");
+    }
+
     void referenceComparison(bool verifyClipboard)
     {
         auto *captures = main.findChild<CaptureService *>();
@@ -967,6 +1279,16 @@ struct Probe
         rejectLate("a late image from the previous tab visit is rejected even at the same PTS");
 
         hold();
+        check(captures->pinReference() && captures->canCompare(), "pin before a late map reply");
+        captures->toggleComparison();
+        const auto beforeSplit = probe.stale(), shown = probe.published();
+        probe.release();
+        check(captures->comparing() && pad->preview().isNull() && !probe.pending()
+            && probe.published() == shown && probe.stale() == beforeSplit + 1,
+            "a late map reply cannot publish during comparison");
+        ++rejected;
+        captures->clearReference();
+        hold();
         check(captures->pinReference(), "pin while navigation is pending");
         captures->toggleReference();
         check(captures->shownReference() && pad->preview().isNull(), "a reference suppresses the incoming live preview");
@@ -1002,8 +1324,8 @@ struct Probe
         check(until([&] { return player.renderEpoch() > epoch && !player.recovering() && map->isEnabled(); }),
               "a real context rebuild restores navigation");
         rejectLate("an old OpenGL context cannot publish after renderer recovery");
-        check(rejected == 9 && probe.stale() >= stale + rejected && probe.players() == 1,
-              "all nine forced late replies were rejected by one playback instance");
+        check(rejected == 10 && probe.stale() >= stale + rejected && probe.players() == 1,
+              "all ten forced late replies were rejected by one playback instance");
         player.stop();
         check(until([&] { return pad->preview().isNull() && !probe.pending() && !pad->isEnabled(); }),
               "stop releases the map and all requests");
@@ -1270,7 +1592,8 @@ int main(int argc, char **argv)
     const bool slowSettings = args.size() == 4 && args[3] == "--slow-settings";
     const bool readSettings = args.size() == 4 && args[3] == "--read-slow-settings";
     const bool study = (args.size() == 4 || args.size() == 5) && args[3] == "--study";
-    if (!reference && !renderTimeout && !slowSettings && !readSettings && !study && args.size() != 3) return 2;
+    const bool compare = (args.size() == 5 || args.size() == 6) && args[3] == "--compare";
+    if (!reference && !compare && !renderTimeout && !slowSettings && !readSettings && !study && args.size() != 3) return 2;
     try {
         if (slowSettings) {
             SettingsWritePause write;
@@ -1280,6 +1603,11 @@ int main(int argc, char **argv)
             return 0;
         }
         Probe probe(args[1], args[2]);
+        if (compare) {
+            probe.compareViewport(args[4].toDouble(), args.value(5) == "--clipboard");
+            std::puts("COMPLETE sliding comparison");
+            return 0;
+        }
         if (readSettings) {
             check(probe.player.volumeTarget() == restartVolume && probe.player.muteTarget(),
                 "a new player process restores the last volume and mute state");

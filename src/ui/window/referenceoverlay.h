@@ -1,0 +1,34 @@
+#pragma once
+
+#include <QLabel>
+
+class VideoWidget;
+
+// A sibling of the GL surface. Only the narrow divider receives pointer input.
+class ReferenceOverlay final : public QLabel
+{
+    Q_OBJECT
+public:
+    explicit ReferenceOverlay(VideoWidget &video, QWidget *parent);
+    void setFrame(const QImage &image, int column);
+    void setColumn(int column);
+    bool cancelDrag();
+
+signals:
+    void columnRequested(int column);
+    void painted(int column);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    bool eventFilter(QObject *object, QEvent *event) override;
+
+private:
+    void positionDivider();
+    void paintDivider();
+    void dragTo(double x);
+    VideoWidget &video_;
+    QWidget *divider_;
+    int column_ = -1;
+    double lastX_ = 0;
+    bool dragging_ = false;
+};

@@ -472,6 +472,10 @@ Skip outro  %1 – %2</source>
         <translation>已固定参考帧</translation>
     </message>
     <message>
+        <source>Could not pin the current frame</source>
+        <translation>未能固定当前帧</translation>
+    </message>
+    <message>
         <source>The view changed. Pin a new reference frame</source>
         <translation>取景已改变，请重新固定参考帧</translation>
     </message>
@@ -542,6 +546,10 @@ Skip outro  %1 – %2</source>
     <message>
         <source>Show Reference Frame</source>
         <translation>查看参考帧</translation>
+    </message>
+    <message>
+        <source>Left · Reference %1     Right · Current %2</source>
+        <translation>左侧 · 参考帧 %1     右侧 · 当前帧 %2</translation>
     </message>
     <message>
         <source>Viewing reference frame · %1</source>
@@ -1467,6 +1475,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
         <translation>实际像素</translation>
     </message>
     <message>
+        <source>Slide to Compare</source>
+        <translation>滑动对照</translation>
+    </message>
+    <message>
         <source>Ascending</source>
         <translation>正序</translation>
     </message>
@@ -1513,6 +1525,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <message>
         <source>Hold to view the full frame. Release to return to your previous view</source>
         <translation>按住临时查看全图，松开返回原取景</translation>
+    </message>
+    <message>
+        <source>Pause and drag the divider to compare the pinned and current frames</source>
+        <translation>暂停后拖动分隔线，对照参考帧与当前帧</translation>
     </message>
     <message>
         <source>Toggle between full opacity and the last translucent setting</source>
@@ -1990,6 +2006,17 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <message>
         <source>Checking file versions</source>
         <translation>正在核对文件版本</translation>
+    </message>
+</context>
+<context>
+    <name>ReferenceOverlay</name>
+    <message>
+        <source>Comparison divider</source>
+        <translation>对照分隔线</translation>
+    </message>
+    <message>
+        <source>Drag or use the arrow keys to move one pixel at a time</source>
+        <translation>拖动分隔线，或按左右方向键逐像素移动</translation>
     </message>
 </context>
 <context>

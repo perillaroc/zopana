@@ -81,7 +81,8 @@ using Id = PlayerActions::Id;
 constexpr auto viewModifiers = Qt::ControlModifier | Qt::ShiftModifier;
 constexpr struct { Id id; Qt::Key key; } viewBindings[] = {
     {Id::SaveView1, Qt::Key_H}, {Id::RecallView1, Qt::Key_J},
-    {Id::SaveView2, Qt::Key_K}, {Id::RecallView2, Qt::Key_L}
+    {Id::SaveView2, Qt::Key_K}, {Id::RecallView2, Qt::Key_L},
+    {Id::ActualPixels, Qt::Key_Y}, {Id::CompareFrames, Qt::Key_G}
 };
 
 void require(bool condition, const char *description)
@@ -1522,6 +1523,14 @@ private:
                 "a configured view shortcut fires once, ignores repeat and retains video focus");
         };
         useBinding(0);
+        useBinding(4);
+        require(video_->framing().picture.size() == video_->framing().displaySize, "custom key reaches actual pixels");
+        action(Id::PinReferenceFrame)->trigger();
+        useBinding(5);
+        require(action(Id::CompareFrames)->isChecked(), "custom key enters comparison");
+        useBinding(5);
+        require(!action(Id::CompareFrames)->isChecked(), "custom key exits comparison");
+        action(Id::ClearReferenceFrame)->trigger();
         video_->resetView();
         useBinding(2);
         useBinding(1);

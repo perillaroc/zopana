@@ -17,6 +17,8 @@ Choose **Picture → Screenshots and Copy → Copy Current View**. You can also 
 
 The copied image has the same pixel dimensions as a current-view screenshot of the same frame. It includes visible subtitles, the current crop, and any black bars. Copying writes to the clipboard. Use **Current View Screenshot** to save a PNG.
 
+During [Slide to Compare](./zoom-and-pan.md#slide-to-compare), both commands join the reference on the left and the current frame on the right at the divider's position when you invoke the command. The divider, handle and time labels are excluded. The filename uses the current frame's time. **Ctrl+S** always saves the full current frame.
+
 ## Interface language {#language}
 
 Press **F5** and open **语言 / Language**. The page name appears in both languages so you can always find it. **System default** chooses the first supported language in your system preferences and falls back to English. Select **English** or **简体中文** for a fixed language.

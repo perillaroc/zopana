@@ -45,6 +45,7 @@ headless_check(playlist.file_io playlist/file-io.cpp)
 headless_check(playback.skip_policy playback/skip-policy.cpp)
 headless_check(playback.time_input playback/time-input.cpp)
 headless_check(playback.view_geometry playback/view-geometry.cpp)
+headless_check(playback.frame_comparison playback/frame-comparison.cpp)
 
 test_program(zopana_rendering gui/playback/rendering.cpp)
 target_link_libraries(zopana_rendering PRIVATE Psapi)

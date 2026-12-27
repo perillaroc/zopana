@@ -162,7 +162,8 @@ constexpr Definition definitions[] = {
     {"view.recall1", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 1"), ""},
     {"view.save2", QT_TRANSLATE_NOOP("PlayerActions", "Save to View 2"), ""},
     {"view.recall2", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 2"), ""},
-    {"view.actualPixels", QT_TRANSLATE_NOOP("PlayerActions", "Actual Pixels"), "actual-pixels"}
+    {"view.actualPixels", QT_TRANSLATE_NOOP("PlayerActions", "Actual Pixels"), "actual-pixels"},
+    {"view.compareFrames", QT_TRANSLATE_NOOP("PlayerActions", "Slide to Compare"), "compare-frames"}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -260,6 +261,10 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     get(HoldFullView)->setEnabled(false);
     get(HoldFullView)->setStatusTip(tr("Hold to view the full frame. Release to return to your previous view"));
     get(ToggleReferenceFrame)->setCheckable(true);
+    view(CompareFrames, {});
+    get(CompareFrames)->setCheckable(true);
+    get(CompareFrames)->setEnabled(false);
+    get(CompareFrames)->setStatusTip(tr("Pause and drag the divider to compare the pinned and current frames"));
     view(Stop, {QKeySequence(Qt::Key_S)});
     view(BackSmall, {QKeySequence(Qt::Key_Left)}, true); view(ForwardSmall, {QKeySequence(Qt::Key_Right)}, true);
     view(BackMedium, {QKeySequence(Qt::SHIFT | Qt::Key_Left)}, true); view(ForwardMedium, {QKeySequence(Qt::SHIFT | Qt::Key_Right)}, true);

@@ -10,6 +10,7 @@ class CaptureService final : public QObject
 {
     Q_OBJECT
 public:
+    enum class Display { Current, Reference, Comparison };
     struct ViewportFrame {
         QImage image;
         double position = 0;
@@ -22,6 +23,12 @@ public:
     QImage viewportImage();
     bool canPinReference() const;
     bool hasReference() const { return reference_.has_value(); }
+    Display display() const { return display_; }
+    bool comparing() const { return display_ == Display::Comparison; }
+    bool canCompare() const;
+    int comparisonColumn() const { return column_; }
+    void setComparisonColumn(int column);
+    void toggleComparison();
     const ViewportFrame *shownReference() const;
     bool pinReference();
     void toggleReference();
@@ -34,6 +41,7 @@ signals:
     void saved(const QString &path, bool workerThread);
     void failed(const QString &message);
     void referenceChanged();
+    void comparisonColumnChanged(int column);
     void referenceInvalidated();
 
 private:
@@ -41,6 +49,8 @@ private:
         ViewportFrame frame;
         Player::PlaybackIdentity playback;
         VideoWidget::Framing framing;
+        quint64 transform;
+        QSize texture;
     };
 
     ViewportFrame liveViewport();
@@ -52,5 +62,7 @@ private:
     VideoWidget &video_;
     QString directory_, lastSaved_;
     std::optional<ReferenceFrame> reference_;
-    bool showingReference_ = false;
+    Display display_ = Display::Current;
+    int column_ = 0;
+    quint64 priorBuffer_ = 0;
 };

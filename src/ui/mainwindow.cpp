@@ -17,6 +17,8 @@
 #include "ui/window/resizepreview.h"
 #include "ui/window/topmostcontroller.h"
 #include "ui/window/videosurface.h"
+#include "ui/window/referenceoverlay.h"
+#include "capture/captureservice.h"
 #include "ui/window/windowsizecontroller.h"
 #include "video/videowidget.h"
 
@@ -152,7 +154,8 @@ MainWindow::MainWindow(Player &player, QWidget *parent) : QMainWindow(parent), p
     rotationMenu_ = &menus.rotation;
     setMinimumSize(208, 128);
     mediaControls_ = new MediaControls(player_, *actions_, *video_, *surface_, *controls_, *this, menus);
-    new ControlWindow(*this, player_, *actions_, *video_, menus.chapters, mediaControls_->captures());
+    auto *controlWindow = new ControlWindow(*this, player_, *actions_, *video_, menus.chapters, mediaControls_->captures());
+    connect(controlWindow, &ControlWindow::framingPageHidden, &surface_->referenceOverlay(), &ReferenceOverlay::cancelDrag);
 
     const QSize available = QGuiApplication::primaryScreen()->availableGeometry().size();
     resize(QSize(1120, 720).boundedTo(available * .9).expandedTo(minimumSize()));
@@ -205,7 +208,9 @@ void MainWindow::bindActions()
     connect(action(PlayerActions::Escape), &QAction::triggered, this, [this] {
         if (QApplication::activeWindow() == playlistHost_->window()) return;
         if (video_->selectingZoom()) { video_->setSelectingZoom(false); return; }
+        if (surface_->referenceOverlay().cancelDrag()) return;
         if (controls_->cancelSeekPreview() || video_->cancelInput()) { fullscreen_->revealControls(); return; }
+        if (mediaControls_->captures().comparing()) { mediaControls_->captures().showLiveViewport(); return; }
         if (playlistHost_->dismissOverlay()) return;
         if (fullscreen_->isImmersive()) { fullscreen_->toggleFullscreen(); return; }
         player_.setPaused(true);

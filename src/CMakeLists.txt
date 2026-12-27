@@ -19,7 +19,7 @@ add_library(zopana_core STATIC
     app/playbacksession.cpp app/playbacksession.h
     app/sessioncontroller.cpp app/sessioncontroller.h
 
-    capture/captureservice.cpp capture/captureservice.h
+    capture/captureservice.cpp capture/captureservice.h capture/framecomparison.h
 
     playback/mediastate.h
     playback/player.cpp playback/player.h
@@ -69,6 +69,7 @@ add_library(zopana_core STATIC
     ui/window/resizepreview.cpp ui/window/resizepreview.h
     ui/window/topmostcontroller.cpp ui/window/topmostcontroller.h
     ui/window/videosurface.cpp ui/window/videosurface.h
+    ui/window/referenceoverlay.cpp ui/window/referenceoverlay.h
     ui/window/windowsizecontroller.cpp ui/window/windowsizecontroller.h
     ui/window/windowsizing.h
     ui/window/windowwidgets.h

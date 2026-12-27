@@ -24,6 +24,9 @@ public:
     ControlWindow(QWidget &main, Player &player, PlayerActions &actions, VideoWidget &video,
                   QMenu &chapters, CaptureService &captures);
 
+signals:
+    void framingPageHidden();
+
 protected:
     void closeEvent(QCloseEvent *event) override;
     bool event(QEvent *event) override;

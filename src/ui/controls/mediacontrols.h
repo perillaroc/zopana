@@ -24,6 +24,7 @@ public:
 private:
     void updateVideoActions();
     void updateFramingActions();
+    void updateComparisonAction();
     void updateSavedViewActions();
     void updateReferenceDisplay();
     void updateFrameActions();

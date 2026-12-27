@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)] [string]$ReportDir,
     [Parameter(Mandatory)] [string]$FixtureDir,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
+    [ValidateScript({ $_ -gt 0 })][double]$NativeDpr = 2,
     [switch]$Reference,
     [switch]$ReferenceImages,
     [switch]$Study,
@@ -54,6 +55,7 @@ $validationLock = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
 if (!$validationLock.WaitOne(0)) { $validationLock.Dispose(); throw 'Another UI validation run is active.' }
 $previousPath = $env:PATH
 $previousPlatform = $env:QT_QPA_PLATFORM_PLUGIN_PATH
+$previousScale = $env:QT_SCALE_FACTOR
 try {
     $env:PATH = "$QtRoot/bin;$env:PATH"
     $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
@@ -80,6 +82,25 @@ try {
     }
     $checks = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
     $environment = (Select-String -LiteralPath $log -Pattern '^Qt ').Line
+    if ($Reference -or $ReferenceImages) {
+        & python "$PSScriptRoot/../../fixtures/inspection.py" "$runPath/inspection"
+        if ($LASTEXITCODE) { throw 'Could not create the lossless inspection fixtures.' }
+        $scales = if ($Reference) { 100 } else { 100, 125, 150, 200 }
+        $culture = [Globalization.CultureInfo]::InvariantCulture
+        foreach ($percent in $scales) {
+            $env:QT_SCALE_FACTOR = ($percent / 100.0 / $NativeDpr).ToString('G17', $culture)
+            $folder = "$runPath/comparison-$percent"
+            $arguments = @($fixtures, $folder, '--compare', ($percent / 100.0).ToString('G17', $culture))
+            if ($Reference) { $arguments += '--clipboard' }
+            & $exe @arguments 2>&1 | Out-File -LiteralPath "$folder.log" -Encoding utf8
+            if ($LASTEXITCODE -or !(Select-String -LiteralPath "$folder.log" -Pattern '^COMPLETE sliding comparison$' -Quiet)) {
+                Get-Content -LiteralPath "$folder.log" -Tail 30
+                throw "Sliding comparison failed at $percent%."
+            }
+            & python "$PSScriptRoot/verify-comparison.py" $folder
+            if ($LASTEXITCODE) { throw "Pixel verification failed at $percent%." }
+        }
+    }
     if ($Reference) {
         Write-Output "PASS reference comparison ($checks checks, $environment)"
     } elseif ($ReferenceImages) {
@@ -104,6 +125,7 @@ try {
 } finally {
     $env:PATH = $previousPath
     $env:QT_QPA_PLATFORM_PLUGIN_PATH = $previousPlatform
+    $env:QT_SCALE_FACTOR = $previousScale
     $validationLock.ReleaseMutex()
     $validationLock.Dispose()
 }

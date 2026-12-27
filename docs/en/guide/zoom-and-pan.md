@@ -83,6 +83,14 @@ Switching views works during playback or while paused and preserves undo seek. F
 
 **Copy Current View** and **Current View Screenshot** capture the picture you are looking at. A screenshot of a reference uses that frame's timestamp in its filename. **Full Frame Screenshot** captures the full current video frame.
 
+### Slide to Compare {#slide-to-compare}
+
+Pin a frame, step forward once and wait for playback to settle on the new frame. Choose **Slide to Compare** under **Picture → Reference Frame** or in the Reference Frame row in F7. The reference appears on the left and the current frame on the right, with both times shown above. Drag the divider right to reveal more of the reference. You can grab it at either edge. The rest of the video area keeps its usual mouse controls.
+
+Click the handle and use **←** or **→** to move one physical pixel at a time. During a drag, **Esc** stops at the current position. Press **Esc** again or choose **Slide to Compare** again to return to the current frame. The command starts unassigned. You can bind it under **Settings → Shortcuts**.
+
+Playing, seeking, stepping or holding for the full frame ends the comparison. You can open it again if the framing stays the same. Pinning again takes the current frame alone. To keep both sides, [save or copy the current view](./settings.md#copy-viewport) first.
+
 ### When zoom and pan are unavailable
 
 If the graphics device cannot allocate a video texture, Zopana tries a lower resolution so you can keep zooming and panning. If every size fails, the player shows the full picture centered at 1× and disables framing controls. Screenshots still work. Zopana retries when you reopen the file, the video dimensions change, or the renderer recovers. You can select a new detail after recovery.

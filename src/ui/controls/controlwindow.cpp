@@ -185,6 +185,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     tabs_->addTab(framingPage_, tr("Zoom and Pan"));
     const auto syncPage = [this] {
         if (tabs_->currentWidget() != framingPage_) {
+            emit framingPageHidden();
             cancelPan();
             video_.cancelFullViewPreview();
         }
@@ -425,6 +426,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     referenceRow->addSpacing(6);
     referenceRow->addWidget(actionButton(actions, Id::PinReferenceFrame, "controlPinReferenceFrame"));
     referenceRow->addWidget(actionButton(actions, Id::ToggleReferenceFrame, "controlToggleReferenceFrame"));
+    referenceRow->addWidget(actionButton(actions, Id::CompareFrames, "controlCompareFrames"));
     referenceRow->addWidget(actionButton(actions, Id::ClearReferenceFrame, "controlClearReferenceFrame"));
     referenceRow->addStretch();
     referenceRow->addWidget(actionButton(actions, Id::CopyViewport, "controlCopyViewport"));
@@ -595,6 +597,7 @@ void ControlWindow::closeEvent(QCloseEvent *event)
 
 bool ControlWindow::event(QEvent *event)
 {
+    if (event->type() == QEvent::Hide) emit framingPageHidden();
     if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide) {
         cancelPan();
         video_.cancelFullViewPreview();

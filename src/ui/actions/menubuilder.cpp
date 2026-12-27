@@ -61,7 +61,8 @@ PlayerMenus buildPlayerMenus(PlayerMenu &menu, PlayerActions &actions)
     actions.addMenuActions(*rotation, {Id::RotateNext, Id::RotatePrevious, Id::RotateReset});
     rotation->followActionAvailability();
     auto *reference = picture->submenu(QCoreApplication::translate("MenuBuilder", "Reference Frame"), "referenceFrameMenu");
-    actions.addMenuActions(*reference, {Id::PinReferenceFrame, Id::ToggleReferenceFrame, Id::ClearReferenceFrame});
+    actions.addMenuActions(*reference, {Id::PinReferenceFrame, Id::ToggleReferenceFrame, Id::CompareFrames,
+                                        Id::ClearReferenceFrame});
     reference->followActionAvailability();
     picture->addSeparator();
     auto *capture = picture->submenu(QCoreApplication::translate("MenuBuilder", "Screenshots and Copy"), "captureMenu");

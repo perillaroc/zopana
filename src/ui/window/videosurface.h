@@ -9,13 +9,15 @@ class QLabel;
 class QPushButton;
 class QToolButton;
 class VideoWidget;
+class ReferenceOverlay;
 
 class VideoSurface final : public QWidget
 {
     Q_OBJECT
 public:
     explicit VideoSurface(VideoWidget *video, QWidget *parent = nullptr);
-    void setReferenceFrame(const QImage &image, const QString &notice);
+    void setReferenceFrame(const QImage &image, const QString &notice, int column = -1);
+    ReferenceOverlay &referenceOverlay() const { return *referenceImage_; }
     void setControls(QWidget *controls);
     void setOpenAction(QAction *open);
     void setEmptyState(bool empty);
@@ -45,7 +47,8 @@ private:
     void positionNotices();
     void raiseNotice(QWidget *notice);
     VideoWidget *video_;
-    QLabel *referenceImage_, *referenceNotice_;
+    ReferenceOverlay *referenceImage_;
+    QLabel *referenceNotice_;
     QWidget *controls_ = nullptr;
     QWidget *emptyState_ = nullptr;
     QLabel *osd_;
