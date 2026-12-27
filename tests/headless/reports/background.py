@@ -1,14 +1,18 @@
-"""Exercise cancellation, retry isolation and build identity without a desktop."""
+"""Exercise cancellation, retry isolation, suite coverage and build identity without a desktop."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'gui'))
-import background_batch as batch
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from gui import background_batch as batch
+
+coverage = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'verify-ctest.py'))
 
 
 class BackgroundTests(unittest.TestCase):
@@ -67,6 +71,32 @@ class BackgroundTests(unittest.TestCase):
             self.assertEqual([a['status'] for a in load()['attempts']['gui.two']], ['failed', 'passed'])
             self.assertEqual([a['status'] for a in load()['attempts']['gui.three']], ['interrupted', 'passed'])
 
+    def test_reader_temporarily_blocks_snapshot(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(batch.time, 'sleep') as sleep:
+            root = Path(temp)
+            target = root / 'state.json'
+            state = {'attempts': {'gui.one': []}}
+            batch.save(root, state)
+            initial = target.read_bytes()
+            state['attempts']['gui.one'].append({'status': 'interrupted'})
+            replace = Path.replace
+
+            def locked(path, destination):
+                self.assertEqual(target.read_bytes(), initial)
+                if not sleep.called:
+                    raise PermissionError('temporarily open')
+                return replace(path, destination)
+
+            with patch.object(Path, 'replace', locked):
+                batch.save(root, state)
+            sleep.assert_called_once()
+            self.assertEqual(json.loads(target.read_bytes()), state)
+            state['attempts']['gui.one'][0]['status'] = 'passed'
+            with patch.object(Path, 'replace', side_effect=PermissionError('still open')):
+                with self.assertRaises(PermissionError):
+                    batch.save(root, state)
+            self.assertEqual(json.loads(target.read_bytes())['groups']['interrupted'], ['gui.one'])
+
     def test_reject_incomplete_results(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'case.xml'
@@ -74,6 +104,142 @@ class BackgroundTests(unittest.TestCase):
                 path.write_text(xml, encoding='utf-8')
                 with self.assertRaises(ValueError):
                     batch.result(path, 'gui.test', 0)
+
+
+class CoverageTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.registered = []
+        for name, labels in [('fast', ['headless']), ('p', ['gui', 'background']),
+                             ('q', ['gui', 'background']), ('r', ['gui', 'background']), ('desktop', ['gui'])]:
+            self.registered.append(dict(name=name, command=[name], properties=[dict(name='LABELS', value=labels)]))
+        self.write('registered.json', {'tests': self.registered})
+        self.xml('headless.xml', [('fast', 'run')])
+        self.xml('foreground.xml', [('desktop', 'fail')])
+        self.xml('background.xml', [('p', 'fail')])
+        self.xml('background/run-01/001.xml', [('p', 'fail')])
+        self.xml('background/run-02/001.xml', [('q', 'run')])
+        self.xml('background/run-02/002.xml', [('r', 'run')])
+        self.xml('background/retry-03/001.xml', [('p', 'run')])
+        self.state = dict(identity=dict(commands={'p': ['p'], 'q': ['q'], 'r': ['r']}), attempts={
+            'p': [dict(status='failed', retry=False, report='run-01/001', exit=8),
+                  dict(status='passed', retry=True, report='retry-03/001', exit=0)],
+            'q': [dict(status='interrupted', retry=False, report='run-01/002'),
+                  dict(status='passed', retry=False, report='run-02/001', exit=0)],
+            'r': [dict(status='passed', retry=False, report='run-02/002', exit=0)]},
+            groups=dict(passed=['p', 'q', 'r'], failed=[], pending=[], interrupted=[]))
+        self.write('background/state.json', self.state)
+
+    def write(self, name, value):
+        (self.root / name).write_text(json.dumps(value), encoding='utf-8')
+
+    def xml(self, name, items):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rows = ''.join(f'<testcase name="{k}" status="{s}"/>' for k, s in items)
+        path.write_text(f'<testsuite tests="{len(items)}">{rows}</testsuite>', encoding='utf-8')
+        return path
+
+    def test_first_attempts_survive_retries(self):
+        reconcile = coverage['reconcile']
+        original = reconcile(self.root)
+        self.assertFalse(original['complete'])
+        self.assertEqual(original['groups']['foreground']['outstanding'], {'desktop': 'failed'})
+        retry = self.xml('retry.xml', [('desktop', 'run')])
+        report = reconcile(self.root, foreground=[retry])
+        self.assertTrue(report['complete'])
+        self.assertEqual(report['registered'], 5)
+        background = report['groups']['background']
+        self.assertEqual(background['first'], {'failed': 1, 'interrupted': 1, 'pending': 1})
+        self.assertEqual(background['resumed'], ['q', 'r'])
+        self.assertEqual(background['retried'], ['p'])
+        self.assertEqual(report['groups']['foreground']['firstIssues'], {'desktop': 'failed'})
+        with self.assertRaises(ValueError):
+            reconcile(self.root, foreground=[retry, retry])
+        with self.assertRaises(ValueError):
+            reconcile(self.root, headless=[self.xml('again.xml', [('fast', 'run')])])
+
+    def test_pending_and_skipped_are_outstanding(self):
+        self.state['attempts']['r'].clear()
+        self.state['groups']['passed'].remove('r')
+        self.state['groups']['pending'].append('r')
+        self.write('background/state.json', self.state)
+        self.xml('foreground.xml', [('desktop', 'notrun')])
+        result = coverage['reconcile'](self.root)
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['groups']['background']['outstanding'], {'r': 'pending'})
+        self.assertEqual(result['groups']['foreground']['outstanding'], {'desktop': 'skipped'})
+
+    def test_interruption_during_resume_counts_each_name_once(self):
+        # The first run ends between cases. A later invocation is stopped mid-case.
+        self.state['attempts']['q'].pop(0)
+        self.state['attempts']['r'] = [
+            dict(status='interrupted', retry=False, report='run-02/002'),
+            dict(status='passed', retry=False, report='run-03/001', exit=0)]
+        self.write('background/state.json', self.state)
+        self.xml('background/run-03/001.xml', [('r', 'run')])
+        self.xml('background/run-02/ctest.xml', [('q', 'run')])
+        group = coverage['reconcile'](self.root)['groups']['background']
+        self.assertEqual(group['first'], {'failed': 1, 'pending': 2})
+        self.assertEqual(group['resumed'], ['q', 'r'])
+        self.assertEqual(group['interrupted'], ['r'])
+        self.assertEqual(group['retried'], ['p'])
+        self.assertEqual(group['final'], {'passed': 3})
+        self.xml('background/run-02/ctest.xml', [('q', 'run'), ('r', 'run')])
+        with self.assertRaisesRegex(ValueError, 'aggregate'):
+            coverage['reconcile'](self.root)
+
+    def test_build_changed_between_attempts(self):
+        program = self.root / 'zopana_test.exe'
+        program.write_bytes(b'first')
+        initial = {program.name: hashlib.sha256(b'first').hexdigest()}
+        self.state['identity']['programs'] = initial
+        self.write('background/state.json', self.state)
+        self.xml('foreground.xml', [('desktop', 'run')])
+        self.assertTrue(coverage['reconcile'](self.root, build=self.root)['complete'])
+        program.write_bytes(b'second')
+        result = coverage['reconcile'](self.root, build=self.root)
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['programChanges'], {program.name: 'changed'})
+        program.unlink()
+        self.assertEqual(coverage['program_changes'](initial, self.root), {program.name: 'missing'})
+        (self.root / 'foreground.xml').unlink()
+        self.assertEqual(coverage['reconcile'](self.root)['groups']['foreground']['first'], {'pending': 1})
+
+    def test_reject_empty_success(self):
+        path = self.root / 'foreground.xml'
+        for message in ('<testsuite tests="1"/>',
+                        '<testsuite tests="1" failures="1"><testcase name="desktop" status="run"/></testsuite>',
+                        '<testsuite tests="1" skipped="1"><testcase name="desktop" status="run"/></testsuite>',
+                        '<testsuite tests="1" disabled="1"><testcase name="desktop" status="run"/></testsuite>',
+                        '<testsuite tests="1"><testcase name="desktop" status="run">'
+                        '<system-out>PASS 100 write (0 checks)</system-out></testcase></testsuite>'):
+            path.write_text(message, encoding='utf-8')
+            with self.assertRaises(ValueError):
+                coverage['reconcile'](self.root)
+
+    def test_reject_wrong_registration_and_evidence(self):
+        classify = coverage['classify']
+        with self.assertRaises(ValueError):
+            classify(self.registered + self.registered[:1])
+        for labels in ([], ['headless', 'gui'], ['headless', 'background']):
+            extra = dict(name='other', command=['other'], properties=[dict(name='LABELS', value=labels)])
+            with self.subTest(labels=labels), self.assertRaises(ValueError):
+                classify(self.registered + [extra])
+        for path, wrong in [('headless.xml', [('desktop', 'run')]), ('foreground.xml', []),
+                            ('background.xml', [('p', 'run')]), ('background/run-02/001.xml', [('q', 'fail')]),
+                            ('background/retry-03/001.xml', [('p', 'run')] * 2)]:
+            old = (self.root / path).read_bytes()
+            self.xml(path, wrong)
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                coverage['reconcile'](self.root)
+            (self.root / path).write_bytes(old)
+        self.state['identity']['commands']['p'] = ['other']
+        self.write('background/state.json', self.state)
+        with self.assertRaises(ValueError):
+            coverage['reconcile'](self.root)
 
 
 if __name__ == '__main__':

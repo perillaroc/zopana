@@ -35,7 +35,7 @@ python tests/gui/run-background.py ctest $build -R 'control_window|renderer_reco
 python tests/gui/run-background.py ctest $build --log "$build/background.log" --junit "$build/background.xml"
 ```
 
-每批从 CTest 注册表读取名称，每项单独运行并保留日志和 JUnit。默认批次目录为 `$build/reports/background-<编号>`，也可指定新的 `--batch`。`state.json` 按名称保留历次结果，未返回完整 JUnit 的用例按中断处理。`--resume` 只运行中断和未开始的项目，`--retry-failed` 只复测当前失败项目。两者都沿用原筛选。提交、注册命令、程序、脚本或输入变更时另开新批，避免合并不同构建。显式指定的日志和 JUnit 文件须为新路径。
+每批从 CTest 注册表读取名称，每项单独运行并保留日志和 JUnit。默认批次目录为 `$build/reports/background-<编号>`，也可指定新的 `--batch`。`state.json` 按名称保留历次结果，未返回完整 JUnit 的用例按中断处理。`--resume` 只运行中断和未开始的项目，`--retry-failed` 只复测当前失败项目。两者都沿用原筛选。提交、注册命令、程序、脚本或输入变更时另开新批，避免合并不同构建。显式指定的日志和 JUnit 文件须为新路径。状态文件被短暂占用时，会在约 0.62 秒内重试替换，避免覆盖前一份有效清单。持续占用时停止并保留错误，不自动重跑用例。
 
 ```powershell
 $batch = "$build/reports/background-01"
@@ -47,6 +47,29 @@ python tests/gui/run-background.py ctest $build --retry-failed $batch
 后台桌面不会切换当前输入桌面。音频设备、GPU 和同一窗口站的剪贴板仍共享。需要真实鼠标位置、系统按键或剪贴板的用例留在前台。便携包语言检查通过 Windows UI Automation 读取另一个进程的控件名称，启动检查通过外部进程请求关闭主窗。在非输入桌面遇到过控件读取失败和退出超时，因此这两项也留在前台。用 `ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure` 单独运行这些用例，完整桌面回归仍用上面的 `-L gui` 命令。新增用例须确认不占用用户输入或剪贴板，并在独立桌面验证后再在 [CMake 注册表](CMakeLists.txt)中标记 `background`。
 
 [画面取景基准](gui/benchmarks/README.md)也支持这个入口。同一组数据使用同一种桌面环境，后台的缓冲交换耗时不能代表显示器呈现时间。
+
+## 分组核对整轮回归
+
+完整构建并打包后，使用同一个构建目录和新的报告目录。先保存注册表。以下三组依次运行。最后一组需要解锁的输入桌面，会实际使用鼠标、键盘和系统剪贴板。
+
+```powershell
+$run = Join-Path $build ('reports/check-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $run -ErrorAction Stop | Out-Null
+ctest --test-dir $build --show-only=json-v1 | Set-Content "$run/registered.json" -Encoding utf8
+ctest --test-dir $build -L '^headless$' --output-on-failure --output-junit "$run/headless.xml"
+python tests/gui/run-background.py ctest $build --batch "$run/background" --log "$run/background.log" --junit "$run/background.xml"
+ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure --output-junit "$run/foreground.xml"
+python tests/verify-ctest.py $run --build $build
+```
+
+`verify-ctest.py` 按注册名称和标签划分三组，核对每份 JUnit 与后台的逐项尝试记录。它会拒绝重复名称、错组、无效标签、零检查的通过报告、后台命令变化或汇总与单项结果不符。`--build` 还会在结束时复核后台批次中的程序与 libmpv 哈希。若程序有增加、缺失或变化，本批不能算完整通过，须分开保留原批和新构建结果。离线查看存档时可省略 `--build`，此时 `programChanges` 为 `null`。每次核对只写新文件，默认输出 `coverage.json`。缺项、跳过、失败或中断尚未解决时退出码非零。首轮记录保留未开始项。续跑包括被中断的用例和中断后首次执行的用例。
+
+后台续跑与失败复测分别用上面的 `--resume "$run/background"` 和 `--retry-failed "$run/background"`，不要复用首次输出路径。前台和无窗口失败时，按名称单独复测并保留新的 JUnit。再次核对时用 `--retry-foreground` 或 `--retry-headless` 按顺序逐份追加，并为 `--output` 指定新路径。例如，仅前台的 `gui.interface.opacity` 首轮失败时可用以下命令。
+
+```powershell
+ctest --test-dir $build -R '^gui\.interface\.opacity$' --output-on-failure --output-junit "$run/opacity-retry.xml"
+python tests/verify-ctest.py $run --build $build --retry-foreground "$run/opacity-retry.xml" --output "$run/coverage-retry.json"
+```
 
 ## 覆盖范围
 

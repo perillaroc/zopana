@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import time
 import uuid
 import xml.etree.ElementTree as ET
 
@@ -28,9 +29,12 @@ def registry(build, regex):
     return tests
 
 
+def program_paths(build):
+    return [*build.glob('zopana*.exe'), build / 'libmpv-2.dll']
+
+
 def identity(build, tests):
     revision = subprocess.check_output(['git', '-C', str(GUI), 'rev-parse', 'HEAD'], text=True).strip()
-    programs = [*build.glob('zopana*.exe'), build / 'libmpv-2.dll']
     scripts = [p for root in (GUI, GUI.parent / 'fixtures') for p in root.rglob('*')
                if p.suffix in ('.ps1', '.py')]
     # CTest embeds absolute paths. Record the commands as well as the names, so a
@@ -48,7 +52,7 @@ def identity(build, tests):
     files = [path for item in inputs for path in (item.rglob('*') if item.is_dir() else [item])
              if not path.is_dir()]
     return dict(revision=revision, build=str(build), commands={t['name']: t['command'] for t in tests},
-                programs={p.name: digest(p) for p in programs},
+                programs={p.name: digest(p) for p in program_paths(build)},
                 scripts={p.relative_to(GUI.parent).as_posix(): digest(p) for p in scripts},
                 inputs={str(p): digest(p) for p in files})
 
@@ -71,7 +75,16 @@ def save(batch, state):
     state['groups'] = groups(state)
     temp = batch / 'state.json.tmp'
     temp.write_text(json.dumps(state, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    temp.replace(batch / 'state.json')
+    # On Windows a reader can briefly deny rename access to the last snapshot.
+    # Keep that snapshot intact and never restart CTest to retry a file operation.
+    for attempt in range(6):
+        try:
+            temp.replace(batch / 'state.json')
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(.02 * 2 ** attempt)
 
 
 def validate(state, current):
