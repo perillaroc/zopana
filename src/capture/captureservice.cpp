@@ -65,7 +65,9 @@ CaptureService::ViewportFrame CaptureService::liveViewport()
     const auto playback = player_.playbackIdentity();
     const auto version = player_.videoTransformVersion();
     const double position = player_.position();
+    if (trace_) trace_("readBegin");
     auto image = video_.grabFramebuffer();
+    if (trace_) trace_("readEnd");
     if (player_.playbackIdentity() != playback || player_.videoTransformVersion() != version
         || !player_.videoTransformReady()) return {};
     if (image.isNull() || !video_.canCaptureTransform(version)) {
@@ -83,7 +85,9 @@ CaptureService::ViewportFrame CaptureService::displayedViewport()
     const auto pinned = reference_->frame.image;
     auto current = liveViewport();
     if (!comparing() || !canCompare() || current.image.isNull()) return {};
+    if (trace_) trace_("joinBegin");
     current.image = FrameComparison::compose(pinned, std::move(current.image), column);
+    if (trace_) trace_("joinEnd");
     if (current.image.isNull()) emit failed(tr("Could not read the current view"));
     return current;
 }
@@ -205,6 +209,7 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
     auto *guiThread = QThread::currentThread();
     auto *watcher = new QFutureWatcher<SaveResult>(this);
     connect(watcher, &QFutureWatcher<SaveResult>::finished, this, [this,watcher,generation,epoch,transformVersion] {
+        if (trace_) trace_("callback");
         const auto result = watcher->result(); watcher->deleteLater();
         if (generation != player_.generation() || epoch != player_.renderEpoch() || transformVersion != player_.videoTransformVersion()) return;
         if (!result.error.isEmpty()) { emit failed(result.error); return; }
@@ -217,7 +222,7 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
         result.image->setAutoRemove(false);
         lastSaved_ = path; emit saved(path,result.worker);
     });
-    watcher->setFuture(QtConcurrent::run([image = std::move(image),directory,name,guiThread,rotation]() mutable {
+    watcher->setFuture(QtConcurrent::run([image = std::move(image),directory,name,guiThread,rotation,trace = trace_]() mutable {
         SaveResult result; result.worker = QThread::currentThread() != guiThread;
         result.name = name;
         if (!QDir().mkpath(directory)) { result.error = tr("Could not create the screenshot folder: %1").arg(directory); return result; }
@@ -225,7 +230,11 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
         if (!file->open()) { result.error = tr("Could not write the screenshot: %1").arg(file->errorString()); return result; }
         if (rotation) image = image.transformed(QTransform().rotate(rotation));
         QImageWriter writer(file.data(),"PNG");
-        if (!writer.write(image) || !file->flush()) { result.error = tr("Could not save the screenshot: %1").arg(writer.errorString()); return result; }
+        if (trace) trace("encodeBegin");
+        const bool encoded = writer.write(image);
+        if (trace) trace("encoded");
+        if (!encoded || !file->flush()) { result.error = tr("Could not save the screenshot: %1").arg(writer.errorString()); return result; }
+        if (trace) trace("flushed");
         file->close(); result.image = std::move(file); return result;
     }));
 }

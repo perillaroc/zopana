@@ -727,7 +727,11 @@ struct Probe
             check(file.contains("-1.040s-viewport-") && QFile::copy(file, evidence.filePath(prefix + "-viewport.png")),
                 "the comparison viewport PNG uses the current time");
             if (clipboard) {
+                QElapsedTimer copying;
+                copying.start();
                 actions->get(Id::CopyViewport)->trigger();
+                const auto delivered = copying.nsecsElapsed() / 1000;
+                std::printf("COPY column %d actionUs %lld\n", column, static_cast<long long>(delivered));
                 save(QApplication::clipboard()->image(), "clipboard");
             }
             cases.append(QJsonObject{{"column",column},{"handleX",divider->x()},{"handleWidth",divider->width()},

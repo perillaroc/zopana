@@ -9,7 +9,18 @@ from statistics import median
 def review(reference, trial):
     if reference['environment'] != trial['environment'] or reference['cases'].keys() != trial['cases'].keys():
         raise ValueError('different environment or scenarios')
-    if 'hashes' in reference:
+    if 'imageBaseline' in reference or 'imageBaseline' in trial:
+        if (not reference['selfCompare'] or trial['selfCompare'] or reference['stress'] or trial['stress']
+                or not reference.get('imageBaseline') or reference['imageBaseline'] != trial.get('imageBaseline')
+                or reference['revision'] != reference['imageBaseline']
+                or reference['hashes'].keys() != trial['hashes'].keys()):
+            raise ValueError('different image baselines')
+        for name, digest in reference['hashes'].items():
+            original = name.replace('candidate/', 'baseline/')
+            if (digest != reference['hashes'][original]
+                    or not name.startswith('candidate/') and digest != trial['hashes'][name]):
+                raise ValueError(f'changed image baseline or fixture: {name}')
+    elif 'hashes' in reference:
         if (not reference['selfCompare'] or trial['selfCompare'] or reference['stress'] or trial['stress']
                 or reference['hashes'] != trial['hashes'] or reference['revision'] != trial['revision']):
             raise ValueError('the same navigator build must be used for both comparisons')

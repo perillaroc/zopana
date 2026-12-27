@@ -29,9 +29,11 @@ void ReferenceOverlay::setFrame(const QImage &image, int column)
     if (image.isNull()) {
         clear();
     } else {
+        if (trace_) trace_("pixmapBegin");
         auto frame = QPixmap::fromImage(image);
         frame.setDevicePixelRatio(1);
         setPixmap(frame);
+        if (trace_) trace_("pixmapReady");
         lower();
         video_.lower();
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QLabel>
+#include <functional>
 
 class VideoWidget;
 
@@ -23,6 +24,8 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
+    friend class ComparisonProbe;
+    std::function<void(const char *)> trace_;
     void positionDivider();
     void paintDivider();
     void dragTo(double x);

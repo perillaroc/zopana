@@ -8,6 +8,7 @@ import sys
 from benchmark_inputs import Inputs
 
 GROUPS = ('framing', 'switch', 'mixed')
+INSPECTION = ('idle-switch', 'compare-fixed', 'pin-fixed', 'compare-switch', 'pin-switch')
 RESOURCES = ('privateMiB', 'handles', 'gdi', 'user')
 RUNNER = Path(__file__).resolve().parents[1] / 'run-background.py'
 
@@ -20,12 +21,23 @@ def summary(path, group, automatic):
     samples = info['checkpointResources']
     if [s['round'] for s in samples] != list(range(4, 97, 4)):
         raise ValueError(f'{path}: incomplete checkpoint series')
-    threads = 0 if automatic or group == 'framing' or info['logicalProcessors'] <= 8 else 8
+    fixed = group == 'framing' or group.endswith('-fixed')
+    threads = 0 if automatic or fixed or info['logicalProcessors'] <= 8 else 8
     if info['firstThreadSetting'] != 0 or any(s['decoderThreadSetting'] != threads for s in samples):
         raise ValueError(f'{path}: unexpected decoder thread setting')
     if any(s['liveFramebuffers'] != 1 for s in samples):
         raise ValueError(f'{path}: incorrect framebuffer count')
-    step = 0 if group == 'framing' else 8
+    dwell = []
+    if group in INSPECTION:
+        dwell = [row['dwellMs'] for row in info['roundTimes']]
+        if len(dwell) != 96 or min(dwell) < 350:
+            raise ValueError(f'{path}: missing or short dwell')
+        for row in [*samples, info['settled']]:
+            if (any(row[k] for k in ('references', 'overlays', 'pending', 'navigationReads', 'dragging', 'comparing'))
+                    or row['players'] != 1 or row['liveFramebuffers'] != 1 or row['decoderThreadSetting'] != threads
+                    or row['textureWidth'] <= 0 or row['textureHeight'] <= 0):
+                raise ValueError(f'{path}: retained reference, work or unexpected renderer state')
+    step = 0 if fixed else 8
     if any(b['generation'] - a['generation'] != step for a, b in zip(samples, samples[1:])):
         raise ValueError(f'{path}: unexpected media generation')
     if group != 'mixed' and len({(s['width'], s['height']) for s in samples}) != 1:
@@ -39,7 +51,7 @@ def summary(path, group, automatic):
             checkpoints[f'{a}-{b}'] = checkpoints[b] - checkpoints[a]
         measurements[key] = checkpoints
     return dict(group=group, automatic=automatic, threadSetting=threads,
-                resources=measurements, path=str(path), dpr=info['dpr'],
+                resources=measurements, path=str(path), dpr=info['dpr'], dwellMs=dwell,
                 sizes=[[s['width'], s['height']] for s in samples],
                 qt=data['qt'], mpv=info['mpv'], hwdec=info['hwdec'], refresh=info['refreshRate'])
 
@@ -52,7 +64,10 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--qt', default='C:/lang/qt/6.11.3/msvc2022_64')
     parser.add_argument('--native-dpr', type=float, default=2)
-    parser.add_argument('--groups', nargs='+', choices=GROUPS, default=GROUPS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--groups', nargs='+', choices=GROUPS, default=GROUPS)
+    mode.add_argument('--inspection', action='store_true', help='pair switch runs and isolate pin and comparison costs')
+    parser.add_argument('--reverse', action='store_true', help='run groups and roles in the opposite order')
     parser.add_argument('--summarize-only', action='store_true')
     args = parser.parse_args()
     if not args.summarize_only:
@@ -61,27 +76,33 @@ def main():
     builds = [('baseline', args.baseline), ('candidate', args.candidate)]
     inputs = Inputs()
     sizes = {}
-    for group in args.groups:
-        for automatic in (True, False):
-            for role, build in (builds if automatic else builds[::-1]):
-                folder = args.output / f'{group}-{"auto" if automatic else "policy"}-{role}'
-                if not args.summarize_only:
-                    cmd = [sys.executable, str(RUNNER), 'stress', '--', '-BuildDir', str(build),
-                           '-FixtureDir', str(args.fixtures), '-ReportDir', str(folder),
-                           '-LongRun', group, '-QtRoot', str(args.qt), '-NativeDpr', str(args.native_dpr)]
-                    if automatic:
-                        cmd.append('-AutomaticThreads')
-                    print(folder.name, flush=True)
-                    subprocess.run(cmd, check=True)
-                row = summary(folder, group, automatic)
-                inputs.check(folder, {'zopana_playback_release.exe', 'zopana.exe', 'libmpv-2.dll',
-                                      '长片 A.mp4', '长片 B.mp4'}, role,
-                             **{key: row[key] for key in ('qt', 'mpv', 'dpr', 'hwdec', 'refresh')})
-                if row['hwdec'] != 'no' or sizes.setdefault(group, row['sizes']) != row['sizes']:
-                    raise ValueError(f'{folder}: different decoder or viewport trajectory')
-                rows.append(dict(role=role, **row))
-                (args.output / 'summary.json').write_text(
-                    json.dumps(dict(hashes=inputs.hashes, config=inputs.config, runs=rows), indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    if args.inspection:
+        schedule = [('switch', False, role, build) for role, build in builds]
+        schedule += [(name, False, 'candidate', args.candidate) for name in INSPECTION]
+    else:
+        schedule = [(group, automatic, role, build) for group in args.groups for automatic in (True, False)
+                    for role, build in (builds if automatic else builds[::-1])]
+    if args.reverse:
+        schedule.reverse()
+    for group, automatic, role, build in schedule:
+        folder = args.output / f'{group}-{"auto" if automatic else "policy"}-{role}'
+        if not args.summarize_only:
+            cmd = [sys.executable, str(RUNNER), 'stress', '--', '-BuildDir', str(build),
+                   '-FixtureDir', str(args.fixtures), '-ReportDir', str(folder),
+                   '-LongRun', group, '-QtRoot', str(args.qt), '-NativeDpr', str(args.native_dpr)]
+            if automatic:
+                cmd.append('-AutomaticThreads')
+            print(folder.name, flush=True)
+            subprocess.run(cmd, check=True)
+        row = summary(folder, group, automatic)
+        inputs.check(folder, {'zopana_playback_release.exe', 'zopana.exe', 'libmpv-2.dll',
+                              '长片 A.mp4', '长片 B.mp4'}, role,
+                     **{key: row[key] for key in ('qt', 'mpv', 'dpr', 'hwdec', 'refresh')})
+        if row['hwdec'] != 'no' or sizes.setdefault('switch' if args.inspection else group, row['sizes']) != row['sizes']:
+            raise ValueError(f'{folder}: different decoder or viewport trajectory')
+        rows.append(dict(role=role, **row))
+        (args.output / 'summary.json').write_text(
+            json.dumps(dict(hashes=inputs.hashes, config=inputs.config, runs=rows), indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
 
 if __name__ == '__main__':

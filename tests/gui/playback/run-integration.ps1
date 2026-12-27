@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$ReportDir,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64',
     [ValidateScript({ $_ -gt 0 })][double]$NativeDpr = 2,
-    [ValidateSet('framing','switch','mixed')][string]$LongRun,
+    [ValidateSet('framing','switch','mixed','compare-fixed','pin-fixed','compare-switch','pin-switch','idle-switch')][string]$LongRun,
     [switch]$AutomaticThreads
 )
 

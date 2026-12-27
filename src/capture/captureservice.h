@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QImage>
+#include <functional>
 #include <optional>
 
 class CaptureService final : public QObject
@@ -45,6 +46,9 @@ signals:
     void referenceInvalidated();
 
 private:
+    friend class ComparisonProbe;
+    // Optional benchmark hook. Encoder events are delivered on the worker.
+    std::function<void(const char *)> trace_;
     struct ReferenceFrame {
         ViewportFrame frame;
         Player::PlaybackIdentity playback;

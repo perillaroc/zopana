@@ -26,6 +26,29 @@ python tests/fixtures/inspection.py "$root/inspection"
 
 最后一条命令生成两段无损 RGB 视频和 `inspection.json`。4K 原图的五个十字以记录的中心为原点，右下方从 (+8, +8) 起是交替单像素列，左下方从 (−72, +8) 起是交替单像素行。相邻帧片在 1.000 秒为绿色 A，1.040 秒为蓝色 B。生成器逐字节复核解码结果，并测试按列比较工具能否检出错列、错帧、反向和多余竖线。实窗比较应从同一进程单独取得 A、B，再按分界列检查 PNG 和剪贴板。
 
+### 两版对照与新增动作
+
+`$build` 为候选 Release 目录，`$before`、`$oldCommit` 使用上节的原版。先单独构建并完成三对原版自比，再交替运行两版。下列导航比较两边都启用底图，逐帧使用同一份原始 4K 片段。原有取景和框选的交替测量见下节。
+
+```powershell
+$rev = git rev-parse HEAD
+cmake --build $build --target zopana_framing_trace zopana_navigation_trace zopana_inspection_trace zopana_playback_frames zopana_playback_release
+$nav = @('--qt',$qt,'--baseline-build',$before,'--baseline-revision',$oldCommit)
+python tests/gui/benchmarks/compare-navigation.py $before $fixtures "$root/navigation-self" @nav --revision $oldCommit --self-compare
+python tests/gui/benchmarks/compare-steps.py $before $fixtures "$root/steps-self" --qt $qt --baseline-build $before
+python tests/gui/benchmarks/compare-navigation.py $build $fixtures "$root/navigation" @nav --revision $rev
+python tests/gui/benchmarks/review-framing.py "$root/navigation-self" "$root/navigation"
+python tests/gui/benchmarks/compare-steps.py $build $fixtures "$root/steps" --qt $qt --baseline-build $before --reference "$root/steps-self"
+python tests/gui/run-background.py inspection -- -BuildDir $build -FixtureDir $fixtures -QtRoot $qt -Revision $rev -ReportDir "$root/inspection-trace"
+```
+
+导航和逐帧可加 `--summarize-only` 复核已有数据。逐帧每次进程验证 30 个位置和指令，`summary.json` 的 `pairs` 按六个固定起点比较按键至目标画面交换的耗时（ms），`265` 对应 8.833333 → 8.800000 秒。两对以上超过各自同版最大绝对差时，再用新目录运行三对。关键帧间隔的独立控制试验见[4K 逐帧定位](#4k-逐帧定位)。
+
+`inspection` 使用原生 DPR，暂停网格和暂停 4K 各启动三个独立进程。先固定 1 秒的 A 帧并前进一步到 B。每进程分别记录首次、重复和不导出三条轨迹，均含适窗、偏心和强制半尺寸纹理下的实际像素、重复调用及恢复。居中静置一秒，再以 16 ms 为目标间隔从 50% 移至 90% 并返回，共 80 步。两端往返另计。用 `python tests/gui/benchmarks/review-inspection.py "$root/inspection-trace"` 复核原始时间线和计数。
+
+- `results.json` 的事件时间是同一单调时钟上的微秒值。实际像素计至目标取景交换，目标未变时耗时留空。分界响应计至对应列的参考层绘制结束，另列窗口合成、交换、最大心跳间隔及最慢绘制附近事件。Qt 的图像准备计时覆盖创建和设置 QPixmap，不能据此推断驱动上传完成时间或物理屏幕呈现。
+- `readBegin` 只统计主动取景读回，`joinBegin` 是导出拼图，`copyBegin` 是主视频纹理向视频区的 GL 复制。分隔线移动不允许新增整图读回、导出拼图、参考图准备、导航取图、定位或逐帧。单列保存时的读回、拼图、PNG 编码、文件刷新、回调与发布。后台仅准备并核验复制图像，系统剪贴板由前台 `gui.playback.reference_frame` 检查，日志中 `COPY` 记录实际复制动作返回耗时。
+
 ## 画面取景
 
 使用[测试环境](../../README.md)中的 Release 构建和基础素材库，在已解锁的桌面串行运行。单独构建测量程序，每次使用新目录。`Revision` 填写构建这份程序时的提交，切换源码后比较旧程序时也沿用原值。
@@ -173,6 +196,17 @@ python tests/gui/benchmarks/compare-stress.py $baseline $build $fixtures "$build
 每组单独创建后台桌面和进程，保持有效 DPR 1。`framing` 只在一段暂停视频中重复取景和参考帧操作，`switch` 在固定窗口中快速换片，`mixed` 另加窗口、停靠、全屏、旋转和取景。各组先跑自动线程的基线、候选，再按相反顺序跑原有策略。`vd-lavc-threads` 读回 0 代表自动，不能用来推断解码器实际启动的线程数。超过 8 个逻辑处理器时，已知不超过 720p 的片子重播才设为 8。
 
 每 4 轮在暂停状态采样，`summary.json` 保留环境、输入校验值、第 12、32、64、96 轮、采样峰值和最后等待 3 秒的资源值，`12-32` 等字段表示后者减前者。`--groups switch mixed` 可在新目录复查指定组，`--summarize-only` 可重新核对已有数据。另跑 `gui.playback.integration`，按原 32 轮的第 12 至 32 轮判定私有内存、句柄、GDI 和 USER 增量。长测不替代它。
+
+### 固定参考与滑动对照的资源复查
+
+使用包含原始 `switch` 组的基线和含新增组的候选。出现持续增长时，在新的目录按反序复测。两次命令的实际顺序均写入对应的 `summary.json`。
+
+```powershell
+python tests/gui/benchmarks/compare-stress.py $before $build $fixtures "$root/inspection-stress" --inspection --qt $qt --native-dpr 2
+python tests/gui/benchmarks/compare-stress.py $before $build $fixtures "$root/inspection-reverse" --inspection --reverse --qt $qt --native-dpr 2
+```
+
+先比较两版原有换片轨迹。再用候选跑只换片的 `idle-switch`、同片固定与滑动的 `pin-fixed` / `compare-fixed`、固定或滑动后直接换片的 `pin-switch` / `compare-switch`。每组独立进程，新增组每轮停留至少 350 ms，`roundTimes` 分列实际动作与停留时间。每四轮及最后静置三秒后检查参考图、对照层、鼠标捕获、请求、播放器数量、纹理及有效帧缓冲。对照 12→32、32→64 和 64→96 轮的增长，单列原有集成检查的结果。
 
 ## 4K 逐帧定位
 

@@ -1,4 +1,4 @@
-"""Check three 30-step runs on the original 4K fixture and three controlled GOPs."""
+"""Check 30-step runs against controlled GOPs or another build of the player."""
 import argparse
 from collections import defaultdict
 import json
@@ -12,6 +12,7 @@ from benchmark_inputs import Inputs
 
 RUNNER = Path(__file__).resolve().parents[1] / 'run-background.py'
 GOPS = (30, 90, 250)
+ROLES = ('baseline', 'candidate')
 
 
 def encode(folder):
@@ -60,11 +61,12 @@ def validate_steps(folder, samples, frames, keys):
                 raise ValueError(f'{folder}: invalid {metric}')
 
 
-def collect(root, names):
+def collect(root, names, reference=None):
     absolute, relative = defaultdict(list), defaultdict(list)
     frames, stats = {}, {}
     inputs = Inputs()
     viewport = None
+    paired = names == ROLES
     for name in names:
         rows = []
         for n in range(1, 4):
@@ -75,14 +77,14 @@ def collect(root, names):
                     or any(not abs(float(f['best_effort_timestamp_time']) - i / 30) < .000001
                            for i, f in enumerate(data))):
                 raise ValueError(f'{folder}: incomplete or inconsistent frame table')
-            if name != 'original' and keys != list(range(0, 540, int(name.split('-')[1]))):
+            if name.startswith('gop-') and keys != list(range(0, 540, int(name.split('-')[1]))):
                 raise ValueError(f'{folder}: unexpected spacing {keys}')
             samples = json.loads((folder / '4k-timings.json').read_text(encoding='utf-8'))
             validate_steps(folder, samples, data, keys)
-            media = 'motion-4k.mp4' if name == 'original' else f'{name}.mp4'
+            media = f'{name}.mp4' if name.startswith('gop-') else 'motion-4k.mp4'
             fields = ('dpr', 'qt', 'mpv', 'refresh', 'hwdec')
             inputs.check(folder, {'zopana_playback_frames.exe', 'zopana.exe', 'libmpv-2.dll', media},
-                         **{k: samples[0][k] for k in fields})
+                         name if paired else '', **{k: samples[0][k] for k in fields})
             for i, row in enumerate(samples):
                 size = (row['viewportWidthPx'], row['viewportHeightPx'])
                 if viewport is None:
@@ -109,8 +111,30 @@ def collect(root, names):
             result[name] = entry
         return result
 
-    return dict(viewport=viewport, hashes=inputs.hashes, config=inputs.config, keyframes=frames, checks=stats,
-                byFrame=table(absolute), byKeyDistance=table(relative))
+    result = dict(viewport=list(viewport), hashes=inputs.hashes, config=inputs.config, keyframes=frames,
+                  checks=stats, byFrame=table(absolute), byKeyDistance=table(relative))
+    if paired:
+        if frames['baseline'] != frames['candidate']:
+            raise ValueError('different original keyframes')
+        if reference:
+            control = json.loads((reference / 'summary.json').read_text(encoding='utf-8'))
+            if not control['selfCompare'] or any(result[k] != control[k] for k in ('config', 'keyframes', 'viewport')):
+                raise ValueError('different self-comparison conditions')
+        for key, digest in inputs.hashes.items():
+            expected = key.replace('candidate/', 'baseline/')
+            if expected != key and reference:
+                continue
+            if digest != (control if reference else result)['hashes'][expected]:
+                raise ValueError(f'wrong baseline {key}')
+        result['selfCompare'] = not reference
+        result['pairs'] = {}
+        for start in (38, 142, 265, 347, 413, 490):
+            rows = [absolute[f'{role}/{start}'] for role in ROLES]
+            deltas = [b['keyToSwapMs'] - a['keyToSwapMs'] for a, b in zip(*rows)]
+            limit = (control['pairs'][str(start)]['limitMs'] if reference else max(map(abs, deltas)))
+            result['pairs'][str(start)] = dict(limitMs=limit, deltasMs=deltas, medianMs=median(deltas),
+                                               recheck=sum(d > limit for d in deltas) >= 2)
+    return result
 
 
 def main():
@@ -120,22 +144,32 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--qt', default='C:/lang/qt/6.11.3/msvc2022_64')
     parser.add_argument('--summarize-only', action='store_true')
+    parser.add_argument('--baseline-build', type=Path, help='pair two builds using the original motion clip')
+    parser.add_argument('--reference', type=Path, help='original-clip same-build comparison directory')
     args = parser.parse_args()
-    names = ['original', *(f'gop-{g}' for g in GOPS)]
+    if args.reference and not args.baseline_build:
+        parser.error('--reference requires --baseline-build')
+    if args.baseline_build and bool(args.reference) == (args.baseline_build.resolve() == args.build.resolve()):
+        parser.error('supply --reference exactly when comparing different builds')
+    names = ROLES if args.baseline_build else ['original', *(f'gop-{g}' for g in GOPS)]
     if not args.summarize_only:
         args.output.mkdir(parents=True)
-        encode(args.output)
+        if not args.baseline_build:
+            encode(args.output)
         for n in range(1, 4):
             for name in (names if n != 2 else names[::-1]):
                 folder = args.output / f'{name}-{n}'
-                cmd = [sys.executable, str(RUNNER), 'steps', '--', '-Study', '-BuildDir', str(args.build),
+                build = args.baseline_build if name == 'baseline' else args.build
+                cmd = [sys.executable, str(RUNNER), 'steps', '--', '-Study', '-BuildDir', str(build),
                        '-FixtureDir', str(args.fixtures), '-QtRoot', str(args.qt), '-ReportDir', str(folder)]
-                if name != 'original':
+                if name.startswith('gop-'):
                     cmd += ['-StudyMedia', str(args.output / f'{name}.mp4')]
                 print(folder.name, flush=True)
                 subprocess.run(cmd, check=True)
-    summary = collect(args.output, names)
+    summary = collect(args.output, names, args.reference)
     (args.output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    if 'pairs' in summary:
+        print('recheck', [n for n, row in summary['pairs'].items() if row['recheck']])
 
 
 if __name__ == '__main__':

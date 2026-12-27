@@ -9,6 +9,7 @@
 #include "ui/playlist/playlisthost.h"
 #include "app/sessioncontroller.h"
 #include "video/videowidget.h"
+#include "navigationprobe.h"
 
 #include <QAction>
 #include <QApplication>
@@ -19,6 +20,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -327,8 +329,9 @@ public:
     void stress(const QString &group = {}, bool automatic = false)
     {
         const bool longRun = !group.isEmpty();
-        const bool framingOnly = group == "framing";
-        const bool switchOnly = group == "switch";
+        const bool inspection = group.startsWith("compare-") || group.startsWith("pin-") || group == "idle-switch";
+        const bool framingOnly = group == "framing" || group.endsWith("-fixed");
+        const bool switchOnly = group == "switch" || (inspection && !framingOnly);
         if (automatic) DecoderThreadProbe::useAutomatic(player);
         report.details["group"] = longRun ? group : "standard";
         report.details["automatic"] = automatic;
@@ -404,11 +407,51 @@ public:
             if (i < 3) checkThreads(i != 1); // A replay, B first open, A replay.
         };
         const auto fixedSize = window.size();
+        const auto countLive = [&] {
+            video.makeCurrent();
+            int live = 0;
+            for (const auto name : framebuffers) live += context->functions()->glIsFramebuffer(name) == GL_TRUE;
+            video.doneCurrent();
+            return live;
+        };
+        auto *captures = window.findChild<CaptureService *>();
+        auto *overlay = window.findChild<QLabel *>("referenceFrameImage");
+        auto *divider = window.findChild<QWidget *>("comparisonDivider");
+        NavigationProbe navigation(*window.findChild<FramingPad *>("controlPanPad"));
+        const auto inspectResources = [&](QJsonObject sample) {
+            sample["references"] = int(captures->hasReference());
+            sample["overlays"] = int(!overlay->pixmap().isNull());
+            sample["pending"] = int(captures->findChildren<QFutureWatcherBase *>().size()) + navigation.pending();
+            sample["players"] = int(navigation.players());
+            sample["navigationReads"] = qint64(navigation.reads());
+            sample["dragging"] = QWidget::mouseGrabber() == divider;
+            sample["comparing"] = captures->comparing();
+            sample["textureWidth"] = video.renderedBufferSize().width();
+            sample["textureHeight"] = video.renderedBufferSize().height();
+            return sample;
+        };
+        QJsonArray roundTimes;
         if (video.defaultFramebufferObject()) framebuffers.insert(video.defaultFramebufferObject());
         for (int i = 0; i < (longRun ? 96 : 32); ++i) {
-            if (!framingOnly && !switchOnly) layout(i);
+            if (inspection) {
+                QElapsedTimer timer;
+                timer.start();
+                inspectRound(group, *captures, *divider);
+                const int activeMs = int(timer.elapsed());
+                if (activeMs < 350) QTest::qWait(350 - activeMs);
+                roundTimes.append(QJsonObject{{"activeMs",activeMs},{"dwellMs",timer.elapsed()}});
+            } else if (!framingOnly && !switchOnly) layout(i);
             if (!framingOnly) switchMedia(i);
-            if (!switchOnly) exerciseFraming();
+            if (inspection) {
+                report.require(!captures->hasReference() && !captures->comparing() && overlay->pixmap().isNull()
+                    && divider->isHidden() && !QWidget::mouseGrabber() && !navigation.pending()
+                    && !video.hasSavedView(VideoWidget::ViewSlot::First) && !video.hasSavedView(VideoWidget::ViewSlot::Second),
+                    "no retained image, work, grab or saved view after clear or media change");
+                video.resetView();
+                player.setPaused(true);
+                report.wait([&] { return player.paused() && !player.seekInProgress() && video.canUseSavedViews(); },
+                            "stable paused frame before next inspection");
+            } else if (!switchOnly) exerciseFraming();
             if (framingOnly || switchOnly)
                 report.require(window.size() == fixedSize && video.zoomScale() == 1 && video.viewFocus() == QPointF(.5, .5),
                                "fixed window and fitted checkpoint");
@@ -419,10 +462,7 @@ public:
                 const auto image = video.grabFramebuffer();
                 report.require(!image.isNull() && image.pixelColor(image.rect().center()) != Qt::black, "real viewport frame readback");
                 auto sample = resources();
-                video.makeCurrent();
-                int live = 0;
-                for (const auto name : framebuffers) live += context->functions()->glIsFramebuffer(name) == GL_TRUE;
-                video.doneCurrent();
+                const int live = countLive();
                 report.require(live == 1, "only the current Qt viewport framebuffer is still live");
                 sample["round"] = i + 1;
                 sample["decoderThreadSetting"] = checkThreads(!framingOnly);
@@ -431,13 +471,18 @@ public:
                 sample["height"] = image.height();
                 sample["framebufferNamesSeen"] = framebuffers.size();
                 sample["liveFramebuffers"] = live;
+                if (longRun) sample = inspectResources(sample);
                 samples.append(sample);
                 report.details["checkpointResources"] = samples;
             }
         }
         if (longRun) {
             QTest::qWait(3000);
-            report.details["settled"] = resources();
+            report.details["roundTimes"] = roundTimes;
+            auto settled = inspectResources(resources());
+            settled["liveFramebuffers"] = countLive();
+            settled["decoderThreadSetting"] = checkThreads(!framingOnly);
+            report.details["settled"] = settled;
             report.require(samples.size() == 24 && player.paused(), "all 96 diagnostic rounds sampled at rest");
             return;
         }
@@ -460,6 +505,49 @@ public:
 
 private:
     QString file(const char *name) const { return fixtures.absoluteFilePath(QString::fromUtf8(name)); }
+    void inspectRound(const QString &group, CaptureService &captures, QWidget &divider)
+    {
+        const bool fixed = group.endsWith("-fixed");
+        if (fixed) {
+            player.seekFrom(5, 5);
+            report.wait([&] { return player.paused() && !player.seekInProgress() && closeTo(player.position(), 5); },
+                        "return to fixed start");
+        }
+        if (group == "idle-switch") return;
+        report.wait([&] { return actions.get(Actions::ActualPixels)->isEnabled(); }, "ready for actual pixels");
+        trigger(Actions::ActualPixels);
+        report.require(video.framing().picture.size() == video.framing().displaySize, "inspect actual size");
+        if (!fixed) {
+            trigger(Actions::SaveView1);
+            trigger(Actions::SaveView2);
+        }
+        report.wait([&] { return captures.canPinReference(); }, "ready to pin the first frame");
+        trigger(Actions::PinReferenceFrame);
+        const double start = player.position();
+        trigger(Actions::FrameForward);
+        report.wait([&] { return captures.canCompare() && player.position() > start; }, "one new paused frame");
+        if (group.startsWith("compare-")) {
+            trigger(Actions::CompareFrames);
+            report.require(captures.comparing() && divider.isVisible(), "show comparison before dragging");
+            QTest::mousePress(&divider, Qt::LeftButton);
+            for (int step : {6, 7, 8, 9, 8, 7, 6, 5}) {
+                const QPointF point(video.width() * step / 10. - divider.x(), video.height() / 2.);
+                QMouseEvent move(QEvent::MouseMove, point, divider.mapToGlobal(point), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(&divider, &move);
+                report.require(captures.comparisonColumn() == qRound(video.framing().viewportPixels.width() * step / 10.),
+                               "drag reached the target column");
+                QTest::qWait(8);
+            }
+            const auto center = QPointF(video.width() / 2. - divider.x(), video.height() / 2.);
+            QMouseEvent release(QEvent::MouseButtonRelease, center, divider.mapToGlobal(center), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(&divider, &release);
+            report.require(captures.comparisonColumn() == (video.framing().viewportPixels.width() + 1) / 2,
+                           "divider returns to center");
+        }
+        if (fixed) trigger(Actions::ClearReferenceFrame);
+        else report.require(captures.hasReference(), "carry a pin into media replacement");
+    }
+
     void exerciseFraming()
     {
         const auto initial = video.framing();
@@ -615,7 +703,8 @@ int main(int argc, char **argv)
         else if (mode == "write") suite.write();
         else if (mode == "read") suite.read();
         else if (mode == "stress") suite.stress();
-        else if (mode == "framing" || mode == "switch" || mode == "mixed")
+        else if (mode == "framing" || mode == "switch" || mode == "mixed" || mode == "compare-fixed"
+                 || mode == "pin-fixed" || mode == "compare-switch" || mode == "pin-switch" || mode == "idle-switch")
             suite.stress(mode, args.value(4) == "--automatic");
         else return 2;
         passed = true;

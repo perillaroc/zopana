@@ -145,6 +145,12 @@ def pair(rows):
 
 
 def compare(args):
+    cross_build = args.baseline_build is not None
+    if cross_build != bool(args.baseline_revision) or (cross_build and args.stress):
+        raise ValueError('supply both baseline options for image comparisons without --stress')
+    if cross_build and (args.self_compare != (args.baseline_build.resolve() == args.build.resolve()
+                                              and args.baseline_revision == args.revision)):
+        raise ValueError('use --self-compare only with the identical build and revision')
     if not args.summarize_only:
         args.output.mkdir(parents=True)
     media = {'stress': 'long-grid.mp4'} if args.stress else MEDIA
@@ -155,17 +161,20 @@ def compare(args):
     for n in range(1, 2 if args.stress else 4):
         for role in ROLES if n % 2 else ROLES[::-1]:
             folder = args.output / f'{role}-{n}'
-            enabled = role == 'candidate' and not args.self_compare
+            enabled = cross_build or (role == 'candidate' and not args.self_compare)
+            baseline = cross_build and role == 'baseline'
+            build = args.baseline_build if baseline else args.build
+            revision = args.baseline_revision if baseline else args.revision
             if not args.summarize_only:
-                cmd = [sys.executable, str(RUNNER), 'navigation', '--', '-BuildDir', str(args.build),
+                cmd = [sys.executable, str(RUNNER), 'navigation', '--', '-BuildDir', str(build),
                        '-FixtureDir', str(args.fixtures), '-ReportDir', str(folder), '-QtRoot', str(args.qt),
-                       '-Revision', args.revision, '-Mode', 'image' if enabled else 'geometry']
+                       '-Revision', revision, '-Mode', 'image' if enabled else 'geometry']
                 if args.stress:
                     cmd.append('-Stress')
                 print(folder.name, flush=True)
                 subprocess.run(cmd, check=True)
             meta = read(folder / 'environment.json')
-            check(meta['revision'] == args.revision and meta['time'] > last, 'wrong revision or run order')
+            check(meta['revision'] == revision and meta['time'] > last, 'wrong revision or run order')
             last = meta['time']
             for scenario, name in media.items():
                 path = folder / scenario / 'results.json'
@@ -177,7 +186,7 @@ def compare(args):
                 config = {k: data[k] for k in fields}
                 if not args.stress:
                     config.update({k: data['trace'][k] for k in ('mapWidth', 'mapHeight')})
-                inputs.check(folder, hashes, **config)
+                inputs.check(folder, hashes, role if cross_build else '', **config)
                 try:
                     rows[scenario][role].append(stress(data) if args.stress else timing(data))
                 except (ValueError, KeyError, IndexError, TypeError) as error:
@@ -185,6 +194,16 @@ def compare(args):
     cases = rows if args.stress else {key: pair(value) for key, value in rows.items()}
     report = dict(hashes=inputs.hashes, environment=inputs.config, revision=args.revision, cases=cases,
                   selfCompare=args.self_compare, stress=args.stress)
+    if cross_build:
+        report['imageBaseline'] = args.baseline_revision
+        for group in cases.values():
+            if 'imagePaintUs' not in group['baseline']['summary']:
+                continue
+            diff = [b['imagePaintUs'] - a['imagePaintUs']
+                    for a, b in zip(group['baseline']['runs'], group['candidate']['runs'])]
+            group['candidateMinusBaselineUs']['imagePaintUs'] = diff
+            group['medianDifferenceUs']['imagePaintUs'] = median(diff)
+            group['maxAbsoluteDifferenceUs']['imagePaintUs'] = max(map(abs, diff))
     dest = args.output / ('stress.json' if args.stress else 'comparison.json')
     dest.write_text(json.dumps(report, indent=2, allow_nan=False, ensure_ascii=False) + '\n', encoding='utf-8')
     print(dest)
@@ -195,6 +214,8 @@ if __name__ == '__main__':
     for path in ('build', 'fixtures', 'output'):
         parser.add_argument(path, type=Path)
     parser.add_argument('--revision', required=True)
+    parser.add_argument('--baseline-build', type=Path, help='use image mode in both arms')
+    parser.add_argument('--baseline-revision')
     parser.add_argument('--qt', type=Path, required=True)
     parser.add_argument('--summarize-only', action='store_true')
     modes = parser.add_mutually_exclusive_group()
