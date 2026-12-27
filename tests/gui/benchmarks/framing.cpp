@@ -3,6 +3,7 @@
 #include "ui/actions/playeractions.h"
 #include "video/videowidget.h"
 #include "framingmetrics.h"
+#include "stalltrace.h"
 
 // Compile the same trace on the pre-navigator baseline.
 #if __has_include("ui/controls/navigationpreview.h")
@@ -44,6 +45,12 @@ public:
     }
 
     ~FramingProbe() { video_.renderTrace_ = {}; }
+
+    static void watch(VideoWidget &video, StallTrace &log)
+    {
+        video.renderTrace_ = [&log](const char *stage) { log.render(stage); };
+        QObject::connect(&log, &QObject::destroyed, &video, [&video] { video.renderTrace_ = {}; });
+    }
 
     void mark(const char *name) { events_.append(QJsonArray{us(), name}); }
 
@@ -112,16 +119,20 @@ public:
 class OutlinePaints final : public QObject
 {
 public:
-    explicit OutlinePaints(const QElapsedTimer &timer) : timer_(timer) {}
+    OutlinePaints(const QElapsedTimer &timer, StallTrace *log) : timer_(timer), log_(log) {}
     QJsonArray times;
 
 private:
     bool eventFilter(QObject *, QEvent *event) override
     {
-        if (event->type() == QEvent::Paint) times.append(timer_.nsecsElapsed() / 1000);
+        if (event->type() == QEvent::Paint) {
+            times.append(timer_.nsecsElapsed() / 1000);
+            if (log_) log_->mark("outline");
+        }
         return false;
     }
     const QElapsedTimer &timer_;
+    StallTrace *log_;
 };
 
 // Observe the view at paint time. An unrelated swap of the window or another
@@ -129,11 +140,13 @@ private:
 class Trace final : public QObject
 {
 public:
-    explicit Trace(VideoWidget &video, Player *diagnostics = nullptr) : video_(video), painted_(video.framing()), shown_(painted_)
+    explicit Trace(VideoWidget &video, Player *diagnostics = nullptr, StallTrace *log = nullptr)
+        : video_(video), painted_(video.framing()), shown_(painted_), log_(log)
     {
         inputs_.reserve(128);
         changes_.reserve(256);
-        timer_.start();
+        if (log_) timer_ = log_->clock();
+        else timer_.start();
         if (diagnostics) probe_ = std::make_unique<FramingProbe>(video_, timer_, *diagnostics);
         video.installEventFilter(this);
         connect(&video, &QOpenGLWidget::aboutToCompose, this, [this] {
@@ -145,6 +158,7 @@ public:
             if (shown_ == painted_) return;
             shown_ = painted_;
             changes_.append({us(), shown_, paintUs_, composingUs_});
+            if (log_) log_->mark("target", qRound(shown_.scale * 1e6));
         });
     }
 
@@ -157,15 +171,16 @@ public:
         require(select && undo && outline && select->isEnabled(), "selection unavailable");
         const auto fit = shown_;
         QSignalSpy views(&video_, &VideoWidget::viewChanged);
-        OutlinePaints paints(timer_);
+        OutlinePaints paints(timer_, log_);
         outline->installEventFilter(&paints);
         select->trigger();
         require(select->isChecked(), "selection did not arm");
         const QPoint start(video_.width() * 3 / 10, video_.height() / 4);
         const QPoint distance(video_.width() / 3, video_.height() / 3);
         mouse(QEvent::MouseButtonPress, start);
+        const auto moveStart = us();
         for (int i = 1; i <= 36; ++i) {
-            mouse(QEvent::MouseMove, start + distance * (double(i) / 36));
+            mouse(QEvent::MouseMove, start + distance * (double(i) / 36), moveStart + (i - 1) * 16000);
             dispatchFor(16);
         }
         if (recording) dispatchFor(450);
@@ -180,16 +195,22 @@ public:
                 && undo->isEnabled() && !outline->isVisible(), "expected one committed crop");
         const auto committed = views.size() - during;
         if (recording) dispatchFor(800);
+        if (log_) log_->input("preview", us());
         require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "preview unavailable");
+        if (log_) log_->mark("returned");
         waitForView();
         require(shown_ == fit && outline->isVisible(), "preview did not show the original extent");
         dispatchFor(recording ? 950 : 100);
+        if (log_) log_->input("restore", us());
         video_.endFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
+        if (log_) log_->mark("returned");
         waitForView();
         require(shown_ == crop && !outline->isVisible(), "preview did not restore the selected crop");
         if (recording) dispatchFor(700);
         const auto undoAt = us();
+        if (log_) log_->input("undo", undoAt);
         undo->trigger();
+        if (log_) log_->mark("returned");
         waitForView();
         require(shown_ == fit && !undo->isEnabled() && changes_.size() == 4 && views.size() == 4,
                 "undo did not restore the initial view exactly once");
@@ -263,6 +284,7 @@ public:
             QApplication::sendEvent(&video_, &wheel);
             if (i == 0) firstReturned = us();
             if (probe_) probe_->mark("returned");
+            if (log_) log_->mark("returned");
             dispatchFor(25);
         }
         require(QTest::qWaitFor([&] { return shown_.scale == 8; }), "zoom did not reach 8x");
@@ -290,6 +312,7 @@ public:
         require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "preview unavailable");
         const auto previewReturned = us();
         if (probe_) probe_->mark("returned");
+        if (log_) log_->mark("returned");
         waitForView();
         const auto restoreAt = us() + 200000;
         QTest::qWait(200);
@@ -297,6 +320,7 @@ public:
         video_.endFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
         const auto restoreReturned = us();
         if (probe_) probe_->mark("returned");
+        if (log_) log_->mark("returned");
         waitForView();
         require(shown_ == crop && changes_.size() == endDrag + 2, "preview changed the crop");
 
@@ -359,6 +383,7 @@ private:
 
     void input(const char *action, QPoint pos, qint64 planned)
     {
+        if (log_) log_->input(action, planned);
         const auto time = probe_ ? probe_->input(action, planned) : us();
         inputs_.append({time, action, pos});
     }
@@ -372,6 +397,7 @@ private:
         input(move ? "move" : release ? "release" : "press", pos, planned < 0 ? us() : planned);
         QApplication::sendEvent(&video_, &event);
         if (probe_) probe_->mark("returned");
+        if (log_) log_->mark("returned");
     }
 
     struct Input { qint64 us; const char *action; QPoint pos; };
@@ -381,6 +407,7 @@ private:
     qint64 paintUs_ = 0, composingUs_ = -1;
     QElapsedTimer timer_;
     std::unique_ptr<FramingProbe> probe_;
+    StallTrace *log_ = nullptr;
     QList<Input> inputs_;
     QList<Change> changes_;
 };
@@ -486,14 +513,27 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
     }
     result["recorded"] = record;
     result["selection"] = selection;
+    const auto plan = StallTrace::plan();
+    require(plan.isEmpty() || (preview.isEmpty() && !record && !diagnostics), "separate timing modes required");
+    auto log = StallTrace::open(out, plan, player, video);
+    if (log) FramingProbe::watch(video, *log);
+    if (!plan.isEmpty()) {
+        result["plan"] = plan;
+        QTest::qWait(2050);
+        result["firstBegin"] = StallTrace::boundary(player, log.get());
+        if (log) log->mark("first");
+    }
     result["before"] = resources(player);
     result["startPosition"] = player.position();
     if (!preview.isEmpty())
         result["trace"] = Trace(video).previews(*static_cast<PreviewApplication *>(qApp), preview, out);
     else
-        result["trace"] = selection ? Trace(video).selectDetail(record) : Trace(video, diagnostics ? &player : nullptr).measure();
+        result["trace"] = selection ? Trace(video, nullptr, log.get()).selectDetail(record)
+                                    : Trace(video, diagnostics ? &player : nullptr, log.get()).measure();
     result["endPosition"] = player.position();
     result["after"] = resources(player);
+    if (log) log->mark("visitEnd");
+    if (!plan.isEmpty()) result["firstEnd"] = StallTrace::boundary(player, log.get());
 #if __has_include("ui/controls/navigationpreview.h")
     auto *pad = window.findChild<FramingPad *>("controlPanPad");
     require(pad && !pad->navigation(), "the paired test must use the unmodified pan mode");
@@ -502,12 +542,26 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
     require(!probe.requests() && !probe.reads() && !probe.pending() && probe.players() == 1,
             "unexpected navigation work during ordinary framing");
 #endif
-    if (diagnostics) {
+    if (diagnostics || !plan.isEmpty()) {
         video.resetView();
         QTest::qWait(350);
         result["repeatBefore"] = resources(player);
-        result["repeat"] = Trace(video, &player).measure();
+        result["repeatStartPosition"] = player.position();
+        if (!plan.isEmpty()) result["repeatBegin"] = StallTrace::boundary(player, log.get());
+        if (log) log->mark("repeat");
+        result["repeat"] = selection ? Trace(video, nullptr, log.get()).selectDetail(false)
+                                     : Trace(video, diagnostics ? &player : nullptr, log.get()).measure();
         result["repeatAfter"] = resources(player);
+        result["repeatEndPosition"] = player.position();
+        if (!plan.isEmpty()) {
+            if (log) log->mark("visitEnd");
+            result["repeatEnd"] = StallTrace::boundary(player, log.get());
+            QTest::qWait(2050);
+        }
+        if (log) {
+            log->finish();
+            log.reset();
+        }
     }
     if (record) {
         // Leave a clean frame after the zoom notice from selection undo has faded.

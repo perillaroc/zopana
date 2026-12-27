@@ -207,6 +207,144 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gpu_usage([valid, bad], True)
 
+    def test_stall_buffer(self):
+        from stall_events import EVENT, HEADER, progress, read_events
+        rows = [(0, -1, 0, -1, b'start'), (32, 30, 1, 2, b'move'), (38, -1, 1, -1, b'done')]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, 'progress.bin')
+
+            def collect(values, lost=0, size=3):
+                path.write_bytes(HEADER.pack(size, lost) + b''.join(EVENT.pack(*row) for row in values))
+                return read_events(path)
+
+            self.assertEqual(collect(rows)[1]['us'], 32)
+            with path.open('rb') as file:
+                self.assertEqual(progress(file), (3, 0, 38, 1, 'done'))
+            for args in [(rows, 1), (rows[:2],), (rows[::-1],), (rows, 0, 65537),
+                         ([rows[0], (32, 30, 2, 2, b'move'), rows[2]],)]:
+                with self.assertRaises(ValueError):
+                    collect(*args)
+
+    def test_stall_progress(self):
+        from stall_events import action_sequence, validate_progress
+        rows = [dict(us=0, serial=0, name='start'), dict(us=32, serial=1, name='move')]
+        sample = [.4, 2, 0, 32, 1, 'move']
+        validate_progress(rows, [sample, [.6, *sample[1:]]])
+        for observed in ([], [sample, sample], [[.3, 2, 1, 32, 1, 'move']], [[.3, 2, 0, 35, 1, 'move']],
+                         [sample, [.6, 1, 0, 0, 0, 'start']]):
+            with self.assertRaises(ValueError):
+                validate_progress(rows, observed)
+        plan = dict(probe='inspection')
+        self.assertIn('save', action_sequence(plan, 'first'))
+        self.assertNotIn('save', action_sequence(plan, 'noExport'))
+
+    def test_stall_accounting(self):
+        from stall_events import anomalies, response_gap, segments
+        stream = [dict(us=t, name=tag) for t, tag in [(10, 'move'), (20, 'returned'), (22, 'paint'),
+                                                      (23, 'reuse'), (25, 'copyBegin'), (40, 'copyEnd'),
+                                                      (41, 'compose'), (50, 'swap')]]
+        self.assertEqual(segments(stream, 51), dict(handler=10, wait=3, paint=4, copy=15, compose=9))
+        hits = [dict(fromUs=a, toUs=b) for a, b in [(50, 65), (10, 42), (30, 48)]]
+        grouped = anomalies(hits)
+        self.assertEqual([len(item['observations']) for item in grouped], [2, 1])
+        left = dict(serial=65, dispatchUs=100000, targetUs=101234, responseUs=1234)
+        right = dict(serial=66, dispatchUs=116164, targetUs=159890, responseUs=43726)
+        self.assertEqual(response_gap(left, right), (16164, 58656))
+        with self.assertRaises(ValueError):
+            response_gap(left, dict(right, dispatchUs=143756))
+
+    def test_navigation_timeline(self):
+        from stall_events import action_sequence, incident_context, review_events
+        plan = dict(probe='navigation', scenario='grid-paused', mode='image')
+        rows = []
+        serial = 0
+
+        def mark(name, us, value=-1, planned=-1):
+            rows.append(dict(name=name, us=us, plan=planned, serial=serial, value=value))
+
+        mark('start', 0)
+        clock = 2_100_000
+        for visit in ('first', 'repeat'):
+            mark(visit, clock)
+            start = clock
+            for index, name in enumerate(action_sequence(plan, visit)):
+                serial += 1
+                delay = 85000 if index == 12 and visit == 'first' else 0
+                mark(name, clock, index, start + index * 16000)
+                clock += delay
+                mark('returned', clock + 100)
+                if name == 'open':
+                    mark('map', clock + 200)
+                    mark('image', clock + 400)
+                else:
+                    mark('target', clock + 400, index)
+                mark('tick', clock + 1000)
+                clock += 16000
+            mark('visitEnd', clock)
+            clock += 350000
+        mark('done', clock + 2_100_000)
+        report = review_events(rows, plan)
+        self.assertEqual(report['repeat']['stalls'], [])
+        self.assertEqual(report['first']['matched'], 80)
+        self.assertEqual(len(report['first']['stalls']), 1)
+        cause = incident_context(rows, plan, 'first', 1)
+        self.assertTrue(min(cause['beforeUs'], cause['afterUs']) >= 2_000_000)
+        self.assertEqual({h['kind'] for h in cause['episode']['observations']},
+                         {'response', 'heartbeat', 'targetGap', 'dispatchGap'})
+        target = next(i for i, item in enumerate(rows) if item['name'] == 'target')
+        for bad in ([r for r in rows if r['name'] != 'visitEnd'], rows[1:], rows[:-1],
+                    [*rows[:target], dict(rows[target], value=-2), *rows[target+1:]]):
+            with self.assertRaises(ValueError):
+                review_events(bad, plan)
+
+    def test_video_swaps(self):
+        from stall_events import video_intervals
+
+        def check(revisions):
+            return video_intervals([dict(name='swap', serial=i, us=t, value=n)
+                                    for i, (t, n) in enumerate(revisions)])
+
+        stream = [(0, 10), (1000, 10), (2000, 11), (30000, 11), (68666, 12),
+                  (120000, 12), (135333, 14)]
+        result = check(stream)
+        self.assertEqual((result['repeated'], result['skipped'], result['updates']), (3, 1, 3))
+        self.assertEqual(result['gaps']['values'], [66666, 66667])
+        self.assertEqual([h['revisions'] for h in result['hits']], [[12, 14]])
+        for data in (stream[:3], stream + [(150000, 1)], [(0, -1)] + stream):
+            with self.assertRaises(ValueError):
+                check(data)
+
+    def test_stall_pairs(self):
+        from stall_review import assess
+        samples = {i: {'drag': 2 * (i % 2) if i < 6 else 5 * (i % 2)} for i in range(18)}
+        pairs = [(i, i + 1) for i in range(0, 18, 2)]
+        self.assertEqual(assess(pairs, samples)['drag']['repeated'], 1)
+        self.assertEqual(assess(pairs[:6] + [(b, a) for a, b in pairs[6:]], samples)['drag']['repeated'], 0)
+        for bad in (pairs[:-1], pairs[:8] + pairs[:1]):
+            with self.assertRaises(ValueError):
+                assess(bad, samples)
+
+    def test_stall_preconditioning(self):
+        from stalls import preload_events
+
+        loads, events = [], [dict(us=0, name='start'), dict(us=2100000, name='tick')]
+        for i in (1, 2):
+            start = 2100000 + i * 100000
+            loads.append(dict(generation=i, startUs=start, renderUs=start + 30000, swapUs=start + 40000))
+            for j, event in enumerate(('tick', 'submit', 'loaded', 'renderEnd', 'swap', 'tick')):
+                events.append(dict(name=event, value=i, us=start + j * 10000))
+        events.append(dict(us=5000000, name='tick'))
+        result = preload_events(loads, events)
+        self.assertEqual([row['generation'] for row in result], [1, 2])
+        self.assertEqual(result[0]['totalUs'], 40000)
+        self.assertEqual(result[0]['heartbeat'][0], 50000)
+        from load_timing import largest_gap
+        self.assertEqual(largest_gap([0, 100, 110, 300], 100, 110), [10, 100, 110])
+        for bad in (events[1:], events[:-1], events[:3] + events[4:], events[:5] + events[6:],
+                    events[:6] + events[7:], events[:10] + events[11:]):
+            with self.assertRaises(ValueError):
+                preload_events(loads, bad)
+
     def test_load_observer(self):
         from load_timing import load_timing
         entries = [dict(generation=n + 1, entry=n + 7, startUs=100 * n, submitUs=100 * n + 10,

@@ -3,6 +3,9 @@
 #include "ui/actions/playeractions.h"
 #include "framingmetrics.h"
 #include "navigationprobe.h"
+#include "playbacktrace.h"
+#include "playlist/playlistcontroller.h"
+#include "stalltrace.h"
 
 #include <QAction>
 #include <QApplication>
@@ -20,8 +23,77 @@
 #include <clocale>
 #include <cstdio>
 
+class VideoBufferProbe
+{
+public:
+    static void watch(VideoWidget &video, StallTrace *trace)
+    {
+        // A load's FramingProbe owns its callback until the matched swap
+        // and clears it on destruction. Only the final interaction needs
+        // a cleanup connection of its own.
+        if (!video.renderTrace_)
+            QObject::connect(trace, &QObject::destroyed, &video, [&video] { video.renderTrace_ = {}; });
+        video.renderTrace_ = [trace, previous = video.renderTrace_](const char *stage) {
+            if (previous) previous(stage);
+            trace->render(stage);
+        };
+    }
+};
+
 namespace {
 using namespace FramingMetrics;
+
+// Use a single initial clip and the same final destination even for the timed
+// wait control. Each preconditioning load has its own entry and matching swap.
+std::unique_ptr<StallTrace> beforeNavigation(Player &player, MainWindow &window, const QString &path,
+                                             const QDir &out, const QJsonObject &plan)
+{
+    auto &queue = window.sessionUi().playlist;
+    auto &video = window.sessionUi().video;
+    PlaybackTrace trace(out.filePath("events.jsonl"), plan);
+    const auto source = QDir::fromNativeSeparators(plan["source"].toString());
+    const int count = plan["rounds"].toInt(-1), dwell = plan["dwellMs"].toInt(-1);
+    const bool reload = plan["reload"].toBool();
+    trace.check(QList<int>{0, 12, 96, 256}.contains(count) && dwell >= 100 && dwell <= 2000
+                && QFileInfo::exists(source), "bad preconditioning plan");
+    QList<quint64> ids;
+    QObject controls;
+    QObject::connect(&player, &Player::mediaChanged, &controls, [&](Player::State state, const QString &opened) {
+        if (state == Player::State::Loading) player.setInitialPaused(QDir::fromNativeSeparators(opened) == source);
+    });
+    auto log = StallTrace::open(out, plan, player, video, trace.clock());
+    QTest::qWait(2100);
+    for (int i = 0; i <= count; ++i) {
+        const auto start = trace.us();
+        if (!i || reload) {
+            FramingProbe load(trace, player, video);
+            if (log) VideoBufferProbe::watch(video, log.get());
+            if (!i) ids = queue.addFiles({source, path}, true);
+            else queue.play(ids[0]);
+            trace.check(ids.size() == 2, "missing preconditioning clip");
+            load.finish(ids[0], source, 1);
+        }
+        trace.check(QTest::qWaitFor([&] { return player.paused() && !player.seekInProgress(); }, 5000),
+                    "preconditioning clip not paused");
+        const auto active = trace.us() - start;
+        if (i && active < 1000 * dwell) QTest::qWait(dwell - active / 1000);
+        if (i % 4 == 0) {
+            QTest::qWait(150);
+            auto sample = resources(player);
+            sample["round"] = i;
+            sample["position"] = player.position();
+            trace.write("checkpoint", sample);
+        }
+    }
+    QTest::qWait(3000);
+    trace.write("settle", resources(player));
+    FramingProbe target(trace, player, video);
+    if (log) VideoBufferProbe::watch(video, log.get());
+    queue.play(ids[1]);
+    target.finish(ids[1], path, 1);
+    trace.complete();
+    return log;
+}
 
 void dispatchFor(int ms)
 {
@@ -33,11 +105,13 @@ void dispatchFor(int ms)
 class Trace final : public QObject
 {
 public:
-    Trace(Player &player, VideoWidget &video, FramingPad &pad, bool enabled)
+    Trace(Player &player, VideoWidget &video, FramingPad &pad, bool enabled, StallTrace *log = nullptr, bool repeat = false)
         : player_(player), video_(video), pad_(pad), probe_(pad), images_(enabled && player.paused()),
           shown_(video.framing()), painted_(shown_)
     {
-        require(enabled || probe_.useGeometryOnly(), "the map must be inactive at startup");
+        log_ = log;
+        initialReads_ = repeat ? probe_.reads() : 0;
+        require(enabled || repeat || probe_.useGeometryOnly(), "the map must be inactive at startup");
         require(pad.isVisible() && pad.isEnabled() && !pad.navigation(), "expected a visible pan pad");
         video.installEventFilter(this);
         pad.installEventFilter(this);
@@ -45,8 +119,10 @@ public:
             if (shown_ == painted_) return;
             shown_ = painted_;
             swaps_.append({us(), paintedFocus_});
+            if (log_) log_->mark("target", qRound(paintedFocus_ * 1e6));
         });
-        clock_.start();
+        if (log_) clock_ = log_->clock();
+        else clock_.start();
     }
 
     QJsonObject measure()
@@ -65,7 +141,9 @@ public:
         connect(&heartbeat, &QTimer::timeout, this, [this] { beats_.append(us()); });
         heartbeat.start(4);
         const auto open = us();
+        if (log_) log_->input("open", open);
         click("controlNavigationMode");
+        if (log_) log_->mark("returned");
         dispatchFor(350);
         require(pad_.navigation() && firstPaint_ >= open && (imagePaint_ >= open) == images_, "map did not paint");
         checkCache(images_);
@@ -85,8 +163,10 @@ public:
         for (int i = 0; i < 12; ++i) {
             const auto n = swaps_.size();
             const auto target = i % 2 ? .65 : .35;
+            if (log_) log_->input("recall", us(), qRound(target * 1e6));
             inputs_.append({us(), i % 2 ? "view2" : "view1", target, -1});
             click(i % 2 ? "controlRecallView2" : "controlRecallView1");
+            if (log_) log_->mark("returned");
             waitForView();
             require(swaps_.size() == n + 1 && atFocus(target), "expected one swap at saved focus");
             dispatchFor(25);
@@ -100,7 +180,7 @@ public:
         heartbeat.stop();
         checkCache(false);
         checkpoints["closed"] = snapshot();
-        require(probe_.reads() == quint64(images_) && probe_.requests() == probe_.reads(), "unexpected readback");
+        require(probe_.reads() == initialReads_ + quint64(images_) && probe_.requests() == probe_.reads(), "unexpected readback");
         QJsonArray inputs, swaps, beats;
         for (const auto &row : inputs_) inputs.append(QJsonArray{row.time, row.action, row.x, row.plan});
         for (const auto &row : swaps_) swaps.append(QJsonArray{row.time, row.x});
@@ -169,6 +249,7 @@ private:
             painted_ = video_.framing();
             paintedFocus_ = video_.viewFocus().x();
         } else if (pad_.navigation()) {
+            if (log_) log_->mark(pad_.preview().isNull() ? "map" : "image");
             if (firstPaint_ < 0) firstPaint_ = us();
             if (imagePaint_ < 0 && !pad_.preview().isNull()) imagePaint_ = us();
         }
@@ -219,8 +300,11 @@ private:
         const auto begin = us();
         for (int i = 1; i <= count; ++i) {
             const double offset = .4 * qMin(i, count - i) / count;
-            inputs_.append({us(), "move", .5 + offset, begin + (i - 1) * ms * 1000});
+            const auto plan = begin + (i - 1) * ms * 1000;
+            if (log_) log_->input("move", plan, qRound((.5 + offset) * 1e6));
+            inputs_.append({us(), "move", .5 + offset, plan});
             send(QEvent::MouseMove, origin + QPointF(width * offset, 0));
+            if (log_) log_->mark("returned");
             require(atFocus(.5 + offset), "unexpected drag position");
             dispatchFor(ms);
         }
@@ -228,6 +312,26 @@ private:
         require(atFocus(.5), "drag did not return to center");
     }
 
+public:
+    void fullView()
+    {
+        const auto crop = shown_;
+        const auto preview = us();
+        if (log_) log_->input("preview", preview);
+        require(video_.beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey), "preview unavailable");
+        if (log_) log_->mark("returned");
+        waitForView();
+        require(shown_.scale == 1, "not showing full view");
+        const auto restore = us() + 200000;
+        dispatchFor(200);
+        if (log_) log_->input("restore", restore);
+        video_.endFullViewPreview(VideoWidget::FullViewInput::ViewingKey);
+        if (log_) log_->mark("returned");
+        waitForView();
+        require(shown_ == crop, "preview did not restore crop");
+    }
+
+private:
     void checkCache(bool expected) const
     {
         require(probe_.players() == 1 && probe_.accountedFor() && !probe_.failed() && !probe_.stale()
@@ -258,6 +362,8 @@ private:
     QList<Swap> swaps_;
     QList<qint64> beats_;
     QJsonArray saves_;
+    StallTrace *log_ = nullptr;
+    quint64 initialReads_ = 0;
 };
 
 void run(const QString &path, const QDir &out, const QString &scenario, bool enabled)
@@ -276,7 +382,11 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
     window.resize(960, 640);
     window.show();
     require(QTest::qWaitFor([&] { return video.rendererReady(); }, 8000), "renderer unavailable");
-    window.ingestPaths({path}, true);
+    const auto plan = StallTrace::plan();
+    require(!stress || plan.isEmpty(), "stress and stall modes are separate");
+    std::unique_ptr<StallTrace> log;
+    if (plan.contains("rounds")) log = beforeNavigation(player, window, QDir::fromNativeSeparators(path), out, plan);
+    else window.ingestPaths({path}, true);
     require(QTest::qWaitFor([&] {
         return player.videoTransformReady() && video.canCaptureTransform(player.videoTransformVersion())
             && player.position() > 0;
@@ -304,9 +414,33 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
     result["startPosition"] = player.position();
     require(player.paused() != playing && video.canUseSavedViews() && result["hwdec"] == "no",
             "unexpected initial playback state or decoder");
-    {
-        Trace trace(player, video, *pad, enabled);
-        result["trace"] = stress ? trace.stress() : trace.measure();
+    if (!plan.contains("rounds")) log = StallTrace::open(out, plan, player, video);
+    if (log) VideoBufferProbe::watch(video, log.get());
+    if (!plan.isEmpty()) dispatchFor(2050);
+    const auto visit = [&](bool repeat) {
+        const auto label = repeat ? QStringLiteral("repeat") : QStringLiteral("first");
+        if (!plan.isEmpty()) result[label + "Begin"] = StallTrace::boundary(player, log.get());
+        if (log) log->mark(repeat ? "repeat" : "first");
+        Trace trace(player, video, *pad, enabled, log.get(), repeat);
+        auto report = stress ? trace.stress() : trace.measure();
+        if (!plan.isEmpty()) {
+            trace.fullView();
+            if (log) log->mark("visitEnd");
+            result[label + "End"] = StallTrace::boundary(player, log.get());
+        }
+        return report;
+    };
+    result["trace"] = visit(false);
+    if (!plan.isEmpty()) {
+        result["plan"] = plan;
+        video.resetView();
+        dispatchFor(350);
+        result["repeat"] = visit(true);
+    }
+    if (!plan.isEmpty()) dispatchFor(2050);
+    if (log) {
+        log->finish();
+        log.reset();
     }
     result["endPosition"] = player.position();
     require(player.paused() != playing && player.state() == Player::State::Loaded

@@ -52,7 +52,7 @@ def drop_delta(first, last, key):
     return None
 
 
-def timing(data):
+def timing(data, *, repeat=False):
     trace = data['trace']
     paused = data['scenario'] != '4k-playing'
     images = paused and data['enabled']
@@ -64,7 +64,8 @@ def timing(data):
     check(all(t == 1 for t in positions) if paused else positions[2] > positions[1] and positions[-1] > positions[2],
           'unexpected playback clock')
     for key in order:
-        counters(points[key], int(images and key != 'before'), images and key not in ('before', 'closed'))
+        prior = int(images and repeat)
+        counters(points[key], prior + int(images and key != 'before'), images and key not in ('before', 'closed'))
     hits = [points[key]['navigation']['hits'] for key in order]
     check(hits == sorted(hits) and (not images or hits[2] < hits[3] < hits[4]), 'missing drag or recall reuse')
     start, ready = trace['openUs'], points['ready']['timeUs']

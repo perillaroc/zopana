@@ -1,0 +1,208 @@
+#pragma once
+
+#include "framingmetrics.h"
+
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QFile>
+#include <QJsonDocument>
+#include <QThread>
+#include <QTimer>
+#include <cstring>
+#include <memory>
+
+// Opt-in, finite interaction trials only. A second process can sample the
+// published prefix even if the GUI thread never returns. Nothing in the paint
+// path allocates JSON, accesses mpv properties, or flushes a file.
+class StallTrace final : public QObject
+{
+public:
+    static QJsonObject boundary(Player &player, const StallTrace *log)
+    {
+        const auto id = player.playbackIdentity();
+        auto data = FramingMetrics::resources(player);
+        data["pid"] = qint64(GetCurrentProcessId());
+        data["generation"] = qint64(id.generation);
+        data["epoch"] = qint64(id.renderEpoch);
+        data["item"] = qint64(id.itemId);
+        data["entry"] = id.entry;
+        data["paused"] = player.paused();
+        data["position"] = player.position();
+        for (const auto *name : {"speed", "container-fps"}) {
+            double value;
+            if (mpv_get_property(player.handle(), name, MPV_FORMAT_DOUBLE, &value) >= 0)
+                data[name] = value;
+        }
+        if (log) data["us"] = log->us();
+        return data;
+    }
+
+    static QJsonObject plan()
+    {
+        const auto name = qEnvironmentVariable("ZOPANA_STALL_PLAN");
+        if (name.isEmpty()) return {};
+        QFile file(name);
+        FramingMetrics::require(file.open(QIODevice::ReadOnly), "missing stall plan");
+        const auto plan = QJsonDocument::fromJson(file.readAll()).object();
+        FramingMetrics::require(plan["record"].isBool(), "invalid stall plan");
+        return plan;
+    }
+
+    static std::unique_ptr<StallTrace> open(const QDir &out, const QJsonObject &plan, Player &player,
+                                            VideoWidget &video, QElapsedTimer clock = {})
+    {
+        if (!plan["record"].toBool()) return {};
+        return std::make_unique<StallTrace>(out, plan, player, video, clock);
+    }
+
+    StallTrace(const QDir &out, const QJsonObject &plan, Player &player, VideoWidget &video, QElapsedTimer clock)
+        : file_(out.filePath("progress.bin")), delay_(plan["inject"].toString().toLatin1())
+    {
+        using FramingMetrics::require;
+        require(file_.open(QFile::NewOnly | QFile::ReadWrite) && file_.resize(sizeof(Buffer)), "cannot size event log");
+        auto *bytes = file_.map(0, sizeof(Buffer));
+        require(bytes != nullptr, "cannot map event log");
+        buffer_ = new (bytes) Buffer{};
+        clock_ = clock;
+        if (!clock_.isValid()) clock_.start();
+        mark("start");
+        connect(&player, &Player::positionChanged, this, [this](double seconds) {
+            mark("time", qRound(seconds * 1000));
+        });
+        connect(&player, &Player::mediaChanged, this, [this](Player::State state) {
+            if (state == Player::State::Loaded) mark("loaded");
+        });
+        connect(&player, &Player::requestSubmitted, this, [this](quint64, quint64 generation, quint64, const QString &op) {
+            if (op.startsWith("loadfile ")) mark("submit", int(generation));
+        });
+        // These siblings can trigger a composition with no new video frame.
+        // Retain their visibility changes even when they have no paint event.
+        osd_ = video.window()->findChild<QWidget *>("playerOsd");
+        outline_ = video.window()->findChild<QWidget *>("viewOutline");
+        if (osd_) osd_->installEventFilter(this);
+        if (outline_) outline_->installEventFilter(this);
+        video.installEventFilter(this);
+        connect(&video, &VideoWidget::zoomChanged, this, [this](double scale) {
+            mark("zoom", qRound(scale * 1e6));
+        });
+        connect(&video, &VideoWidget::viewChanged, this, [this] { mark("view"); });
+        connect(&video, &QOpenGLWidget::aboutToCompose, this, [this] {
+            mark("compose");
+            inject("compose");
+        });
+        connect(&video, &QOpenGLWidget::frameSwapped, this, [this, &video] {
+            mark("swap", revision(video));
+        });
+        heartbeat_.setTimerType(Qt::PreciseTimer);
+        connect(&heartbeat_, &QTimer::timeout, this, [this] { mark("tick"); });
+        heartbeat_.start(4);
+    }
+
+    ~StallTrace() override
+    {
+        heartbeat_.stop();
+        file_.unmap(reinterpret_cast<uchar *>(buffer_));
+    }
+
+    const QElapsedTimer &clock() const { return clock_; }
+    qint64 us() const { return clock_.nsecsElapsed() / 1000; }
+
+    void mark(const char *name, int value = -1, qint64 planned = -1)
+    {
+        if (count_ >= capacity || std::strlen(name) >= sizeof(Event::name)) {
+            InterlockedIncrement(&buffer_->lost);
+            return;
+        }
+        auto &event = buffer_->events[count_];
+        event.us = us();
+        event.planned = planned;
+        event.input = serial_;
+        event.value = value;
+        std::memcpy(event.name, name, std::strlen(name) + 1);
+        InterlockedExchange(&buffer_->count, ++count_);
+    }
+
+    void render(const char *stage)
+    {
+        mark(stage);
+        if (QByteArrayView(stage) == "copyBegin") inject("copy");
+    }
+
+    void input(const char *name, qint64 planned, int target = -1)
+    {
+        if (QByteArrayView(name) == "move" && ++moves_ == 12) {
+            armed_ = true;
+            inject("dispatch");
+        }
+        ++serial_;
+        mark(name, target, planned);
+        inject("handler");
+    }
+
+    void finish()
+    {
+        heartbeat_.stop();
+        mark("done");
+        FramingMetrics::require(!buffer_->lost && (delay_.isEmpty() || injected_), "lost events or missing injection");
+    }
+
+private:
+    // Older framing comparison builds have no counter. Their normal
+    // measurements do not enable the detailed event recorder.
+    template<class Video>
+    static int revision(const Video &video)
+    {
+        if constexpr (requires { video.bufferRevision(); }) return int(video.bufferRevision());
+        return -1;
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == osd_ || watched == outline_) {
+            const bool notice = watched == osd_;
+            switch (event->type()) {
+            case QEvent::Show: mark(notice ? "osdShow" : "outlineShow"); break;
+            case QEvent::Hide: mark(notice ? "osdHide" : "outlineHide"); break;
+            case QEvent::Paint: mark(notice ? "osdPaint" : "outlinePaint"); break;
+            default: break;
+            }
+        } else if (event->type() == QEvent::Paint) {
+            inject("wait");
+            mark("paint");
+        }
+        return false;
+    }
+
+    void inject(QByteArrayView site)
+    {
+        if (armed_ && !injected_ && delay_ == site) {
+            injected_ = true;
+            QThread::msleep(85);
+        }
+    }
+
+    // Even 256 intervals of two seconds at a 4 ms heartbeat fit along
+    // with the load and interaction events. Reject any overrun explicitly.
+    static constexpr int capacity = 196608;
+    struct Event {
+        qint64 us, planned;
+        qint32 input, value;
+        char name[24];
+    };
+    static_assert(sizeof(Event) == 48);
+    struct Buffer {
+        LONG count, lost;
+        Event events[capacity];
+    };
+    static_assert(offsetof(Buffer, events) == 8);
+
+    QFile file_;
+    QByteArray delay_;
+    QElapsedTimer clock_;
+    QTimer heartbeat_;
+    QWidget *osd_ = nullptr, *outline_ = nullptr;
+    Buffer *buffer_ = nullptr;
+    int count_ = 0, serial_ = 0, moves_ = 0;
+    bool armed_ = false, injected_ = false;
+};

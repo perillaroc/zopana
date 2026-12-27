@@ -93,6 +93,40 @@ python tests/gui/benchmarks/switch_memory.py $build $media "$root/load-details" 
 
 `readyToGuiUs` 是应用报告就绪的时间减去另一线程观察到引擎就绪的时间。两个线程的调度次序会使该差为负数。仅 `verbose` 额外请求 libmpv 日志，可能包含本地文件路径。详细日志用于定位候选环节。不要把额外线程和日志的开销并入内存或普通换片性能数据。
 
+## 交互卡顿与换片后导航
+
+使用与取景对照相同的窗口和实际手势。只在设置计划的试验进程中开启事件记录。准备好原测试片目录 `$fixtures`，待构建结束后逐项执行。这里按 Windows 原生缩放 200% 运行，探针要求有效 DPR 2。
+
+```powershell
+cmake --build $build --target zopana zopana_framing_trace zopana_navigation_trace zopana_inspection_trace
+$trace = 'tests/gui/benchmarks/stalls.py'
+$review = 'tests/gui/benchmarks/stall_review.py'
+$opts = @('--revision',$rev,'--qt',$qt)
+python $trace $build $fixtures "$root/map" @opts --case map
+foreach ($site in 'dispatch','handler','wait','copy','compose') {
+    python $trace $build $fixtures "$root/test-$site" @opts --case map --inject $site
+}
+python $review "$root/paired" @opts --case map --build $build --fixtures $fixtures
+$source = "$root/integration/media/长片 A.mp4"
+python $review "$root/after96" @opts --case map --build $build --fixtures $fixtures --source $source --rounds 96 --no-extra
+python $review "$root/after96" --revision $rev --no-extra
+# 导出一次注入试验首次访问中的第一个异常及其前后事件
+python tests/gui/benchmarks/stall_events.py "$root/test-handler" first 1 "$root/episode.json"
+```
+
+| 入口 | 固定动作 |
+| --- | --- |
+| `wheel`、`panel`、`pan` | 4K 播放时收起或展开 F7，另有暂停网格。测首次缩放、8×、平移、全图和恢复 |
+| `selection`、`select-playing` | 暂停网格或 4K 播放中框选、松手和撤销 |
+| `map`、`geometry`、`map-4k`、`map-playing` | 暂停网格有底图或纯位置框，4K 暂停或播放。测首次导航、80 步移动、12 次调用取景和全图 |
+| `compare`、`compare-4k` | 首次、重复与不导出三轮。终点为对应列绘制完成，未因该操作交换主视频时不假定发生交换 |
+
+`stalls.py` 运行一个新进程，`--no-record` 保留原计时并关掉详细记录。延迟注入在第 12 次移动附近单独暂停 85 ms，分别验证派发、处理、等待绘制、拷贝和合成交换。注入组不进入耗时比较。`stall_review.py` 从原始事件复算。带 `--build` 时先做三对关与关自比、三对关与开交替和三对相反起序复查，另加四个独立记录进程以补足十次。用 `--source` 和 `--rounds 0|12|96|256` 时，两边都开记录，比较等时等待与每轮重开同一片。先打开一次源文件，最后再开一次暂停网格。用 `--no-extra` 只保留配对。单次失败保留原目录。确认原因并核对构建身份后可用相同命令加 `--resume` 重新测该对，报告单列未采用的目录。
+
+每进程保留 `plan.json`、`status.json`、`environment.json`、`trial/results.json` 和日志。记录开启时，`trial/progress.bin` 保存最多 196,608 条带单调时钟的事件，覆盖动作前后至少各 2 秒。外部进程约每 200 ms 将进展追加至 `progress.jsonl`。完成标记、动作、时间或条件缺失以及缓冲区溢出均拒收。暂停连续移动按相邻派发或目标画面间隔至少 25 ms 留样。响应或心跳达到 50 ms 时另记。相交区间合并为一次，保留每项观察及原始编号。准备阶段的首开、中途每次重开和最后切到网格时，都按媒体条目、代次和目标变换匹配首帧，核对提交、就绪、渲染、交换和同区间内心跳。合成和交换通知不等于实际屏幕出图。只在两批各有至少两对向同一方向超过三对自比的最大绝对差时，才把该项差异标为可重复。
+
+同时记录缩放信号、提示和选框的显示、隐藏及绘制。每次操作组用开始和结束事件限定，组间恢复和首尾留样不计入心跳、连播与手势频率。播放场景检查 4K30、1×、刷新率和播放时间推进。窗口交换时记录视频缓冲版本。舍弃进入观察区间时已有的第一版，同一版本重复交换单列。只对后续版本发生变化的交换计算相邻间隔，达到两个片源周期时保留现场。跨过的版本数与播放器整段丢帧增量分列。缓冲变化不能证明每次都显示了不同的源 PTS。
+
 ## 实际像素与参考帧的基线
 
 以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。
@@ -115,7 +149,7 @@ python "$root/runner/tests/gui/run-background.py" ctest $before -R '^gui\.playba
 python tests/fixtures/inspection.py "$root/inspection"
 ```
 
-批次工具从自身路径读取 Git 提交号，所以在独立工作树中启动 CTest。各命令成功后再执行下一条。计时期间暂停编译、生成素材和其它窗口测试。每批自比包含三对独立进程，使用下文的配对与复查规则。比较两版前核对 `framing.cpp` 与 `framingmetrics.h` 文件哈希。
+批次工具从自身路径读取 Git 提交号，所以在独立工作树中启动 CTest。各命令成功后再执行下一条。计时期间暂停编译、生成素材和其它窗口测试。每批自比包含三对独立进程，使用下文的配对与复查规则。比较两版前核对 `framing.cpp`、`framingmetrics.h` 及依赖的 `stalltrace.h` 文件哈希。复跑 22921ab 与 d84d077 的原始对照时，使用这两个版本各自归档的相同取景探针。它们都未使用 `stalltrace.h`。
 
 最后一条命令生成两段无损 RGB 视频和 `inspection.json`。4K 原图的五个十字以记录的中心为原点，右下方从 (+8, +8) 起是交替单像素列，左下方从 (−72, +8) 起是交替单像素行。相邻帧片在 1.000 秒为绿色 A，1.040 秒为蓝色 B。生成器逐字节复核解码结果，并测试按列比较工具能否检出错列、错帧、反向和多余竖线。实窗比较应从同一进程单独取得 A、B，再按分界列检查 PNG 和剪贴板。
 
@@ -213,7 +247,7 @@ python tests/gui/benchmarks/framing-diagnostics.py "$build/reports/stalls/candid
 $benchmarks = Resolve-Path tests/gui/benchmarks
 git -C $oldSource apply --check "$benchmarks/721c64b-timing.patch"
 git -C $oldSource apply "$benchmarks/721c64b-timing.patch"
-Copy-Item "$benchmarks/framing.cpp","$benchmarks/framingmetrics.h" "$oldSource/tests/gui/benchmarks"
+Copy-Item "$benchmarks/framing.cpp","$benchmarks/framingmetrics.h","$benchmarks/stalltrace.h" "$oldSource/tests/gui/benchmarks"
 ```
 
 执行上面的三对自比和三对旧新对照。再为两批都加上 `-Selection`，使用另外两个新目录做框选配对。候选进程结束前检查播放实例数为 1，原平移页和收起 F7 时请求、读回、缓存和待办均为 0。`comparison.json` 保存配对后的原值与同轮差。用下方命令检查是否需要复查，单独测量框选的 `--selection` 用法仍保留。

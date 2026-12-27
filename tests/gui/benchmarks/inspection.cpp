@@ -4,6 +4,7 @@
 #include "ui/actions/playeractions.h"
 #include "ui/window/referenceoverlay.h"
 #include "framingmetrics.h"
+#include "stalltrace.h"
 #include "navigationprobe.h"
 
 #include <QAction>
@@ -84,7 +85,7 @@ struct Timeline {
 class Trace final : public QObject
 {
 public:
-    Trace(MainWindow &window, Player &player)
+    Trace(MainWindow &window, Player &player, StallTrace *stalls = nullptr)
         : player_(player), video_(window.sessionUi().video), actions_(window.sessionUi().actions),
           captures_(*window.findChild<CaptureService *>()), overlay_(*window.findChild<ReferenceOverlay *>()),
           divider_(*window.findChild<QWidget *>("comparisonDivider")),
@@ -93,7 +94,12 @@ public:
     {
         const auto record = [log = log_](const char *tag) { log->mark(QString::fromLatin1(tag)); };
         ComparisonProbe::watch(captures_, overlay_, record);
-        VideoBufferProbe::watch(video_, record);
+        stalls_ = stalls;
+        if (stalls_) log_->clock = stalls_->clock();
+        VideoBufferProbe::watch(video_, [this, record](const char *stage) {
+            if (stalls_) stalls_->render(stage);
+            record(stage);
+        });
         video_.installEventFilter(this);
         connect(&video_, &VideoWidget::aboutToCompose, this, [this] { log_->mark("compose"); });
         connect(&video_, &VideoWidget::frameSwapped, this, [this] {
@@ -101,11 +107,13 @@ public:
             if (shown_ != painted_) {
                 shown_ = painted_;
                 log_->mark("viewSwap");
+                if (stalls_) stalls_->mark("target");
             }
         });
         connect(&overlay_, &ReferenceOverlay::painted, this, [this](int column) {
             log_->mark(column < 0 ? "wholePaint" : "splitPaint", column);
             paintedColumn_ = column;
+            if (stalls_) stalls_->mark(column < 0 ? "wholePaint" : "column", column);
         });
         connect(&player_, &Player::requestSubmitted, this, [this](quint64, quint64, quint64, const QString &op) {
             log_->mark("command " + op);
@@ -170,9 +178,11 @@ public:
         for (int i = 1; i <= 80; ++i) {
             const double x = (50 + qMin(i, 80 - i)) / 100.;
             const int target = qRound(x * width);
+            if (stalls_) stalls_->input("move", begin + (i - 1) * 16000, target);
             log_->mark("move", target, begin + (i - 1) * 16000);
             send(QEvent::MouseMove, x);
             log_->mark("returned", captures_.comparisonColumn());
+            if (stalls_) stalls_->mark("returned");
             require(captures_.comparisonColumn() == target, "incorrect divider position");
             dispatchFor(16);
         }
@@ -182,8 +192,10 @@ public:
         states["drag"] = state();
         send(QEvent::MouseButtonPress, .5);
         for (double x : {0., 1., 0., .5}) {
+            if (stalls_) stalls_->input("edge", log_->us(), qRound(width * x));
             log_->mark("edge", qRound(width * x));
             send(QEvent::MouseMove, x);
+            if (stalls_) stalls_->mark("returned");
             waitForColumn(qRound(width * x));
         }
         send(QEvent::MouseButtonRelease, .5);
@@ -229,8 +241,10 @@ private:
     {
         auto *action = actions_.get(id);
         require(action->isEnabled(), "command unavailable");
+        if (stalls_) stalls_->input(tag.toLatin1().constData(), log_->us());
         log_->mark(tag);
         action->trigger();
+        if (stalls_) stalls_->mark("returned");
         log_->mark(tag + "Returned");
     }
 
@@ -300,6 +314,7 @@ private:
     std::shared_ptr<Timeline> log_ = std::make_shared<Timeline>();
     int paintedColumn_ = -2;
     bool awaitStep_ = false;
+    StallTrace *stalls_ = nullptr;
     QTimer heartbeat_;
     QJsonObject views_;
     QString saved_;
@@ -333,14 +348,29 @@ void run(const QString &path, const QDir &out)
     result["displayWidth"] = video.framing().displaySize.width();
     result["displayHeight"] = video.framing().displaySize.height();
     require(result["hwdec"] == "no", "unexpected decoder");
+    const auto plan = StallTrace::plan();
+    auto log = StallTrace::open(out, plan, player, video);
+    if (!plan.isEmpty()) {
+        result["plan"] = plan;
+        dispatchFor(2050);
+    }
     for (const auto *visit : {"first", "repeat", "noExport"}) {
         player.seek(1);
         require(QTest::qWaitFor([&] { return !player.seekInProgress() && qAbs(player.position() - 1) < .0001; }),
                 "cannot pause at common timestamp");
         dispatchFor(350);
         const bool control = QString::fromLatin1(visit) == "noExport";
-        Trace trace(window, player);
+        if (!plan.isEmpty()) result[QString::fromLatin1(visit) + "Begin"] = StallTrace::boundary(player, log.get());
+        if (log) log->mark(visit);
+        Trace trace(window, player, log.get());
         result[visit] = trace.measure(!control);
+        if (log) log->mark("visitEnd");
+        if (!plan.isEmpty()) result[QString::fromLatin1(visit) + "End"] = StallTrace::boundary(player, log.get());
+    }
+    if (!plan.isEmpty()) dispatchFor(2050);
+    if (log) {
+        log->finish();
+        log.reset();
     }
     window.close();
     player.shutdown();
