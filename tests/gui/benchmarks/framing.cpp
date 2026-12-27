@@ -92,10 +92,10 @@ using namespace FramingMetrics;
 
 // Measure delivery through the real QWidget paint handlers, including painter
 // teardown. Only the preview study suppresses paint or disconnects the overlay.
-class PreviewApplication final : public QApplication
+class PreviewApplication final : public OverlayApplication
 {
 public:
-    using QApplication::QApplication;
+    using OverlayApplication::OverlayApplication;
     QWidget *video = nullptr;
     QWidget *outline = nullptr;
     bool skipOutline = false;
@@ -105,7 +105,7 @@ public:
     bool notify(QObject *receiver, QEvent *event) override
     {
         if (event->type() != QEvent::Paint || (receiver != video && receiver != outline))
-            return QApplication::notify(receiver, event);
+            return OverlayApplication::notify(receiver, event);
         const bool overlay = receiver == outline;
         if (overlay) ++paints;
         QElapsedTimer clock;
@@ -516,7 +516,10 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
     const auto plan = StallTrace::plan();
     require(plan.isEmpty() || (preview.isEmpty() && !record && !diagnostics), "separate timing modes required");
     auto log = StallTrace::open(out, plan, player, video);
-    if (log) FramingProbe::watch(video, *log);
+    if (log) {
+        static_cast<PreviewApplication *>(qApp)->observeOverlays(window, log.get());
+        FramingProbe::watch(video, *log);
+    }
     if (!plan.isEmpty()) {
         result["plan"] = plan;
         QTest::qWait(2050);

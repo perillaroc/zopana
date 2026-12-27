@@ -314,6 +314,24 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(data)
 
+    def test_incident_gap(self):
+        from stall_events import event_gap
+
+        events = [dict(name=name, us=stamp, serial=11) for name, stamp in (
+            ('tick', 100), ('column', 2600), ('compose', 2356900), ('swap', 2359900), ('tick', 2360010))]
+        outside = [[1.5, 2, 0, 2600, 11, 'column'], [1.7, 2, 0, 2600, 11, 'column'],
+                   [1.9, 4, 0, 2359900, 11, 'swap']]
+        report = event_gap(events, 100, 2360010, outside)
+        self.assertEqual(report['durationUs'], 2354300)
+        self.assertEqual((report['before']['name'], report['after']['name']), ('column', 'compose'))
+        self.assertEqual(report['samples'], [1.5, 1.7])
+        self.assertEqual(event_gap(events, 2356900, 2359900)['durationUs'], 3000)
+        for begin, end in ((99, 200), (200, 200), (201, 200), (2300, 2360011)):
+            with self.assertRaises(ValueError):
+                event_gap(events, begin, end)
+        with self.assertRaises(ValueError):
+            event_gap(events, 100, 2356900, [[1.5, 2, 0, 2600, 11, 'compose']])
+
     def test_stall_pairs(self):
         from stall_review import assess
         samples = {i: {'drag': 2 * (i % 2) if i < 6 else 5 * (i % 2)} for i in range(18)}
@@ -344,6 +362,23 @@ class PlaybackReports(unittest.TestCase):
                     events[:6] + events[7:], events[:10] + events[11:]):
             with self.assertRaises(ValueError):
                 preload_events(loads, bad)
+
+    def test_checkpoint_clock(self):
+        from stalls import sample_durations
+
+        names = ['sampleBegin', 'mpvCounts', 'handleCount', 'gdiCount', 'userCount', 'memoryCount', 'sampleEnd']
+        events = [dict(name=name, value=number, us=i * 1000 + step * 10)
+                  for i, number in enumerate([0, 4, -1]) for step, name in enumerate(names)]
+        stamps = [55, 1055, 2055]
+        self.assertEqual(sample_durations([], [], 4), [])
+        costs = sample_durations(events, stamps, 4)
+        self.assertEqual([r['round'] for r in costs], [0, 4, -1])
+        self.assertEqual(costs[1]['stagesUs']['userCount'], 10)
+        for rows, times in ((events[:-1], stamps), ([], stamps), (events, []), (events, [65, 1055, 2055]),
+                            (events[:3] + [dict(events[3], value=4)] + events[4:], stamps),
+                            (events[:3] + [dict(events[3], us=0)] + events[4:], stamps)):
+            with self.assertRaises(ValueError):
+                sample_durations(rows, times, 4)
 
     def test_load_observer(self):
         from load_timing import load_timing

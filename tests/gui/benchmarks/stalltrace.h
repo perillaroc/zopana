@@ -2,14 +2,17 @@
 
 #include "framingmetrics.h"
 
+#include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QFile>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QThread>
 #include <QTimer>
 #include <cstring>
+#include <limits>
 #include <memory>
 
 // Opt-in, finite interaction trials only. A second process can sample the
@@ -205,4 +208,68 @@ private:
     Buffer *buffer_ = nullptr;
     int count_ = 0, serial_ = 0, moves_ = 0;
     bool armed_ = false, injected_ = false;
+};
+
+// A paint filter sees the start of delivery. The reference image also
+// announces its column before the separate divider widget is painted.
+// Keep both ends so an interval before composition can be localized.
+class OverlayApplication : public QApplication
+{
+public:
+    using QApplication::QApplication;
+
+    void observeOverlays(QWidget &window, StallTrace *log)
+    {
+        if (!log) return;
+        outline_ = window.findChild<QWidget *>("viewOutline");
+        pad_ = window.findChild<QWidget *>("controlPanPad");
+        frame_ = window.findChild<QWidget *>("referenceFrameImage");
+        divider_ = window.findChild<QWidget *>("comparisonDivider");
+        log_ = log;
+    }
+
+    bool notify(QObject *receiver, QEvent *event) override
+    {
+        if (event->type() != QEvent::Paint || !QThread::isMainThread() || !log_)
+            return QApplication::notify(receiver, event);
+        const char *end = nullptr;
+        if (receiver == outline_) {
+            // StallTrace records outlinePaint in the widget's event filter.
+            end = "outlineDone";
+        } else if (receiver == pad_) {
+            log_->mark("padPaint");
+            end = "padDone";
+        } else if (receiver == frame_) {
+            log_->mark("referencePaint");
+            end = "referenceDone";
+        } else if (receiver == divider_) {
+            log_->mark("dividerPaint");
+            end = "dividerDone";
+        }
+        const auto start = end ? threadTimeUs() : -1;
+        const bool handled = QApplication::notify(receiver, event);
+        if (end && log_) {
+            const auto finish = threadTimeUs();
+            const auto cpu = start >= 0 && finish >= start ? finish - start : -1;
+            log_->mark(end, cpu <= std::numeric_limits<int>::max() ? int(cpu) : -1);
+        }
+        return handled;
+    }
+
+private:
+    // Coarse CPU accounting helps separate a multi-second wait from work.
+    // Short paints often finish within a single accounting interval.
+    static qint64 threadTimeUs()
+    {
+        FILETIME created, exited, kernel, user;
+        if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user))
+            return -1;
+        const auto ticks = [](FILETIME t) {
+            return (quint64(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+        };
+        return qint64((ticks(kernel) + ticks(user)) / 10);
+    }
+
+    QPointer<StallTrace> log_;
+    QPointer<QWidget> outline_, frame_, divider_, pad_;
 };

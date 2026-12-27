@@ -350,6 +350,7 @@ void run(const QString &path, const QDir &out)
     require(result["hwdec"] == "no", "unexpected decoder");
     const auto plan = StallTrace::plan();
     auto log = StallTrace::open(out, plan, player, video);
+    static_cast<OverlayApplication *>(qApp)->observeOverlays(window, log.get());
     if (!plan.isEmpty()) {
         result["plan"] = plan;
         dispatchFor(2050);
@@ -383,7 +384,7 @@ void run(const QString &path, const QDir &out)
 
 int main(int argc, char **argv)
 {
-    QApplication app(argc, argv);
+    OverlayApplication app(argc, argv);
     SettingsStore::setApplicationIdentity();
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     std::setlocale(LC_NUMERIC, "C");

@@ -71,7 +71,32 @@ def preload(folder, plan):
         raise ValueError('preconditioning incomplete or position changed')
     summary = dict(loads=len(loads), durationUs=samples[-1]['us'] - samples[0]['us'], final=loads[-1],
                    targetUs=loads[-1]['swapUs'] - loads[-1]['startUs'], privateBytes=rest[0]['privateBytes'])
+    if any(row.get('timed') for row in samples + rest):
+        if not plan['record'] or not all(row.get('timed') for row in samples + rest):
+            raise ValueError('inconsistent resource tracing')
+        summary['sampleUs'] = [r['us'] for r in samples + rest]
     return summary, loads
+
+
+def sample_durations(rows, timestamps, rounds):
+    """Split synchronous probe costs from time spent in the application."""
+    stages = ('sampleBegin', 'mpvCounts', 'handleCount', 'gdiCount', 'userCount', 'memoryCount', 'sampleEnd')
+    samples = [r for r in rows if r['name'] in stages]
+    expected = [*range(0, rounds + 1, 4), -1]
+    if not samples and not timestamps:  # Before resource markers were added.
+        return []
+    if len(samples) != len(expected) * len(stages) or len(timestamps) != len(expected):
+        raise ValueError('incomplete resource sampling intervals')
+    result = []
+    for i, (number, written) in enumerate(zip(expected, timestamps)):
+        group = samples[i * len(stages):(i + 1) * len(stages)]
+        times = [r['us'] for r in group]
+        if ([(r['name'], r['value']) for r in group] != [(key, number) for key in stages]
+                or times != sorted(times) or not times[-2] <= written <= times[-1]):
+            raise ValueError('wrong resource checkpoint or clock')
+        durations = {key: b - a for key, a, b in zip(stages[1:], times, times[1:])}
+        result.append(dict(round=number, startUs=times[0], endUs=times[-1], stagesUs=durations))
+    return result
 
 
 def preload_events(loads, rows):
@@ -173,6 +198,9 @@ def validate(folder, plan, revision, inputs, role=''):
             first = next(r['us'] for r in rows if r['name'] == 'first')
             before = [r for r in rows if r['us'] < first]
             result['preload']['operations'] = preload_events(loads, before)
+            costs = sample_durations(before, result['preload'].get('sampleUs', []), plan['rounds'])
+            if costs:
+                result['preload']['resourceQueries'] = costs
             times = [r for r in before if r['name'] == 'time' and r['us'] >= final['loadedUs']]
             if not times or times[-1]['value'] != 1000:
                 raise ValueError('missing application time on the final paused picture')

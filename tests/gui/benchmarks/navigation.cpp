@@ -62,6 +62,20 @@ std::unique_ptr<StallTrace> beforeNavigation(Player &player, MainWindow &window,
         if (state == Player::State::Loading) player.setInitialPaused(QDir::fromNativeSeparators(opened) == source);
     });
     auto log = StallTrace::open(out, plan, player, video, trace.clock());
+    // A long heartbeat gap can include the synchronous diagnostic queries
+    // themselves, even during a paused control with no files to open.
+    const auto checkpoint = [&](int round) {
+        const auto mark = [&](const char *name) { if (log) log->mark(name, round); };
+        mark("sampleBegin");
+        auto sample = resources(player, mark);
+        if (round >= 0) {
+            sample["round"] = round;
+            sample["position"] = player.position();
+        }
+        if (log) sample["timed"] = true;
+        trace.write(round >= 0 ? "checkpoint" : "settle", sample);
+        mark("sampleEnd");
+    };
     QTest::qWait(2100);
     for (int i = 0; i <= count; ++i) {
         const auto start = trace.us();
@@ -79,14 +93,11 @@ std::unique_ptr<StallTrace> beforeNavigation(Player &player, MainWindow &window,
         if (i && active < 1000 * dwell) QTest::qWait(dwell - active / 1000);
         if (i % 4 == 0) {
             QTest::qWait(150);
-            auto sample = resources(player);
-            sample["round"] = i;
-            sample["position"] = player.position();
-            trace.write("checkpoint", sample);
+            checkpoint(i);
         }
     }
     QTest::qWait(3000);
-    trace.write("settle", resources(player));
+    checkpoint(-1);
     FramingProbe target(trace, player, video);
     if (log) VideoBufferProbe::watch(video, log.get());
     queue.play(ids[1]);
@@ -415,7 +426,10 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
     require(player.paused() != playing && video.canUseSavedViews() && result["hwdec"] == "no",
             "unexpected initial playback state or decoder");
     if (!plan.contains("rounds")) log = StallTrace::open(out, plan, player, video);
-    if (log) VideoBufferProbe::watch(video, log.get());
+    if (log) {
+        static_cast<OverlayApplication *>(qApp)->observeOverlays(window, log.get());
+        VideoBufferProbe::watch(video, log.get());
+    }
     if (!plan.isEmpty()) dispatchFor(2050);
     const auto visit = [&](bool repeat) {
         const auto label = repeat ? QStringLiteral("repeat") : QStringLiteral("first");
@@ -458,7 +472,7 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
 
 int main(int argc, char **argv)
 {
-    QApplication app(argc, argv);
+    OverlayApplication app(argc, argv);
     SettingsStore::setApplicationIdentity();
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     std::setlocale(LC_NUMERIC, "C");

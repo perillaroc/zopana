@@ -289,7 +289,20 @@ def review_events(rows, plan):
     return result
 
 
-def incident_context(rows, plan, visit, number):
+def event_gap(rows, start, end, observations=()):
+    """Locate an interval between callbacks. Its cause is not inferred from the callback names."""
+    if not rows or not rows[0]['us'] <= start < end <= rows[-1]['us']:
+        raise ValueError('gap outside recorded interval')
+    duration, index = max((right['us'] - left['us'], i)
+                          for i, (left, right) in enumerate(zip(rows, rows[1:]), 1)
+                          if left['us'] < end and right['us'] > start)
+    if observations:
+        validate_progress(rows, observations)
+    seen = [s[0] for s in observations if s[1] == index]
+    return dict(durationUs=duration, count=index, before=rows[index - 1], after=rows[index], samples=seen)
+
+
+def incident_context(rows, plan, visit, number, observations=()):
     visits = review_events(rows, plan)
     hits = visits[visit]['stalls']
     if not 1 <= number <= len(hits):
@@ -303,6 +316,7 @@ def incident_context(rows, plan, visit, number):
     prior = max((i for i, r in enumerate(rows) if r['us'] <= left), default=0)
     following = next((i for i, r in enumerate(rows) if r['us'] >= right), len(rows) - 1)
     return dict(visit=visit, episode=hit, beforeUs=start - rows[prior]['us'], afterUs=rows[following]['us'] - end,
+                longestGap=event_gap(rows, hit['fromUs'], hit['toUs'], observations),
                 events=rows[prior:following + 1])
 
 
@@ -319,7 +333,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     config = json.loads((args.folder / 'plan.json').read_text(encoding='utf-8'))
     events = read_events(args.folder / 'trial/progress.bin')
-    data = incident_context(events, config, args.visit, args.number)
+    progress_path = args.folder / 'progress.json'
+    observations = json.loads(progress_path.read_text(encoding='utf-8')) if progress_path.is_file() else []
+    data = incident_context(events, config, args.visit, args.number, observations)
     with args.output.open('x', encoding='utf-8') as stream:
         json.dump(data, stream, ensure_ascii=False, indent=2)
     print(len(data['events']), 'events', data['beforeUs'], 'us before,', data['afterUs'], 'us after')

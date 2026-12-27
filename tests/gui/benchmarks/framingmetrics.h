@@ -39,7 +39,7 @@ inline QJsonObject environment(Player &player, VideoWidget &video)
             {"viewportWidthPx", pixels.width()}, {"viewportHeightPx", pixels.height()}};
 }
 
-inline QJsonObject resources(Player &player)
+inline QJsonObject resources(Player &player, auto mark)
 {
     QJsonObject values;
     for (const auto *property : {"frame-drop-count", "decoder-frame-drop-count"}) {
@@ -47,14 +47,24 @@ inline QJsonObject resources(Player &player)
         if (mpv_get_property(player.handle(), property, MPV_FORMAT_INT64, &count) >= 0)
             values[property] = qint64(count);
     }
+    mark("mpvCounts");
     DWORD handles = 0;
     if (GetProcessHandleCount(GetCurrentProcess(), &handles)) values["handles"] = int(handles);
+    mark("handleCount");
     values["gdi"] = int(GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS));
+    mark("gdiCount");
     values["user"] = int(GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS));
+    mark("userCount");
     PROCESS_MEMORY_COUNTERS_EX memory{};
     memory.cb = sizeof(memory);
     if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory), sizeof(memory)))
         values["privateBytes"] = qint64(memory.PrivateUsage);
+    mark("memoryCount");
     return values;
+}
+
+inline QJsonObject resources(Player &player)
+{
+    return resources(player, [](const char *) {});
 }
 }
