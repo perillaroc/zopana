@@ -97,6 +97,8 @@ python tests/gui/run-background.py ctest $build -R '^gui\.(playback\.(rotation|r
 
 `tests/fixtures/inspection.py` 生成无损像素刻度及带帧号的相邻画面。`gui.playback.rotation` 在四档缩放、四个方向逐一核对中心和四角的单像素刻度。`gui.playback.reference_images` 另在四档缩放下对比 0、1、四分之一、中点、四分之三、倒数第一列和最右边界。每档的 `comparison-*/pixel-differences.json` 单列 PNG、复制输入、屏幕可见区域及前台实际剪贴板（如有）的结果。对照时还检查键盘微调、失焦与中断、窗口切换、渲染恢复及导航晚到结果。计时与 96 轮诊断见[两版对照与新增动作](gui/benchmarks/README.md#两版对照与新增动作)和[资源复查](gui/benchmarks/README.md#固定参考与滑动对照的资源复查)。
 
+逐帧、超时恢复、慢写设置与重启、参考帧和滑动对照使用同一套[执行脚本](gui/playback/run-frame-step.ps1)。每个进程都必须正常退出、至少完成一次断言，并在日志里留下相应的完成标记。遇到空日志或中途退出时，先检查本次的 `probe.log`、`restart.log` 或 `comparison-*.log`。4K 计时模式另核对 30 个样本和最后的正向补读断言。
+
 `gui.playback.reference_images` 在同一段标记视频中核对固定参考帧、取消框选、提交、撤销和临时全图预览。它比较完整画面 PNG、当前取景 PNG 和传给复制动作的像素，不访问系统剪贴板。`gui.playback.reference_frame` 还会把图像写入系统剪贴板并读回。桌面拒绝访问时，单独记录该项和两个 `gui.interface.clipboard_*` 用例，在具备剪贴板权限的会话中复测。
 
 `gui.playback.rotation` 使用相同四档缩放。每档在横片、竖片、非方形像素、旋转元数据、正方形和三种外挂字幕下分别验证四个角度的框选、全图轮廓、释放和撤销。`results.json` 的 `selections` 记录逻辑选区投影误差换算成的物理像素数。`gui.interface.control_window` 在测试进程内模拟纹理缩小和全部分配失败，检查适窗降级与同尺寸恢复。`gui.playback.integration` 的 32 轮混合操作包含替换参考帧、框选、预览与撤销，保留每四轮的资源检查点。

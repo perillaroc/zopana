@@ -1650,6 +1650,7 @@ int main(int argc, char **argv)
             Probe probe(args[1], args[2], [&] { write.beforeWrite(); });
             probe.bindShortcut();
             probe.slowSettings(write);
+            std::puts("COMPLETE slow settings");
             return 0;
         }
         Probe probe(args[1], args[2]);
@@ -1662,6 +1663,7 @@ int main(int argc, char **argv)
             check(probe.player.volumeTarget() == restartVolume && probe.player.muteTarget(),
                 "a new player process restores the last volume and mute state");
             check(probe.main.close(), "the restarted window closes normally");
+            std::puts("COMPLETE settings restart");
             return 0;
         }
         if (reference) {
@@ -1677,6 +1679,7 @@ int main(int argc, char **argv)
         }
         if (renderTimeout) {
             probe.renderTimeout();
+            std::puts("COMPLETE render timeout");
             return 0;
         }
         probe.compareFrames("cfr");
@@ -1687,6 +1690,7 @@ int main(int argc, char **argv)
         probe.unavailableMedia();
         probe.framing();
         probe.time4K();
+        std::puts("COMPLETE frame step");
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL %s\n", error.what());
         return 1;

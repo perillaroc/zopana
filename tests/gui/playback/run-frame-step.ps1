@@ -28,6 +28,16 @@ function New-Fixture {
     if ($LASTEXITCODE) { throw "FFmpeg failed to generate $($args[-1])" }
 }
 
+function Get-CompletedProbeChecks([string]$Path, [string]$Completion, [int]$Code) {
+    $lines = @(Get-Content -LiteralPath $Path -Encoding utf8)
+    $count = @($lines -cmatch '^PASS ').Count
+    if ($Code -ne 0 -or !$count -or $lines -cnotcontains $Completion) {
+        Get-Content -LiteralPath $Path -Tail 65 -Encoding utf8 | Out-Host
+        throw "Incomplete frame probe in $Path (exit $Code, $count checks, expected '$Completion')."
+    }
+    return $count
+}
+
 $testsrc = @('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=25:d=9')
 $encode = @('-c:v', 'libx264', '-g', '150', '-bf', '2', '-sc_threshold', '0')
 New-Fixture @testsrc @encode "$runPath/cfr.mkv"
@@ -65,22 +75,18 @@ try {
     if ($Study) { $probeArgs += @('--study', $media['4k']) }
     if ($RenderTimeout) { $probeArgs += '--render-timeout' }
     if ($SlowSettings) { $probeArgs += '--slow-settings' }
+    $completion = if ($Reference -or $ReferenceImages) { 'COMPLETE reference comparison' }
+        elseif ($RenderTimeout) { 'COMPLETE render timeout' }
+        elseif ($SlowSettings) { 'COMPLETE slow settings' }
+        # The unmodified baseline also runs -Study and emits this final assertion.
+        elseif ($Study) { 'PASS the 4K image returns to the original without additional stepping' }
+        else { 'COMPLETE frame step' }
     & $exe @probeArgs 2>&1 | Out-File -LiteralPath $log -Encoding utf8
-    if ($LASTEXITCODE) {
-        Get-Content -LiteralPath $log -Tail 65 -Encoding utf8
-        throw "Frame step probe failed ($LASTEXITCODE)"
-    }
+    $checks = Get-CompletedProbeChecks $log $completion $LASTEXITCODE
     if ($Study) {
         $steps = Get-Content -LiteralPath "$runPath/4k-timings.json" -Raw | ConvertFrom-Json
-        if ($steps.Count -ne 30 -or !(Select-String -LiteralPath $log -Pattern '^PASS the 4K image returns')) {
-            throw 'Missing timing samples or final forward-step check.'
-        }
+        if ($steps.Count -ne 30) { throw 'Missing timing samples.' }
     }
-    if (($Reference -or $ReferenceImages) -and
-        !(Select-String -LiteralPath $log -Pattern '^COMPLETE reference comparison$' -Quiet)) {
-        throw 'The reference comparison exited before all checks completed.'
-    }
-    $checks = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
     $environment = (Select-String -LiteralPath $log -Pattern '^Qt ').Line
     if ($Reference -or $ReferenceImages) {
         & python "$PSScriptRoot/../../fixtures/inspection.py" "$runPath/inspection"
@@ -93,10 +99,7 @@ try {
             $arguments = @($fixtures, $folder, '--compare', ($percent / 100.0).ToString('G17', $culture))
             if ($Reference) { $arguments += '--clipboard' }
             & $exe @arguments 2>&1 | Out-File -LiteralPath "$folder.log" -Encoding utf8
-            if ($LASTEXITCODE -or !(Select-String -LiteralPath "$folder.log" -Pattern '^COMPLETE sliding comparison$' -Quiet)) {
-                Get-Content -LiteralPath "$folder.log" -Tail 30
-                throw "Sliding comparison failed at $percent%."
-            }
+            $null = Get-CompletedProbeChecks "$folder.log" 'COMPLETE sliding comparison' $LASTEXITCODE
             & python "$PSScriptRoot/verify-comparison.py" $folder
             if ($LASTEXITCODE) { throw "Pixel verification failed at $percent%." }
         }
@@ -113,10 +116,7 @@ try {
         Select-String -LiteralPath $log -Pattern '^4K |^First settings write held ' | ForEach-Object Line
         $restartLog = Join-Path $runPath 'restart.log'
         & $exe $fixtures $runPath --read-slow-settings 2>&1 | Out-File -LiteralPath $restartLog -Encoding utf8
-        if ($LASTEXITCODE) {
-            Get-Content -LiteralPath $restartLog -Tail 30 -Encoding utf8
-            throw "Settings restart probe failed ($LASTEXITCODE)"
-        }
+        $null = Get-CompletedProbeChecks $restartLog 'COMPLETE settings restart' $LASTEXITCODE
         Write-Output 'PASS restart restores last settings'
     } else {
         Write-Output "PASS frame step ($checks checks, $environment)"
