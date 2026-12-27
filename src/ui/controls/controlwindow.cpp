@@ -340,6 +340,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     zoomRow->addWidget(zoom_, 1);
     zoomRow->addWidget(actionButton(actions, Id::ZoomIn, "controlZoomIn"));
     zoomRow->addWidget(zoomValue_);
+    zoomRow->addWidget(actionButton(actions, Id::ActualPixels, "controlActualPixels"));
     zoomRow->addWidget(actionButton(actions, Id::ResetView, "controlFit"));
     connect(zoom_, &QSlider::sliderPressed, this, [this] { video_.setControlGestureActive(true); });
     connect(zoom_, &QSlider::sliderReleased, this, [this] { video_.setControlGestureActive(false); });

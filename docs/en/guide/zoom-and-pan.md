@@ -15,6 +15,10 @@ The player starts in **Zoom and Pan** on first launch. The button in the top bar
 
 At 1× the whole picture fits the video area. Scroll down to shrink it to as little as 0.1×. Press **+** or **−** over the video to zoom around the center of the video area. The number pad keys work too. If the center falls on a black bar, zooming uses the nearest edge of the picture.
 
+To inspect fine detail, choose **Picture → Actual Pixels** or press **F7** and click **1:1** in the Zoom row. The window and point of interest stay in place. After accounting for rotation and pixel aspect ratio, each display pixel maps to one physical screen pixel. For a 3840 × 2160 picture in a 1440 × 810 physical video area, the zoom reads 2.67×.
+
+Run the command again after resizing, docking the playlist or switching full screen. **Window Size → 100%** resizes the window. **R** fits and centers the picture. If the texture was reduced or the zoom reaches its 0.1×–8× limits, a message shows the resulting percentage. Actual Pixels is unavailable in fit-only mode. Assign an optional key under **Settings → Shortcuts**.
+
 Even when the whole picture fits, you can start a drag anywhere in the video area, including the black bars. A small part of the picture always stays visible. Release the button or change focus to end the drag. Click **Fit to Window** in the top bar or press **R** to recenter the picture at 1×.
 
 Switching modes ends the current gesture. Your framing, volume, and playback state carry over. Resizing the window or toggling full screen keeps the zoom and framing center while ensuring part of the picture stays visible. During a session, later files inherit the current framing by default. Enable **Fit the picture to the window when opening a new file** under Picture and Window to start each file with a fitted view. The player starts at 1× and centered after a restart. [Picture and window settings](./settings.md#video-and-window)

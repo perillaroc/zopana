@@ -436,6 +436,30 @@ Skip outro  %1 – %2</source>
         <translation>已清除 A–B 循环</translation>
     </message>
     <message>
+        <source>Actual pixels · 1:1</source>
+        <translation>实际像素 · 1:1</translation>
+    </message>
+    <message>
+        <source>Reduced texture and zoom limit</source>
+        <translation>纹理已降采样且缩放受限</translation>
+    </message>
+    <message>
+        <source>Reduced texture</source>
+        <translation>纹理已降采样</translation>
+    </message>
+    <message>
+        <source>Zoom limit</source>
+        <translation>缩放受限</translation>
+    </message>
+    <message>
+        <source>%1 · %2%</source>
+        <translation>%1 · %2%</translation>
+    </message>
+    <message>
+        <source>%1 · %2% × %3%</source>
+        <translation>%1 · %2% × %3%</translation>
+    </message>
+    <message>
         <source>Current view copied</source>
         <translation>已复制当前取景</translation>
     </message>
@@ -1439,6 +1463,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
         <translation>撤销取景</translation>
     </message>
     <message>
+        <source>Actual Pixels</source>
+        <translation>实际像素</translation>
+    </message>
+    <message>
         <source>Ascending</source>
         <translation>正序</translation>
     </message>
@@ -1469,6 +1497,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <message>
         <source>Window: F11, Video: Enter</source>
         <translation>窗口：F11；观看：Enter</translation>
+    </message>
+    <message>
+        <source>Show one display pixel per screen pixel without resizing the window</source>
+        <translation>保持窗口大小，让一个视频显示像素对应一个屏幕物理像素</translation>
     </message>
     <message>
         <source>Drag a rectangle on the video to zoom in. Press Esc to cancel.</source>

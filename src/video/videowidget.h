@@ -60,6 +60,7 @@ public:
     Framing framing() const;
     void resetView();
     void centerView();
+    std::optional<ViewGeometry::PixelTarget> showActualPixels();
     void setZoomScale(double scale);
     void zoomSteps(double steps);
     double zoomScale() const { return view_.scale(); }

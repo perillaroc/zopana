@@ -3,6 +3,48 @@
 #include "ui/window/windowsizing.h"
 
 namespace {
+void actualPixels()
+{
+    ViewGeometry view;
+    const QSize uhd(3840, 2160), hd(1920, 1080);
+    check(!view.actualPixels(hd, uhd), "no actual pixels before video");
+    view.setSizes({960, 540}, uhd);
+    check(!view.actualPixels({}, uhd) && !view.actualPixels(hd, {}),
+          "no actual pixels for an empty viewport or absent texture");
+    const auto verify = [&](QSize logical, QSize display, QSize viewport, QSize texture, double zoom,
+                            QSize expected, bool reduced = false, bool limited = false) {
+        view.setSizes(logical, display);
+        const auto result = view.actualPixels(viewport, texture);
+        check(result && qFuzzyCompare(result->scale, zoom) && result->reduced == reduced
+              && result->limited == limited, "match the requested detail or report its limiting factor");
+        view.setFocus(result->scale, {.75, .5});
+        const auto rect = view.pictureBounds(viewport);
+        check(rect.size() == expected, "project the entire picture before clipping");
+        view.setFocus(view.actualPixels(viewport, texture)->scale, view.focus());
+        check(view.pictureBounds(viewport) == rect, "no rounding drift after applying the same scale");
+    };
+    const QSize logical(960, 540);
+    for (double dpr : {1., 1.25, 1.5, 2.})
+        verify(logical, uhd, logical * dpr, uhd, 4 / dpr, uhd);
+    check(view.pictureBounds(hd).topLeft() == QPoint(-1920, -540), "off-center 4K detail at 200 percent");
+    verify({801, 501}, uhd, {1001, 626}, uhd, 3840. / 1001, uhd);
+    for (int angle : {0, 90, 180, 270}) {
+        const bool portrait = angle % 180;
+        const auto display = portrait ? uhd.transposed() : uhd;
+        verify(logical, display, hd, display, portrait ? 32. / 9 : 2, display);
+        const auto focus = ViewGeometry::rotatedFocus({.75, .5}, angle);
+        view.setFocus(view.scale(), focus);
+        check(view.pictureBounds(hd).topLeft() == QPoint(960 - focus.x() * display.width(),
+              540 - focus.y() * display.height()), "use the corrected display orientation exactly once");
+    }
+    // 720 x 540, SAR 4:3, with and without a quarter turn.
+    verify(logical, logical, {1280, 720}, logical, .75, logical);
+    verify(logical, {540, 960}, {1280, 720}, {540, 960}, 4. / 3, {540, 960});
+    verify(logical, uhd, hd, hd, 1, hd, true);
+    verify({320, 180}, uhd, {320, 180}, uhd, 8, {2560, 1440}, false, true);
+    verify(logical, {96, 54}, hd, {96, 54}, .1, {192, 108}, false, true);
+}
+
 void selectionBounds()
 {
     ViewGeometry view;
@@ -161,6 +203,7 @@ void restoredPixelEdges()
 
 void runChecks(const QDir &)
 {
+    actualPixels();
     selectionBounds();
     fullViewBounds();
     navigationBounds();

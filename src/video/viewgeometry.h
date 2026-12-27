@@ -24,31 +24,54 @@ public:
     QPointF focus() const { return focus_; }
     QPointF topLeft() const { return topLeft_; }
 
+    struct PixelTarget {
+        double scale;
+        bool reduced;
+        bool limited;
+    };
+
+    std::optional<PixelTarget> actualPixels(QSize pixels, QSize texture) const
+    {
+        if (!valid() || pixels.isEmpty() || texture.isEmpty()) return std::nullopt;
+        const double detail = std::min({1.0, texture.width() / display_.width(),
+                                        texture.height() / display_.height()});
+        const double requested = detail / fitRatio(pixels);
+        const double scale = clampScale(requested);
+        return PixelTarget{scale, detail < 1, !qFuzzyCompare(scale, requested)};
+    }
+
     QRect pictureBounds(QSize pixels) const
     {
         if (!valid() || pixels.isEmpty()) return {};
-        const auto frame = frameSize();
+        // Fractional DPR rounds the two framebuffer dimensions independently.
+        // Fit once in physical pixels to avoid stretching a native-size picture.
+        const auto frame = display_ * (fitRatio(pixels) * scale_);
         const double dx = pixels.width() / viewport_.width();
         const double dy = pixels.height() / viewport_.height();
+        const auto origin = constrainedOrigin(
+            {pixels.width() / 2.0 - focus_.x() * frame.width(), pixels.height() / 2.0 - focus_.y() * frame.height()},
+            pixels, frame, {16 * dx, 16 * dy});
         const auto pixelEdge = [](double edge) {
             // A round trip through normalized focus can put an exact half-pixel
             // on either side of the tie. Keep qRound's tie rule in both cases.
             const double half = std::floor(edge) + .5;
             return qRound(std::abs(edge - half) < 1e-8 ? half : edge);
         };
-        const int left = pixelEdge(topLeft_.x() * dx);
-        const int top = pixelEdge(topLeft_.y() * dy);
-        return {left, top, pixelEdge((topLeft_.x() + frame.width()) * dx) - left,
-                           pixelEdge((topLeft_.y() + frame.height()) * dy) - top};
+        const int left = pixelEdge(origin.x());
+        const int top = pixelEdge(origin.y());
+        // Opposite half-pixel ties across zero must not add a column or row.
+        const auto extent = [&](double start, double length, int edge) {
+            if (qFuzzyCompare(length, double(qRound(length)))) return qRound(length);
+            return pixelEdge(start + length) - edge;
+        };
+        return {left, top, extent(origin.x(), frame.width(), left), extent(origin.y(), frame.height(), top)};
     }
 
     QSizeF frameSize() const
     {
         if (!valid())
             return {0, 0};
-        const double fit = std::min(viewport_.width() / display_.width(),
-                                    viewport_.height() / display_.height());
-        return display_ * (fit * scale_);
+        return display_ * (fitRatio(viewport_) * scale_);
     }
 
     void setSizes(QSizeF viewport, QSizeF display)
@@ -174,16 +197,25 @@ public:
     }
 
 private:
+    double fitRatio(QSizeF viewport) const
+    {
+        return std::min(viewport.width() / display_.width(), viewport.height() / display_.height());
+    }
+
     QPointF constrainedOrigin(QPointF position) const
     {
-        const auto frame = frameSize();
-        auto limit = [](double origin, double viewport, double length) {
+        return constrainedOrigin(position, viewport_, frameSize(), {16, 16});
+    }
+
+    static QPointF constrainedOrigin(QPointF position, QSizeF viewport, QSizeF frame, QSizeF strip)
+    {
+        auto limit = [](double origin, double viewport, double length, double strip) {
             // Leave a visible strip to grab, even when the picture fits on this axis.
-            const double visible = std::min({16.0, viewport / 2, length / 2});
+            const double visible = std::min({strip, viewport / 2, length / 2});
             return std::clamp(origin, visible - length, viewport - visible);
         };
-        return {limit(position.x(), viewport_.width(), frame.width()),
-                limit(position.y(), viewport_.height(), frame.height())};
+        return {limit(position.x(), viewport.width(), frame.width(), strip.width()),
+                limit(position.y(), viewport.height(), frame.height(), strip.height())};
     }
 
     void placeAtFocus()

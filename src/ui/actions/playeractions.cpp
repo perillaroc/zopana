@@ -161,7 +161,8 @@ constexpr Definition definitions[] = {
     {"view.save1", QT_TRANSLATE_NOOP("PlayerActions", "Save to View 1"), ""},
     {"view.recall1", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 1"), ""},
     {"view.save2", QT_TRANSLATE_NOOP("PlayerActions", "Save to View 2"), ""},
-    {"view.recall2", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 2"), ""}
+    {"view.recall2", QT_TRANSLATE_NOOP("PlayerActions", "Go to View 2"), ""},
+    {"view.actualPixels", QT_TRANSLATE_NOOP("PlayerActions", "Actual Pixels"), "actual-pixels"}
 };
 constexpr PlayerActions::Id seekPairs[][2] = {
     {PlayerActions::BackSmall, PlayerActions::ForwardSmall},
@@ -241,6 +242,9 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
     };
     view(PlayPause, {QKeySequence(Qt::Key_Space)});
     view(ResetView, {QKeySequence(Qt::Key_R)});
+    view(ActualPixels, {});
+    get(ActualPixels)->setEnabled(false);
+    get(ActualPixels)->setStatusTip(tr("Show one display pixel per screen pixel without resizing the window"));
     view(ZoomToSelection, {});
     get(ZoomToSelection)->setCheckable(true);
     get(ZoomToSelection)->setEnabled(false);

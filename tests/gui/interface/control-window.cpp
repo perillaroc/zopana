@@ -595,6 +595,9 @@ private:
         const double playingAt = player_.position();
         require(video_->zoomScale() == 2 && requests.isEmpty() && player_.loopActive() && !player_.paused()
             && until([&] { return player_.position() > playingAt; }), "playing recall issues no command and the loop keeps running");
+        action(Id::ActualPixels)->trigger();
+        require(video_->framing().picture.size() == video_->framing().displaySize && player_.loopActive()
+            && !player_.paused() && requests.isEmpty(), "actual pixels preserves playback and the A-B loop");
         action(Id::RecallView1)->trigger();
         video_->clearSavedViews();
         play->click();
@@ -651,6 +654,13 @@ private:
         require(reduced == initial.displaySize / 2 && !video_->grabFramebuffer().isNull()
             && video_->framing() == crop && !video_->fitOnly() && zoom()->isEnabled(),
             "a smaller texture preserves the requested crop");
+        button("controlActualPixels")->click();
+        auto *message = window_.findChild<QLabel *>("playerOsd");
+        require(video_->framing().picture.size() == reduced && message->text().contains("50.00%")
+            && message->text().contains(QStringLiteral("降采样"))
+            && window_.grab().save(output_.filePath("reduced-pixels.png")),
+            "the pixel action reports the half-resolution detail limit");
+        video_->setZoomScale(2);
         button("controlNavigationMode")->click();
         require(until([&] { return !pad->preview().isNull(); }) && pad->preview().size() == QSize(384, 216)
             && near(pad->mapPicture().width() / pad->mapPicture().height(), 16.0 / 9, .00001)
@@ -713,7 +723,8 @@ private:
         require(fitted() && video_->framing() == initial && !video_->selectingZoom() && !video_->canUndoSelection()
             && !video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey) && video_->fullViewOutline().isEmpty(),
             "direct rendering stays at fit and reports no stale crop or outline");
-        for (const auto id : {Id::ZoomIn, Id::ZoomOut, Id::ResetView, Id::ZoomToSelection, Id::UndoSelection, Id::HoldFullView})
+        for (const auto id : {Id::ZoomIn, Id::ZoomOut, Id::ResetView, Id::ZoomToSelection, Id::UndoSelection,
+                              Id::HoldFullView, Id::ActualPixels})
             require(!action(id)->isEnabled(), "framing commands are disabled without a video texture");
         require(label("controlZoomValue")->text() == QStringLiteral("1.00×") && !button("controlCenter")->isEnabled()
             && !button("panLeft")->isEnabled() && window_.findChild<QLabel *>("playerOsd")->text().contains(QStringLiteral("暂不可用")),
@@ -726,7 +737,8 @@ private:
         player_.setRendererReady(false);
         player_.setRendererReady(true);
         require(until([&] { return !video_->fitOnly() && player_.paused() && zoom()->isEnabled()
-            && action(Id::ZoomToSelection)->isEnabled(); }) && fitted() && !outline->isVisible(),
+            && action(Id::ZoomToSelection)->isEnabled() && action(Id::ActualPixels)->isEnabled(); })
+            && fitted() && !outline->isVisible(),
             "recovery retries allocation for the same video size without a stale outline");
         require(until([&] { return pad->isEnabled() && !pad->preview().isNull() && pad->mapOutline().isEmpty(); }),
                 "the recovered renderer supplies a fresh whole image");
@@ -748,6 +760,10 @@ private:
             && !video_->recallView(Slot::First) && !video_->recallView(Slot::Second),
             "both positions start empty on a paused video");
         auto *menu = window_.findChild<QMenu *>("pictureMenu");
+        auto *actual = action(Id::ActualPixels);
+        require(menu->actions().contains(actual) && actual->shortcuts().isEmpty()
+            && button("controlActualPixels")->defaultAction() == actual && !actual->icon().isNull(),
+            "Actual Pixels is shared by Picture and F7 and initially unbound");
         for (auto [id, name] : {std::pair{Id::SaveView1, "controlSaveView1"}, {Id::RecallView1, "controlRecallView1"},
                                  {Id::SaveView2, "controlSaveView2"}, {Id::RecallView2, "controlRecallView2"}}) {
             require(menu->actions().contains(action(id)) && button(name)->defaultAction() == action(id),
@@ -782,6 +798,25 @@ private:
         }
         require(zoomChanges.size() == 6 && player_.paused() && player_.position() == time,
                 "each change emits one zoom update and leaves the playback clock alone");
+        auto *captures = window_.findChild<CaptureService *>();
+        QSignalSpy invalidations(captures, &CaptureService::referenceInvalidated);
+        const auto geometry = window_.frameGeometry();
+        require(captures->pinReference(), "pin before changing the scale");
+        actual->trigger();
+        const auto native = video_->framing();
+        require(native.picture.size() == native.displaySize && window_.frameGeometry() == geometry
+            && video_->viewFocus() == QPointF(.74, .53) && zoom()->value() == qRound(100 * native.scale)
+            && label("controlZoomValue")->text() == QStringLiteral("%1×").arg(native.scale, 0, 'f', 2)
+            && player_.paused() && player_.position() == time && !captures->hasReference() && invalidations.size() == 1,
+            "pixel zoom preserves focus, time and window while invalidating the old crop once");
+        require(captures->pinReference(), "pin at actual size");
+        button("controlActualPixels")->click();
+        require(captures->hasReference() && invalidations.size() == 1 && native == video_->framing()
+            && zoomChanges.size() == 7, "the same command preserves reference and exact scale");
+        captures->clearReference();
+        require(video_->recallView(Slot::First) && video_->grabFramebuffer() == first
+            && video_->recallView(Slot::Second) && video_->grabFramebuffer() == second,
+            "actual pixels preserves both saved positions");
         require(first.save(output_.filePath("position-1.png")) && second.save(output_.filePath("position-2.png")),
                 "save both paused crops");
         video_->resetView();
@@ -793,18 +828,20 @@ private:
         require(fitted() && player_.position() == time && player_.paused(), "F7 recalls without seeking or resuming");
         auto *pad = small_->findChild<QWidget *>("controlPanPad");
         QTest::mousePress(pad, Qt::LeftButton);
-        require(!save->isEnabled() && !go->isEnabled(), "block both actions while dragging the F7 pad");
+        require(!save->isEnabled() && !go->isEnabled() && !actual->isEnabled(), "block changes while dragging the F7 pad");
         QTest::mouseRelease(pad, Qt::LeftButton);
         require(save->isEnabled() && go->isEnabled(), "release restores the saved view actions");
         video_->setSelectingZoom(true);
-        require(!save->isEnabled() && !go->isEnabled() && !video_->saveView(Slot::First)
+        require(!save->isEnabled() && !go->isEnabled() && !actual->isEnabled() && !video_->saveView(Slot::First)
             && !video_->recallView(Slot::Second), "selection blocks both operations");
         video_->setSelectingZoom(false);
         require(video_->beginFullViewPreview(VideoWidget::FullViewInput::ViewingKey)
-            && !video_->saveView(Slot::First) && !video_->recallView(Slot::Second), "never store the temporary preview");
+            && !actual->isEnabled() && !video_->saveView(Slot::First) && !video_->recallView(Slot::Second),
+            "never change scale or store the temporary preview");
         video_->cancelFullViewPreview();
         video_->zoomSteps(1);
-        require(!go->isEnabled() && !video_->canUseSavedViews() && until([&] { return video_->canUseSavedViews() && go->isEnabled(); }),
+        require(!actual->isEnabled() && !go->isEnabled() && !video_->canUseSavedViews()
+            && until([&] { return video_->canUseSavedViews() && go->isEnabled() && actual->isEnabled(); }),
                 "wait for the end of animated zoom");
         const auto normal = window_.size();
         window_.resize(770, 560);
@@ -824,6 +861,9 @@ private:
         video_->resetView();
         action(Id::RecallView2)->trigger();
         require(video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.74, .53), "fullscreen preserves a saved focus");
+        actual->trigger();
+        require(window_.isFullScreen() && video_->framing().picture.size() == video_->framing().displaySize
+            && video_->viewFocus() == QPointF(.74, .53), "actual pixels recomputes the scale without leaving fullscreen");
         action(Id::Fullscreen)->trigger();
         require(until([&] { return !window_.isFullScreen(); }), "leave fullscreen after recall");
         navigation();
@@ -960,6 +1000,9 @@ private:
         require(image.save(output_.filePath("map-image.png")), "save the thumbnail without overlays");
         const auto time = player_.position();
         const auto hits = probe.hits();
+        action(Id::ActualPixels)->trigger();
+        require(video_->framing().picture.size() == video_->framing().displaySize
+            && pad->mapOutline().isEmpty(), "a smaller native picture fits the map without a crop");
         for (int i = 0; i < 8; ++i) {
             video_->setZoomScale(2 + i * .5);
             const auto press = pad->mapOutline().center().toPoint();
@@ -1098,6 +1141,9 @@ private:
             selectAround(center);
             action(Id::SaveView2)->trigger();
             const auto selectedView = video_->framing();
+            action(Id::ActualPixels)->trigger();
+            require(undo->isEnabled() && undoSeek->isEnabled() && video_->framing().picture.size() == video_->framing().displaySize,
+                    "actual pixels leaves both independent undo records intact");
             action(Id::RecallView1)->trigger();
             require(fitted() && undo->isEnabled() && undoSeek->isEnabled(), "recall does not consume either undo record");
             action(Id::RecallView2)->trigger();
@@ -1324,8 +1370,9 @@ private:
             && !zoom()->isEnabled() && !pad->isEnabled() && emptyLoop(), "switching to audio cancels the gesture and clears framing and loop state");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "audio leaves both hold-to-fit inputs disabled");
-        require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled(),
-                "audio disables selection in both windows");
+        require(!action(Id::ZoomToSelection)->isEnabled() && !button("controlZoomToSelection")->isEnabled()
+            && !action(Id::ActualPixels)->isEnabled() && !button("controlActualPixels")->isEnabled(),
+                "audio disables selection and actual pixels in both windows");
         require(!video_->hasSavedView(VideoWidget::ViewSlot::First) && !video_->hasSavedView(VideoWidget::ViewSlot::Second),
                 "saved views do not persist across processes");
         require(!action(Id::UndoSelection)->isEnabled() && !video_->canUndoSelection(), "switching files clears selection undo");

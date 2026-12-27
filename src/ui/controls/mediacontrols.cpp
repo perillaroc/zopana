@@ -104,6 +104,25 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         surface_.showOsd("media", tr("A–B loop cleared"));
     });
     connect(action(PlayerActions::CaptureSource), &QAction::triggered, captures_, &CaptureService::source);
+    connect(action(PlayerActions::ActualPixels), &QAction::triggered, this, [this] {
+        const auto target = video_.showActualPixels();
+        if (!target) return;
+        const auto view = video_.framing();
+        if (!target->reduced && !target->limited && view.picture.size() == view.displaySize) {
+            surface_.showOsd("pixels", tr("Actual pixels · 1:1"));
+            return;
+        }
+        const auto reason = target->reduced && target->limited ? tr("Reduced texture and zoom limit")
+                          : target->reduced ? tr("Reduced texture") : tr("Zoom limit");
+        const auto percent = [](int length, int original) {
+            return QString::number(100.0 * length / original, 'f', 2);
+        };
+        const auto x = percent(view.picture.width(), view.displaySize.width());
+        const auto y = percent(view.picture.height(), view.displaySize.height());
+        surface_.showOsd("pixels", x == y ? tr("%1 · %2%").arg(reason, x)
+                                         : tr("%1 · %2% × %3%").arg(reason, x, y), 3000);
+    });
+    connect(&video_, &VideoWidget::viewChanged, this, [this] { surface_.dismissOsd("pixels"); });
     connect(action(PlayerActions::UndoSelection), &QAction::triggered, &video_, &VideoWidget::undoSelection);
     for (const auto commands : viewCommands) {
         auto *save = action(commands.save);
@@ -359,6 +378,7 @@ void MediaControls::updateVideoActions()
 void MediaControls::updateSavedViewActions()
 {
     const bool ready = captureReady_ && video_.canUseSavedViews();
+    actions_.get(PlayerActions::ActualPixels)->setEnabled(ready);
     for (const auto &commands : viewCommands) {
         actions_.get(commands.save)->setEnabled(ready);
         actions_.get(commands.recall)->setEnabled(ready && video_.hasSavedView(commands.slot));

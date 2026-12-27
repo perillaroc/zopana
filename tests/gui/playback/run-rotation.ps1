@@ -19,6 +19,8 @@ New-Item -ItemType Directory -Path $runPath | Out-Null
 Write-Output "Evidence: $runPath"
 & python "$PSScriptRoot/../../fixtures/rotation.py" $fixturePath "$runPath/media"
 if ($LASTEXITCODE) { throw "Fixture generation failed ($LASTEXITCODE)" }
+& python "$PSScriptRoot/../../fixtures/inspection.py" "$runPath/media/inspection"
+if ($LASTEXITCODE) { throw "Pixel fixture generation failed ($LASTEXITCODE)" }
 Get-FileHash -Algorithm SHA256 -LiteralPath $exe, "$buildPath/libmpv-2.dll" |
     ConvertTo-Json | Set-Content -LiteralPath "$runPath/build-hashes.json" -Encoding utf8
 

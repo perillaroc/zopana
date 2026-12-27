@@ -50,7 +50,8 @@ PlayerMenus buildPlayerMenus(PlayerMenu &menu, PlayerActions &actions)
     play->addAction(actions.get(Id::ShuffleToggle));
 
     auto *picture = menu.submenu(QCoreApplication::translate("MenuBuilder", "Picture"), "pictureMenu", "scan");
-    actions.addMenuActions(*picture, {Id::ZoomIn, Id::ZoomOut, Id::ZoomToSelection, Id::UndoSelection, Id::ResetView});
+    actions.addMenuActions(*picture, {Id::ZoomIn, Id::ZoomOut, Id::ZoomToSelection, Id::UndoSelection,
+                                      Id::ActualPixels, Id::ResetView});
     picture->addSeparator();
     actions.addMenuActions(*picture, {Id::SaveView1, Id::RecallView1, Id::SaveView2, Id::RecallView2});
     picture->addSeparator();

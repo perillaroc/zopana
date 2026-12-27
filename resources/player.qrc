@@ -22,6 +22,7 @@
 <file>icons/lucide/volume-x.svg</file>
 <file>icons/lucide/zoom-in.svg</file>
 <file alias="icons/lucide/zoom-selection.svg">icons/zoom-selection.svg</file>
+<file alias="icons/lucide/actual-pixels.svg">icons/actual-pixels.svg</file>
 <file alias="icons/lucide/undo-selection.svg">icons/undo-selection.svg</file>
 <file>icons/lucide/zoom-out.svg</file>
 <file>icons/lucide/keyboard.svg</file>

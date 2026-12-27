@@ -174,6 +174,10 @@ public:
     void run(double expectedDpr)
     {
         require(dpr_ == expectedDpr && video_->devicePixelRatioF() == dpr_, "window and widget DPR match the requested sample");
+        if (qApp->arguments().value(4) == "--pixels") {
+            pixelRulers();
+            return;
+        }
         compactWindow();
         standardDrag();
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
@@ -181,6 +185,7 @@ public:
         const Sample portrait{"portrait.mp4",{540,960}};
         keepWindowSize(wide, rotated);
         autoRotation(grid, rotated, square);
+        pixelRulers();
         for (const auto &sample : {grid, portrait, sar, rotated, square}) rotationMatrix(sample);
         subtitles(rotated);
         takeView(rotated);
@@ -538,6 +543,102 @@ private:
             "undo restores the fitted pixels, orientation and paused time");
     }
 
+    void pixelRulers()
+    {
+        const auto original = window_.size();
+        window_.resize(801, 611);
+        const Sample ruler{"inspection/ruler.mkv", {3840, 2160}};
+        player_.setMediaProperty("video-rotate", 0);
+        video_->resetView();
+        player_.openFile(fixtures_.filePath(ruler.file), 42);
+        auto *pixels = action(PlayerActions::ActualPixels);
+        require(until([&] { return player_.paused() && player_.canSeek() && pixels->isEnabled()
+            && video_->renderedBufferSize() == ruler.unrotated; }), "native 4K texture ready");
+        const auto path = QStringLiteral("pixel-rulers/");
+        const auto source = capture(path + "full.png", true);
+        const auto checkLines = [&](const QImage &image, QPoint center, int angle) {
+            // Transform the exact source pixel indices, independently of ViewGeometry.
+            auto sample = [&](int dx, int dy) {
+                const auto p = center + QPoint(dx, dy);
+                const auto x = p.x(), y = p.y();
+                const QPoint rotated[] = {p, {2159 - y, x}, {3839 - x, 2159 - y}, {y, 3839 - x}};
+                return rotated[angle / 90] + (image.size() == source.size() ? QPoint() : video_->framing().picture.topLeft());
+            };
+            for (int n = 0; n < 64; ++n) {
+                for (const auto point : {sample(8 + n, 10), sample(-70, 8 + n)}) {
+                    if (!image.valid(point)) return false;
+                    const auto level = qGray(image.pixel(point));
+                    if (n % 2 ? level >= 32 : level <= 223) return false;
+                }
+            }
+            return true;
+        };
+        for (int angle : angles) {
+            video_->resetView();
+            rotate(ruler, angle, false);
+            const auto geometry = window_.frameGeometry();
+            const auto time = player_.position();
+            const auto size = video_->size();
+            for (QPoint center : {QPoint(160,128), QPoint(3680,128), QPoint(3680,2032),
+                                  QPoint(160,2032), QPoint(1920,1080)}) {
+                const QPointF focus(center.x() / 3840., center.y() / 2160.);
+                video_->restoreView(1, focus);
+                pixels->trigger();
+                const auto view = video_->framing();
+                const auto image = frame();
+                require(view.picture.size() == display_ && video_->renderedBufferSize() == display_
+                    && view.viewportPixels == image.size() && video_->viewFocus() == focus
+                    && player_.paused() && player_.position() == time && window_.frameGeometry() == geometry
+                    && video_->size() == size, "actual pixels uses the full rotated projection at the original focus");
+                const bool exact = checkLines(source, center, 0) && checkLines(image, center, angle);
+                if (!exact) {
+                    image.save(output_.filePath(path + "unexpected.png"));
+                    video_->makeCurrent();
+                    GLint viewport[4];
+                    video_->context()->functions()->glGetIntegerv(GL_VIEWPORT, viewport);
+                    video_->doneCurrent();
+                    std::fprintf(stderr, "Ruler mismatch at %d,%d angle %d. FBO %dx%d GL viewport %dx%d\n",
+                                 center.x(), center.y(), angle, image.width(), image.height(), viewport[2], viewport[3]);
+                }
+                require(exact, "both one-pixel rulers retain their positions and phase in the source and framebuffer");
+                action(PlayerActions::SaveView1)->trigger();
+                pixels->trigger();
+                video_->resetView();
+                action(PlayerActions::RecallView1)->trigger();
+                require(video_->framing() == view && frame() == image, "saved pixel view restores the same physical columns");
+                record("pixelRulers", {{"angle",angle},{"focusX",center.x()},{"focusY",center.y()},
+                    {"viewportDip",dimensions(size)},{"viewportPx",dimensions(image.size())},
+                    {"display",dimensions(display_)},{"texture",dimensions(video_->renderedBufferSize())},
+                    {"picture",rectangle(view.picture)},{"zoom",view.scale},{"time",time}});
+            }
+            const auto prefix = path + QString::number(angle);
+            // A delayed libmpv redraw can land while the PNG worker is running.
+            // Sample the framebuffer at the action, before processing worker callbacks.
+            QImage previous, current = frame();
+            QElapsedTimer settle;
+            settle.start();
+            do {
+                previous = current;
+                QTest::qWait(100);
+                current = frame();
+            } while (current != previous && settle.elapsed() < 3000);
+            const auto revision = video_->bufferRevision();
+            const auto png = capture(prefix + ".png", false);
+            const auto after = frame();
+            record("pixelCaptures", {{"angle",angle},{"stable",previous == current},{"exact",png == current},
+                {"revisionAtCapture",qint64(revision)},{"revisionAfterWrite",qint64(video_->bufferRevision())},
+                {"unchangedAfterWrite",after == png}});
+            if (previous != current || png != current || after != png) {
+                previous.save(output_.filePath(prefix + "-previous.png"));
+                current.save(output_.filePath(prefix + "-at-capture.png"));
+                after.save(output_.filePath(prefix + "-after-write.png"));
+            }
+            require(previous == current && png == current, "the native-pixel PNG equals the stable framebuffer at capture");
+            require(window_.grab().save(output_.filePath(prefix + "-window.png")), "save the main window separately");
+        }
+        window_.resize(original);
+    }
+
     void rotationMatrix(const Sample &sample)
     {
         open(sample);
@@ -554,6 +655,12 @@ private:
             require(unrotated.size() == sample.unrotated && unrotated == baseline && corners(full)==corners(screen),
                 "full-frame PNG has the confirmed direction and SAR without the viewport crop");
             checkSelection(path);
+            if (QString::fromLatin1(sample.file).startsWith("sar")) {
+                action(PlayerActions::ActualPixels)->trigger();
+                require(video_->framing().picture.size() == full.size() && video_->framing().displaySize == full.size(),
+                        "actual pixels uses corrected SAR, file orientation and manual rotation");
+                video_->resetView();
+            }
         }
     }
 

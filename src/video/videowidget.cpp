@@ -194,6 +194,19 @@ void VideoWidget::cancelFullViewPreview()
     restoreView(saved.scale, saved.focus);
 }
 
+std::optional<ViewGeometry::PixelTarget> VideoWidget::showActualPixels()
+{
+    if (!canUseSavedViews() || !videoBuffer_) return std::nullopt;
+    const auto target = view_.actualPixels(framing().viewportPixels, videoBuffer_->size());
+    if (target && target->scale != zoomScale()) {
+        view_.setFocus(target->scale, view_.focus());
+        emit viewChanged();
+        emit zoomChanged(zoomScale());
+        update();
+    }
+    return target;
+}
+
 void VideoWidget::centerView()
 {
     if (!canCapture()) return;
@@ -665,9 +678,10 @@ void VideoWidget::paintGL()
 {
     paintedTransform_.reset();
     auto *gl = context()->extraFunctions();
-    GLint viewport[4];
-    gl->glGetIntegerv(GL_VIEWPORT, viewport);
-    const QSize pixels(viewport[2], viewport[3]);
+    // Qt rounds the backing FBO size, but its initial GL viewport can truncate
+    // fractional pixels (801 DIP at 150% gives 1202 vs 1201). Match framing().
+    const QSize pixels = size() * devicePixelRatioF();
+    gl->glViewport(0, 0, pixels.width(), pixels.height());
     const GLuint destination = defaultFramebufferObject();
     const bool newFrame = renderer_ && (mpv_render_context_update(renderer_) & MPV_RENDER_UPDATE_FRAME);
     if (newFrame)

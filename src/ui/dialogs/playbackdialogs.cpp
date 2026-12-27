@@ -179,7 +179,8 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
         const auto scope = PlayerActions::isRelativeSeek(id)
             ? QCoreApplication::translate("PlaybackDialogs", "Video / Progress Bar") : PlayerActions::scopeLabel(PlayerActions::shortcutScope(action));
         const bool hold = id == PlayerActions::HoldFullView;
-        const bool framing = hold || id == PlayerActions::ZoomToSelection || id == PlayerActions::UndoSelection
+        const bool framing = hold || id == PlayerActions::ActualPixels
+            || id == PlayerActions::ZoomToSelection || id == PlayerActions::UndoSelection
             || id == PlayerActions::SaveView1 || id == PlayerActions::RecallView1
             || id == PlayerActions::SaveView2 || id == PlayerActions::RecallView2;
         const bool menuOnly = !framing && id != PlayerActions::OrderRandom && defaults.value(action->objectName()).toStringList().isEmpty();
