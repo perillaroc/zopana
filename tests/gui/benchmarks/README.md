@@ -18,6 +18,32 @@ python tests/gui/benchmarks/trace_runner.py $build "$root/clips" "$root/identity
 
 程序通过独立 Windows 桌面运行。`--native-dpr` 默认为 2，按当前屏幕实际缩放填写，目标为有效 DPR 1。每轮保存计划、命令、退出状态、环境与输入哈希、进程日志和逐条刷新的 `events.jsonl`。打开耗时从队列操作到相同媒体代次、引擎条目和画面变换的首次交换通知。文件就绪、渲染返回和窗口交换分开记时，交换通知不能证明显示器已出图。错片、过期结果、计数重置、缺行和无完成标记的报告均不可计为有效配对。读图验证单列，避免影响计时。
 
+## 换片内存分层与回收
+
+使用上节的构建。先在[集成测试](../playback/run-integration.ps1)生成的报告中找到包含 `长片 A.mp4` 和 `长片 B.mp4` 的同一 `media` 目录。每次指定全新的输出目录。以下命令在独立桌面创建窗口，不需要前台输入。
+
+```powershell
+$media = "$root/integration/media"
+$tool = 'tests/gui/benchmarks/switch_memory.py'
+$opts = @('--revision',$rev,'--qt',$qt)
+python $tool $build $media "$root/requests" @opts --modes idle seek reload single burst
+python $tool $build $media "$root/layers" @opts --layers null offscreen widget blank
+python $tool $build $media "$root/automatic" @opts --modes single --automatic
+python $tool $build $media "$root/intro" @opts --modes single --intro auto
+python $tool $build $media "$root/read" @opts --modes single --readback
+python $tool $build $media "$root/paused" @opts --modes single --intro none --dwell-ms 850
+python $tool $build $media "$root/active" @opts --modes single --intro none --dwell-ms 850 --play-ms 500
+python $tool $build $media "$root/extended" @opts --modes idle reload single --intro none --rounds 256
+python $tool $build $media "$root/hold" @opts --modes single --intro none --release hold
+python $tool $build $media "$root/release" @opts --modes single --intro none --release release
+python $tool $build . "$root/windows" @opts --windows raster gl-idle gl --workers 10 --dwell-ms 100
+```
+
+- 默认 96 轮，每轮至少 350 ms。首开 A 单列，首轮仍回 A。静置与同片定位不重开，定位从 4 秒到 5 秒再回到 4 秒。重开只用 A。单请求和双请求的最终目标均为 A、B 交替，双请求先向另一条目发一次请求。默认手动定位到 4 秒，`--intro auto` 走片头逻辑，短暂播放后暂停，`--intro none` 保持起始位置。可用 `--play-ms` 比较同样停留时间内实际播放和暂停两种状态，逐轮核对播放时间和画面修订号。只改变一个因素时保留相同的其他选项。
+- `null` 只有空输出，`offscreen` 用固定 960 × 540 纹理，`widget` 使用真实视频控件，`blank` 用空输出和单独重绘的空白 OpenGL 控件。各层完成条件不同，不能直接比较打开延迟。完整窗口核对实际条目、帧缓冲、导航缓存和请求。另用 `--windows` 跳过媒体和播放器，只改变普通窗口、静置 OpenGL、主动重绘 OpenGL，核对线程创建与回收总数和实际交换次数。可用 `--workers 0` 做不新建线程的对照。
+- 起点及每 4 轮采样一次。每个区间按实际确认数、轮数和分钟报告私有字节变化。进程私有提交、工作集、可测堆和地址空间分类彼此重叠，分别分析。保留第 64→96 轮及延长组 96→160、160→256、256→384、384→512 的原值。未完成的区间不能外推。看趋势时正反序各一次，验证修改时再运行下文的配对和反向复查。
+- 默认只多观察 3 秒。`hold` 全程暂停，`release` 依次暂停、停止、销毁主窗和渲染上下文、释放播放器。每步保留动作前与 3、30、120 秒值，宿主进程存活。回收量为动作前减动作后，余量为动作后减该进程第 12 轮。销毁主窗同时释放多类资源。原 32 轮集成测试和 96 轮混合操作仍需独立执行。
+
 ## 实际像素与参考帧的基线
 
 以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。

@@ -79,6 +79,61 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 increment(a, dict(a, **change), 'drops')
 
+    def test_switch_trajectory(self):
+        from switch_memory import validate
+        start = dict(mode='idle', kind='begin', rounds=4, intro='none', release='short',
+                     media=['a', 'b'], dwellMs=350, readback=False, automatic=False)
+        load = dict(kind='load', requests=1, submissions=1, requestId=1, generation=1, submittedGeneration=1,
+                    entry=1, epoch=1, item=1, expectedItem=1, transform=1, path='a', actualPath='a', swapped=[1, 1, 1, 1, 1],
+                    startUs=1, submitUs=2, loadedUs=3, renderUs=4, swapUs=5, us=6, decoder='no')
+        env = dict(kind='environment', hwdec='no', viewportWidthPx=960, viewportHeightPx=540)
+        rounds = [dict(kind='round', generation=1, entry=1, threadSetting=0, seeks=0, skips=0, activeUs=10,
+                       elapsedUs=350000, round=i, us=(i + 1) * 400000) for i in range(5)]
+        point = dict(kind='checkpoint', generation=1, entry=1, liveFramebuffers=1, readback=False, decoder='no',
+                     viewport=[960, 540], texture=[960, 540], privateBytes=10000, round=0, us=400001, position=0, pending=0,
+                     navigation=dict(players=1, readbacks=0, pending=0, cached=0))
+        last = dict(point, round=4, us=2000001)
+        rest = dict(kind='settle', seconds=-1, us=2100000, step='pause', privateBytes=8000, window=True, player=True)
+        rows = [start, load, env, rounds[0], point, *rounds[1:], last, rest, dict(rest, seconds=3, us=5100000)]
+        self.assertEqual(validate(rows)['confirmed'], 1)
+        for index, change in [(0, dict(rounds=96)), (5, dict(round=2)), (6, dict(elapsedUs=300000)),
+                              (7, dict(skips=1)), (8, dict(generation=2)), (9, dict(texture=[0, 0])),
+                              (9, dict(round=0)), (9, dict(liveFramebuffers=2)), (9, dict(position=1)),
+                              (4, dict(us=800001)), (4, dict(pending=1)), (0, dict(playMs=500)), (-1, dict(seconds=2))]:
+            bad = rows.copy()
+            bad[index] = dict(rows[index], **change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(bad)
+
+    def test_layer_trajectory(self):
+        from switch_memory import validate_layer
+        plan = dict(kind='begin', rounds=4, layer='offscreen', media=['a', 'b'], dwellMs=350, automatic=True, seek=True)
+        trials = [dict(kind='layer', round=i, path=name, entry=i + 1, output='libmpv', decoder='no', audio='wasapi',
+                       frames=i + 1, position=4, loadUs=100, elapsedUs=350000, threadSetting=0, us=i * 400000)
+                  for i, name in enumerate(['a', 'a', 'b', 'a', 'b'])]
+        points = [dict(kind='checkpoint', round=i, us=i * 400000 + 1, privateBytes=1000) for i in [0, 4]]
+        def check(loads):
+            return validate_layer([plan, loads[0], points[0], *loads[1:], points[1],
+                                   dict(kind='settle', privateBytes=500, us=1700000)])
+
+        self.assertEqual(check(trials)['confirmed'], 5)
+        for invalid in [dict(path='a'), dict(entry=1), dict(decoder='d3d11va-copy'), dict(output='null'),
+                        dict(frames=2), dict(threadSetting=8), dict(position=0), dict(elapsedUs=300000)]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                check([*trials[:2], dict(trials[2], **invalid), *trials[3:]])
+
+    def test_window_control(self):
+        from switch_memory import validate_window
+        plan = dict(kind='begin', rounds=4, window='gl', workers=10, media=[], dwellMs=5)
+        actions = [dict(kind='workers', round=i, joined=i * 10, swaps=i + 1,
+                        elapsedUs=5000, us=i * 5000) for i in range(5)]
+        points = [dict(kind='checkpoint', round=i, us=i * 5000 + 1, privateBytes=100) for i in (0, 4)]
+        rows = [plan, actions[0], points[0], *actions[1:], points[1], dict(kind='settle', us=23000, privateBytes=100)]
+        self.assertEqual(validate_window(rows)['joined'], 40)
+        for changes in (dict(swaps=1), dict(joined=9), dict(round=0)):
+            with self.assertRaises(ValueError):
+                validate_window([*rows[:3], dict(rows[3], **changes), *rows[4:]])
+
     def test_two_sided_recheck(self):
         controls = [[1, 2, 1], [-3, 2, 1]]
         for values, direction in [([2, 3, 4], 0), ([-4, 4, -4], -1), ([4, 4, 3], 1)]:

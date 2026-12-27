@@ -5,6 +5,10 @@
 #include <clocale>
 #include <cstdio>
 
+void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &media, const QJsonObject &plan);
+void measureWorkers(PlaybackTrace &trace, const QJsonObject &plan);
+void measureLayer(PlaybackTrace &trace, const QStringList &media, const QJsonObject &plan);
+
 namespace {
 void identity(PlaybackTrace &trace, const QDir &out, const QStringList &media)
 {
@@ -48,6 +52,9 @@ int main(int argc, char **argv)
         for (const auto &item : plan["media"].toArray()) media << QDir::fromNativeSeparators(item.toString());
         PlaybackTrace trace(out.filePath("events.jsonl"), plan);
         if (scenario == "identity") identity(trace, out, media);
+        else if (scenario == "switch") measureSwitches(trace, out, media, plan);
+        else if (scenario == "workers") measureWorkers(trace, plan);
+        else if (scenario == "layer") measureLayer(trace, media, plan);
         else throw std::runtime_error("unknown trace scenario");
         trace.complete();
         return 0;
