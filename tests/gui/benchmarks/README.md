@@ -1,5 +1,31 @@
 # 播放性能对照
 
+## 实际像素与参考帧的基线
+
+以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。
+
+```powershell
+$oldCommit = git rev-parse 22921ab
+$before = "$root/release"
+New-Item -Type Directory "$root/source" -ErrorAction Stop | Out-Null
+git archive -o "$root/source.tar" $oldCommit
+tar -xf "$root/source.tar" -C "$root/source"
+cmake -S "$root/source" -B $before -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=Release `
+    "-DCMAKE_PREFIX_PATH=$qt" "-DMPV_ROOT:PATH=$mpv" "-DZOPANA_TEST_MEDIA:PATH=$fixtures" -DBUILD_TESTING=ON
+cmake --build $before --target zopana_framing_trace zopana_navigation_trace zopana_rendering zopana_playback_release zopana_playback_frames
+$pair = @('-BaselineBuild',$before,'-BaselineRevision',$oldCommit,'-CandidateBuild',$before,
+    '-CandidateRevision',$oldCommit,'-FixtureDir',$fixtures,'-QtRoot',$qt,'-SelfCompare')
+python tests/gui/run-background.py compare -- @pair -ReportDir "$root/self"
+python tests/gui/run-background.py compare -- @pair -Selection -ReportDir "$root/selection"
+git worktree add --detach "$root/runner" $oldCommit
+python "$root/runner/tests/gui/run-background.py" ctest $before -R '^gui\.playback\.(integration|frame_step|reference_images)$' --log "$root/baseline.log"
+python tests/fixtures/inspection.py "$root/inspection"
+```
+
+批次工具从自身路径读取 Git 提交号，所以在独立工作树中启动 CTest。各命令成功后再执行下一条。计时期间暂停编译、生成素材和其它窗口测试。每批自比包含三对独立进程，使用下文的配对与复查规则。比较两版前核对 `framing.cpp` 与 `framingmetrics.h` 文件哈希。
+
+最后一条命令生成两段无损 RGB 视频和 `inspection.json`。4K 原图的五个十字以记录的中心为原点，右下方从 (+8, +8) 起是交替单像素列，左下方从 (−72, +8) 起是交替单像素行。相邻帧片在 1.000 秒为绿色 A，1.040 秒为蓝色 B。生成器逐字节复核解码结果，并测试按列比较工具能否检出错列、错帧、反向和多余竖线。实窗比较应从同一进程单独取得 A、B，再按分界列检查 PNG 和剪贴板。
+
 ## 画面取景
 
 使用[测试环境](../../README.md)中的 Release 构建和基础素材库，在已解锁的桌面串行运行。单独构建测量程序，每次使用新目录。`Revision` 填写构建这份程序时的提交，切换源码后比较旧程序时也沿用原值。
