@@ -555,6 +555,32 @@ private:
             "undo restores the fitted pixels, orientation and paused time");
     }
 
+    void settleRulerSource(int angle)
+    {
+        // A paused rotation can deliver another libmpv redraw after its first
+        // matching swap. Compare the two crops on the same source revision.
+        const auto playback = player_.playbackIdentity();
+        const auto transform = player_.videoTransformVersion();
+        const auto position = player_.position();
+        const auto initial = video_->bufferRevision();
+        auto revision = initial;
+        QElapsedTimer quiet;
+        quiet.start();
+        const bool stable = until([&] {
+            if (revision != video_->bufferRevision() || !video_->canCaptureTransform(transform)
+                || video_->renderedBufferSize() != display_) {
+                revision = video_->bufferRevision();
+                quiet.restart();
+            }
+            return quiet.elapsed() >= 200;
+        }, 3000);
+        record("pixelSources", {{"angle", angle}, {"initial", qint64(initial)},
+            {"revision", qint64(revision)}, {"quietMs", quiet.elapsed()}});
+        require(stable && player_.paused() && player_.position() == position && player_.playbackIdentity() == playback
+                && player_.videoTransformReady() && player_.videoTransformVersion() == transform,
+                "stable paused source before comparing saved views");
+    }
+
     void pixelRulers()
     {
         const auto original = window_.size();
@@ -588,6 +614,7 @@ private:
         for (int angle : angles) {
             video_->resetView();
             rotate(ruler, angle, false);
+            settleRulerSource(angle);
             const auto geometry = window_.frameGeometry();
             const auto time = player_.position();
             const auto size = video_->size();
@@ -626,7 +653,9 @@ private:
                 recall->trigger();
                 const auto recalled = video_->framing();
                 const auto restored = frame();
-                if (recalled != view || restored != image) {
+                const auto restoredRevision = video_->bufferRevision();
+                const bool identical = restoredRevision == revision && recalled == view && restored == image;
+                if (!identical) {
                     const auto encode = [](const VideoWidget::Framing &v) {
                         return QJsonObject{{"viewport", dimensions(v.viewportPixels)}, {"display", dimensions(v.displaySize)},
                                            {"picture", rectangle(v.picture)}, {"scale", v.scale}, {"rotation", v.rotation}};
@@ -635,13 +664,14 @@ private:
                         {"saveEnabled", saveEnabled}, {"recallEnabled", recallEnabled},
                         {"canSave", canSave}, {"canRecall", canRecall},
                         {"before", encode(view)}, {"after", encode(recalled)},
-                        {"revision", qint64(revision)}, {"restoredRevision", qint64(video_->bufferRevision())},
+                        {"revision", qint64(revision)}, {"restoredRevision", qint64(restoredRevision)},
                         {"samePixels", restored == image}, {"sameView", recalled == view},
                         {"savedBefore", image.save(output_.filePath(path + "before-recall.png"))},
                         {"savedAfter", restored.save(output_.filePath(path + "after-recall.png"))}});
                 }
-                require(recalled == view && restored == image, "saved pixel view restores the same physical columns");
+                require(identical, "saved pixel view restores the same physical columns");
                 record("pixelRulers", {{"angle",angle},{"focusX",center.x()},{"focusY",center.y()},
+                    {"revision",qint64(revision)},{"restoredRevision",qint64(restoredRevision)},
                     {"viewportDip",dimensions(size)},{"viewportPx",dimensions(image.size())},
                     {"display",dimensions(display_)},{"texture",dimensions(video_->renderedBufferSize())},
                     {"picture",rectangle(view.picture)},{"zoom",view.scale},{"time",time}});

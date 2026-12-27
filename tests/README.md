@@ -95,7 +95,7 @@ ctest --test-dir $build -R '^headless\.playback\.(view_geometry|frame_comparison
 python tests/gui/run-background.py ctest $build -R '^gui\.(playback\.(rotation|reference_images)|interface\.control_window|i18n\.language)$'
 ```
 
-`tests/fixtures/inspection.py` 生成无损像素刻度及带帧号的相邻画面。`gui.playback.rotation` 在四档缩放、四个方向逐一核对中心和四角的单像素刻度。`gui.playback.reference_images` 另在四档缩放下对比 0、1、四分之一、中点、四分之三、倒数第一列和最右边界。每档的 `comparison-*/pixel-differences.json` 单列 PNG、复制输入、屏幕可见区域及前台实际剪贴板（如有）的结果。对照时还检查键盘微调、失焦与中断、窗口切换、渲染恢复及导航晚到结果。计时与 96 轮诊断见[两版对照与新增动作](gui/benchmarks/README.md#两版对照与新增动作)和[资源复查](gui/benchmarks/README.md#固定参考与滑动对照的资源复查)。
+`tests/fixtures/inspection.py` 生成无损像素刻度及带帧号的相邻画面。`gui.playback.rotation` 在四档缩放、四个方向逐一核对中心和四角的单像素刻度。旋转后先等暂停画面的缓冲版本连续稳定 200 ms，最长等 3 秒。每次暂存与调回都要求版本、视图和像素完全相同。报告的 `pixelSources` 与 `pixelRulers` 分别记录等待期间与操作前后的版本。`gui.playback.reference_images` 另在四档缩放下对比 0、1、四分之一、中点、四分之三、倒数第一列和最右边界。每档的 `comparison-*/pixel-differences.json` 单列 PNG、复制输入、屏幕可见区域及前台实际剪贴板（如有）的结果。对照时还检查键盘微调、失焦与中断、窗口切换、渲染恢复及导航晚到结果。计时与 96 轮诊断见[两版对照与新增动作](gui/benchmarks/README.md#两版对照与新增动作)和[资源复查](gui/benchmarks/README.md#固定参考与滑动对照的资源复查)。
 
 逐帧、超时恢复、慢写设置与重启、参考帧和滑动对照使用同一套[执行脚本](gui/playback/run-frame-step.ps1)。每个进程都必须正常退出、至少完成一次断言，并在日志里留下相应的完成标记。遇到空日志或中途退出时，先检查本次的 `probe.log`、`restart.log` 或 `comparison-*.log`。4K 计时模式另核对 30 个样本和最后的正向补读断言。
 
