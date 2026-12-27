@@ -1,4 +1,5 @@
 #include "tracewindow.h"
+#include "gpumemory.h"
 #include "capture/captureservice.h"
 #include "navigationprobe.h"
 
@@ -80,7 +81,8 @@ QJsonObject switchMemory()
 }
 
 namespace {
-void checkpoint(TraceWindow &trial, int round, bool readback, const QSet<GLuint> &names)
+void checkpoint(TraceWindow &trial, int round, bool readback, const QSet<GLuint> &names,
+                const GpuMemory *gpu)
 {
     auto &video = trial.video;
     auto &player = trial.player;
@@ -114,14 +116,16 @@ void checkpoint(TraceWindow &trial, int round, bool readback, const QSet<GLuint>
     data["texture"] = QJsonArray{size.width(), size.height()};
     data["decoder"] = stringProperty(player, "hwdec-current");
     trial.trace.check(!size.isEmpty() && player.paused() && data["decoder"] == "no", "unexpected paused state");
+    if (gpu) data["gpuMemory"] = gpu->sample();
     trial.trace.write("checkpoint", data);
 }
 
 void settle(PlaybackTrace &trace, std::unique_ptr<Player> &player, std::unique_ptr<TraceWindow> &trial,
-            const QString &release)
+            const QString &release, const GpuMemory *gpu)
 {
     const auto record = [&](const char *step, int seconds) {
         auto data = switchMemory();
+        if (gpu) data["gpuMemory"] = gpu->sample();
         data["step"] = step;
         data["seconds"] = seconds;
         data["window"] = bool(trial);
@@ -181,6 +185,8 @@ void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &m
     } else {
         trial->pauseOnLoad();
     }
+    std::unique_ptr<GpuMemory> gpu;
+    if (plan["gpuMemory"].toBool()) gpu = std::make_unique<GpuMemory>();
     QSet<GLuint> framebuffers;
     int seeks = 0, skips = 0;
     QObject connections;
@@ -244,8 +250,8 @@ void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &m
                               {"seeks", seeks}, {"skips", skips}, {"threadSetting", qint64(setting)}});
         if (round % 4 == 0) {
             QTest::qWait(150);
-            checkpoint(*trial, round, plan["readback"].toBool(), framebuffers);
+            checkpoint(*trial, round, plan["readback"].toBool(), framebuffers, gpu.get());
         }
     }
-    settle(trace, player, trial, release);
+    settle(trace, player, trial, release, gpu.get());
 }

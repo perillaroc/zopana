@@ -156,6 +156,30 @@ class PlaybackReports(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_trial(path, 'present', 10, 32)
 
+    def test_gpu_memory(self):
+        from gpu_memory import gpu_usage
+
+        key = '0x00000000_0x0000cc01'
+        device = dict(name='adapter', luid=key, node=0, localBytes=12,
+                      localBudget=2000, nonLocalBytes=0, nonLocalBudget=8000)
+
+        def sample(pid, *adapters):
+            return dict(gpuMemory=dict(pid=pid, adapters=list(adapters)))
+
+        valid = sample(13, device)
+        result = gpu_usage([valid, sample(13, dict(device, localBytes=40))], True)
+        self.assertEqual(result['devices'][key]['values'][1]['localBytes'], 40)
+        self.assertIsNone(gpu_usage([{}], False))
+        with self.assertRaises(ValueError):
+            gpu_usage([valid], False)
+        for bad in ({}, sample(14, device), sample(13), sample(13, device, device),
+                    sample(13, dict(device, name='another')), sample(13, dict(device, node=1)),
+                    sample(13, dict(device, luid='0x00000000_0x0000cc02')),
+                    sample(13, dict(device, nonLocalBytes=-1)), sample(13, dict(device, localBytes=True)),
+                    sample(13, {k: v for k, v in device.items() if k != 'nonLocalBudget'})):
+            with self.assertRaises(ValueError):
+                gpu_usage([valid, bad], True)
+
     def test_two_sided_recheck(self):
         controls = [[1, 2, 1], [-3, 2, 1]]
         for values, direction in [([2, 3, 4], 0), ([-4, 4, -4], -1), ([4, 4, 3], 1)]:

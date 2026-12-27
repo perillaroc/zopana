@@ -69,7 +69,7 @@ set_target_properties(zopana_wgl_memory PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTOR
 
 test_program(zopana_playback_trace gui/benchmarks/playbacktrace.cpp
     gui/benchmarks/switchmemory.cpp gui/benchmarks/switchlayers.cpp)
-target_link_libraries(zopana_playback_trace PRIVATE Psapi)
+target_link_libraries(zopana_playback_trace PRIVATE Dxgi Psapi)
 set_target_properties(zopana_playback_trace PROPERTIES EXCLUDE_FROM_ALL TRUE)
 test_program(zopana_inspection_trace gui/benchmarks/inspection.cpp)
 target_link_libraries(zopana_inspection_trace PRIVATE Psapi)

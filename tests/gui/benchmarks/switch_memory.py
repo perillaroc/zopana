@@ -4,6 +4,7 @@ from pathlib import Path
 from statistics import median
 
 from trace_evidence import decoder, validate_loads
+from gpu_memory import gpu_usage
 from trace_runner import Inputs, arguments, run, write
 
 MODES = ('idle', 'seek', 'reload', 'single', 'burst')
@@ -164,6 +165,7 @@ def validate(rows):
                 or s['window'] != (not release or s['step'] in ('pause', 'stop'))
                 or s['player'] != (not release or s['step'] != 'player')):
             raise ValueError('wrong release state or delay')
+    gpu = gpu_usage(points + rest, plan.get("gpuMemory", False))
     release = {}
     for row in rest:
         if row['seconds'] == -1:
@@ -173,7 +175,8 @@ def validate(rows):
             release[row['step']][row['seconds']] = dict(
                 recoveredMiB=(before - row['privateBytes']) / 1048576,
                 above12MiB=(row['privateBytes'] - points[3]['privateBytes']) / 1048576 if count >= 12 else None)
-    return dict(release=release, intervals=intervals(points, [r['swapUs'] for r in loads], loading),
+    extra = {"gpu": gpu} if gpu else {}
+    return dict(**extra, release=release, intervals=intervals(points, [r['swapUs'] for r in loads], loading),
                 attempts=sum(t[1] for t in targets), confirmed=len(loads),
                 superseded=sum(t[1] - 1 for t in targets), seeks=rounds[-1]['seeks'],
                 threads=Counter(row['threadSetting'] for row in rounds), peakMiB=max(p['privateBytes'] for p in points) / 1048576,
@@ -196,10 +199,13 @@ def main():
     parser.add_argument('--play-ms', type=int, default=0)
     parser.add_argument('--readback', action='store_true')
     parser.add_argument('--automatic', action='store_true')
+    parser.add_argument('--gpu-memory', action='store_true', help='record process DXGI usage in a separate run')
     args = parser.parse_args()
     if args.play_ms and (not args.modes or set(args.modes) - {'single', 'reload'} or args.intro != 'none'
                          or not 300 <= args.play_ms <= 1500 or args.play_ms >= args.dwell_ms):
         parser.error('--play-ms requires single or reload, no intro and 300–1500 ms shorter than the dwell')
+    if args.gpu_memory and (args.layers or args.windows):
+        parser.error('use GPU diagnostics in dedicated full-window trials')
     if args.windows and args.automatic:
         parser.error('the window control has no decoder')
     if not 0 <= args.dwell_ms <= 2000 or not 0 <= args.workers <= 32:
@@ -218,12 +224,14 @@ def main():
         else:
             plan.update(scenario='switch', mode=name, intro=args.intro, readback=args.readback, release=args.release,
                         playMs=args.play_ms)
+            if args.gpu_memory:
+                plan['gpuMemory'] = True
         folder = args.output / name
         rows = run(args.build, folder, plan, args.revision, inputs, qt=args.qt, native_dpr=args.native_dpr)
         validate_run = validate_window if args.windows else validate_layer if args.layers else validate
         summary = validate_run(rows)
         write(folder / 'summary.json', summary)
-        print(summary, flush=True)
+        print({k: v for k, v in summary.items() if k != "gpu"}, flush=True)
 
 
 if __name__ == '__main__':
