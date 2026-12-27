@@ -134,6 +134,28 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_window([*rows[:3], dict(rows[3], **changes), *rows[4:]])
 
+    def test_native_memory(self):
+        from wgl_memory import COLUMNS, read_trial
+
+        with tempfile.TemporaryDirectory() as base:
+            path = Path(base) / 'present.csv'
+            lines = ['GL\tdevice\tversion', ','.join(COLUMNS)]
+            for i in [*range(0, 33, 4), -1, -2]:
+                n = i if i >= 0 else 32
+                ms = n * 50 + (0 if i >= 0 else -i * 3000)
+                lines.append(f'{i},{n * 10},{n + 1},{ms},{5000 + n},2000,1000,512,1,1,1')
+            path.write_text('\n'.join(lines), encoding='utf-8')
+            result = read_trial(path, 'present', 10, 32)
+            self.assertEqual(result['afterWarmup']['privateBytes'], 20)
+            for mode, count in [('present', 0), ('draw', 10), ('plain', 10)]:
+                with self.assertRaises(ValueError):
+                    read_trial(path, mode, count, 32)
+            for bad in [lines[:-1], lines + lines[-1:], lines[1:], [*lines[:-1], lines[-1]+',1'],
+                        [*lines[:-1], lines[-1].rsplit(',', 1)[0]], [*lines[:-1], lines[-1].replace('7600', '7599')]]:
+                path.write_text('\n'.join(bad), encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    read_trial(path, 'present', 10, 32)
+
     def test_two_sided_recheck(self):
         controls = [[1, 2, 1], [-3, 2, 1]]
         for values, direction in [([2, 3, 4], 0), ([-4, 4, -4], -1), ([4, 4, 3], 1)]:

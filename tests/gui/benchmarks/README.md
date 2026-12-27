@@ -44,6 +44,18 @@ python $tool $build . "$root/windows" @opts --windows raster gl-idle gl --worker
 - 起点及每 4 轮采样一次。每个区间按实际确认数、轮数和分钟报告私有字节变化。进程私有提交、工作集、可测堆和地址空间分类彼此重叠，分别分析。保留第 64→96 轮及延长组 96→160、160→256、256→384、384→512 的原值。未完成的区间不能外推。看趋势时正反序各一次，验证修改时再运行下文的配对和反向复查。
 - 默认只多观察 3 秒。`hold` 全程暂停，`release` 依次暂停、停止、销毁主窗和渲染上下文、释放播放器。每步保留动作前与 3、30、120 秒值，宿主进程存活。回收量为动作前减动作后，余量为动作后减该进程第 12 轮。销毁主窗同时释放多类资源。原 32 轮集成测试和 96 轮混合操作仍需独立执行。
 
+### 不加载 Qt 和 libmpv 的窗口对照
+
+`wglmemory.cpp` 使用 Win32 创建普通窗口或双缓冲 OpenGL 窗口。只需 Windows SDK 和 C++20，文件开头也提供独立编译命令。项目构建单独指定这个目标。后台脚本每组开新桌面和进程，保留各次退出码、使用的程序哈希、渲染器与计数表。失败时检查单次 CSV 中最后写出的完整行。
+
+```powershell
+cmake --build $build --target zopana_wgl_memory
+python tests/gui/benchmarks/wgl_memory.py $build "$root/wgl" --rounds 96 --workers 10
+python tests/gui/benchmarks/wgl_memory.py $build "$root/wgl-reverse" --rounds 96 --workers 10 --reverse
+```
+
+`plain` 不建 OpenGL 上下文。其他三组先清屏并交换一次。`idle` 随后不再绘制，`draw` 每轮清屏并提交绘制，`present` 还会调用 `SwapBuffers`。每组都做不创建线程的对照。工作线程只等待 2 ms，主线程等它们全部结束才绘制。每轮至少 50 ms，初始和每四轮记录进程私有字节、工作集、私有提交区、最大连续私有提交区和资源计数。末轮后保持 3 秒记为 −1，销毁窗口及上下文再等 3 秒记为 −2。私有字节与区域读数不可相加。成功调用交换只说明 API 返回成功，不能证明已经上屏。这组不测媒体播放耗时。
+
 ## 实际像素与参考帧的基线
 
 以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。

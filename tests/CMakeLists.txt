@@ -58,6 +58,15 @@ set_target_properties(zopana_framing_trace PROPERTIES EXCLUDE_FROM_ALL TRUE)
 test_program(zopana_navigation_trace gui/benchmarks/navigation.cpp)
 target_link_libraries(zopana_navigation_trace PRIVATE Psapi)
 set_target_properties(zopana_navigation_trace PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+# Keep the native presentation control independent of Qt and the player.
+add_executable(zopana_wgl_memory EXCLUDE_FROM_ALL gui/benchmarks/wglmemory.cpp)
+target_compile_features(zopana_wgl_memory PRIVATE cxx_std_20)
+target_compile_options(zopana_wgl_memory PRIVATE /utf-8)
+target_link_libraries(zopana_wgl_memory PRIVATE Opengl32 Gdi32 User32 Psapi)
+set_target_properties(zopana_wgl_memory PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+
 test_program(zopana_playback_trace gui/benchmarks/playbacktrace.cpp
     gui/benchmarks/switchmemory.cpp gui/benchmarks/switchlayers.cpp)
 target_link_libraries(zopana_playback_trace PRIVATE Psapi)
