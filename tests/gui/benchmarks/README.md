@@ -80,6 +80,19 @@ python $tool $build $copies "$root/two-auto" @opts --modes single --cycle 2 --ro
 
 `--cycle N` 只用于 `idle` 或 `single`。目录内全部 MP4 按文件名排序，验证 A/B 交替的 SHA-256 和不同路径。将全部路径一次加入队列，先打开第 1 项，换片第 1 轮仍重开第 1 项，第 2 轮打开第 2 项，随后在前 N 项中循环。N 为偶数且整除总轮数。按每次实际加载核对队列条目与输出身份。判断线程设置时把首开、首遍中的重播与第二遍拆开。该试验控制内容和队列规模，只测路径与首次打开的差异。
 
+### 换片超过一秒时的分段复查
+
+```powershell
+python tests/gui/benchmarks/switch_memory.py $build $media "$root/load-events" --revision $rev --modes single --timing events
+python tests/gui/benchmarks/switch_memory.py $build $media "$root/load-details" --revision $rev --modes reload --intro none --timing verbose
+```
+
+`--timing` 只用于诊断单次换片和同片重开。三种模式都在首开前等 2.2 秒，利用末尾 3 秒暂停保留最后一次操作的后续记录。`control` 只加同样的等待，核对记录开销时作为对照。`events` 与 `verbose` 都要求首开前和末次匹配交换后至少 2 秒的时间线。在同一个播放器上创建第二个事件客户端，独立线程记录引擎事件和 50 ms 空轮询，界面线程记录 4 ms 心跳。每四轮把新记录写入 `events.jsonl`。逐项核对引擎条目、应用代次、上一片结束、新片开始、文件就绪与匹配交换。`summary.json` 中 `timings.samples` 保留每个步骤和操作区间内最长的心跳间隔，单位均为微秒。间隔数组依次是长度、开始、结束。第一片无上一条目，缺值留空。
+
+事件线程在开始、就绪、结束和约 50 ms 的事件间隔采集进程累计 CPU 时间与 I/O 计数。每个操作的 `activity` 只对请求和交换之间的样本做差，另列覆盖的起止时刻。没有至少两个完整样本时留空。CPU 时间包含多个线程，I/O 包含进程内其他读取和写入，不能据此认定某个线程、文件或物理磁盘造成等待。
+
+`readyToGuiUs` 是应用报告就绪的时间减去另一线程观察到引擎就绪的时间。两个线程的调度次序会使该差为负数。仅 `verbose` 额外请求 libmpv 日志，可能包含本地文件路径。详细日志用于定位候选环节。不要把额外线程和日志的开销并入内存或普通换片性能数据。
+
 ## 实际像素与参考帧的基线
 
 以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。

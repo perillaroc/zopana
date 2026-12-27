@@ -207,6 +207,50 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gpu_usage([valid, bad], True)
 
+    def test_load_observer(self):
+        from load_timing import load_timing
+        entries = [dict(generation=n + 1, entry=n + 7, startUs=100 * n, submitUs=100 * n + 10,
+                        loadedUs=100 * n + 60, renderUs=100 * n + 65, swapUs=100 * n + 70)
+                   for n in range(5)]
+        trace = [dict(kind='begin', mode='single', timing='events', rounds=4, release='short')]
+        events = []
+        for i, entry in enumerate(entries):
+            if i:
+                events.append(dict(event='end-file', entry=i + 6, ended=i + 6, error=0, observedUs=i * 100 + 20))
+            events.append(dict(event='start-file', entry=i + 7, observedUs=i * 100 + 22))
+            events.append(dict(event='file-loaded', entry=i + 7, observedUs=i * 100 + 61))
+        for i, row in enumerate(events):
+            row['process'] = dict(cpuUs=10 * i, reads=i, writes=0, readBytes=i * 3, writeBytes=0)
+        offset = 3_000_000
+        for entry in entries:
+            for k in ('startUs', 'submitUs', 'loadedUs', 'renderUs', 'swapUs'):
+                entry[k] += offset
+        for item in events:
+            item['observedUs'] += offset
+        start = dict(event='poll', entry=-1, observedUs=0)
+        end = dict(event='poll', entry=11, observedUs=6_000_000)
+        trace.append(dict(kind='timeline', round=0, pid=33, us=offset + 80, events=[start, *events[:2]],
+                          beats=[1, offset + 22, offset + 50, offset + 75]))
+        trace.append(dict(kind='timeline', round=4, pid=33, us=offset + 500, events=events[2:],
+                          beats=[offset + k for k in (90, 165, 180, 475)]))
+        trace.append(dict(kind='timeline', round=-1, pid=33, us=6_000_001, events=[end], beats=[6_000_000]))
+        report = load_timing(trace, entries)
+        self.assertEqual(report['samples'][1]['readyToGuiUs'], -1)
+        self.assertEqual(report['samples'][1]['guiGap'], [75, offset + 90, offset + 165])
+        self.assertEqual(report['samples'][1]['startToReadyUs'], 39)
+        self.assertEqual(report['samples'][1]['activity']['cpuUs'], 20)
+        self.assertEqual(report['samples'][1]['activity']['readBytes'], 6)
+        for change in [dict(pid=34), dict(events=events[3:]), dict(events=events[2:-1]),
+                       dict(events=events[2:-1] + [dict(events[-1], process=events[0]['process'])]),
+                       dict(events=events[2:-1] + [dict(events[-1], process={})]),
+                       dict(beats=[81, 82, 81]), dict(events=events[2:] + events[-1:])]:
+            with self.assertRaises(ValueError):
+                load_timing([*trace[:-2], dict(trace[-2], **change), trace[-1]], entries)
+        with self.assertRaises(ValueError):
+            load_timing(trace[:-1], entries)
+        with self.assertRaises(ValueError):
+            load_timing([*trace[:-1], dict(trace[-1], beats=[offset + 999])], entries)
+
     def test_two_sided_recheck(self):
         controls = [[1, 2, 1], [-3, 2, 1]]
         for values, direction in [([2, 3, 4], 0), ([-4, 4, -4], -1), ([4, 4, 3], 1)]:

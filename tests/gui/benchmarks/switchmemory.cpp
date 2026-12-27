@@ -1,11 +1,13 @@
 #include "tracewindow.h"
 #include "gpumemory.h"
+#include "playbackevents.h"
 #include "capture/captureservice.h"
 #include "navigationprobe.h"
 
 #include <QFutureWatcher>
 #include <QLabel>
 #include <QSet>
+#include <QTimer>
 #include <array>
 #include <tlhelp32.h>
 
@@ -24,6 +26,23 @@ public:
 
 using FramingMetrics::require;
 using FramingMetrics::stringProperty;
+
+// These are cumulative process counters. They cannot identify a file or a
+// particular worker. Sample on the observer only, outside the timing callbacks.
+static QJsonObject processActivity()
+{
+    FILETIME created{}, exited{}, kernel{}, user{};
+    IO_COUNTERS io{};
+    const auto process = GetCurrentProcess();
+    if (!GetProcessTimes(process, &created, &exited, &kernel, &user) || !GetProcessIoCounters(process, &io))
+        return {}; // A missing sample will invalidate the trial during review.
+    const auto micros = [](const FILETIME &time) {
+        return qint64((quint64(time.dwHighDateTime) << 32 | time.dwLowDateTime) / 10);
+    };
+    return {{"cpuUs", micros(kernel) + micros(user)}, {"reads", qint64(io.ReadOperationCount)},
+            {"readBytes", qint64(io.ReadTransferCount)}, {"writes", qint64(io.WriteOperationCount)},
+            {"writeBytes", qint64(io.WriteTransferCount)}};
+}
 
 QJsonObject switchMemory()
 {
@@ -190,6 +209,35 @@ void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &m
     } else {
         trial->pauseOnLoad();
     }
+    // Keep this extra client, timer and logging out of the memory measurements.
+    const auto timing = plan["timing"].toString();
+    std::unique_ptr<PlaybackEvents> events;
+    QJsonArray beats;
+    std::unique_ptr<QTimer> heartbeat;
+    if (!timing.isEmpty()) {
+        trace.check((timing == "control" || timing == "events" || timing == "verbose") && release == "short"
+                    && !play && (mode == "single" || mode == "reload"), "bad load timing mode");
+    }
+    if (!timing.isEmpty() && timing != "control") {
+        events = std::make_unique<PlaybackEvents>(*player, [clock = trace.clock()] {
+            return clock.nsecsElapsed() / 1000;
+        }, timing == "verbose" ? PlaybackEvents::Mode::Details : PlaybackEvents::Mode::Timing, processActivity);
+        heartbeat = std::make_unique<QTimer>();
+        heartbeat->setTimerType(Qt::PreciseTimer);
+        QObject::connect(heartbeat.get(), &QTimer::timeout, heartbeat.get(), [&] { beats.append(trace.us()); });
+        heartbeat->start(4);
+    }
+    if (!timing.isEmpty()) {
+        const auto start = trace.us();
+        QTest::qWait(2200);
+        trace.write("warmup", {{"startUs", start}});
+    }
+    const auto flushTimeline = [&](int round) {
+        if (!events) return;
+        trace.write("timeline", {{"round", round}, {"pid", qint64(GetCurrentProcessId())},
+                                 {"beats", beats}, {"events", events->take()}});
+        beats = QJsonArray{};
+    };
     std::unique_ptr<GpuMemory> gpu;
     if (plan["gpuMemory"].toBool()) gpu = std::make_unique<GpuMemory>();
     QSet<GLuint> framebuffers;
@@ -256,7 +304,10 @@ void measureSwitches(PlaybackTrace &trace, const QDir &out, const QStringList &m
         if (round % 4 == 0) {
             QTest::qWait(150);
             checkpoint(*trial, round, plan["readback"].toBool(), framebuffers, gpu.get());
+            flushTimeline(round);
         }
     }
+    // Only the short pause is permitted with a second event client.
     settle(trace, player, trial, release, gpu.get());
+    flushTimeline(-1);
 }

@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 from statistics import median
 
+from load_timing import load_timing
 from trace_evidence import decoder, validate_loads
 from gpu_memory import gpu_usage
 from trace_runner import Inputs, arguments, run, write
@@ -214,13 +215,25 @@ def validate(rows):
                 recoveredMiB=(before - row['privateBytes']) / 1048576,
                 above12MiB=(row['privateBytes'] - points[3]['privateBytes']) / 1048576 if count >= 12 else None)
     extra = {"gpu": gpu} if gpu else {}
-    return dict(**extra, release=release, intervals=intervals(points, [r['swapUs'] for r in loads], loading),
+    warmup = [r for r in rows if r['kind'] == 'warmup']
+    mode = plan.get('timing')
+    if mode and (gpu or len(warmup) != 1 or warmup[0]['us'] - warmup[0]['startUs'] < 2200000
+                 or warmup[0]['us'] > loads[0]['startUs'] or plan['mode'] not in ('single', 'reload')
+                 or plan['release'] != 'short' or plan.get('playMs')):
+        raise ValueError('missing or altered timing control')
+    if not mode and warmup:
+        raise ValueError('extra wait in memory test')
+    if mode and mode != 'control':
+        extra['timings'] = load_timing(rows, loads)
+    elif any(r['kind'] == 'timeline' for r in rows):
+        raise ValueError('extra event client in memory test')
+    return dict(release=release, intervals=intervals(points, [r['swapUs'] for r in loads], loading),
                 attempts=sum(t[1] for t in targets), confirmed=len(loads),
                 superseded=sum(t[1] - 1 for t in targets), seeks=rounds[-1]['seeks'],
                 threads=Counter(row['threadSetting'] for row in rounds), peakMiB=max(p['privateBytes'] for p in points) / 1048576,
                 settledMiB=rest[1]['privateBytes'] / 1048576,
                 medianLoadMs=median(r['swapUs'] - r['startUs'] for r in loads) / 1000,
-                firstLoadMs=(loads[0]['swapUs'] - loads[0]['startUs']) / 1000)
+                firstLoadMs=(loads[0]['swapUs'] - loads[0]['startUs']) / 1000, **extra)
 
 
 def main():
@@ -239,11 +252,16 @@ def main():
     parser.add_argument('--automatic', action='store_true')
     parser.add_argument('--cycle', type=int, help='load an ordered folder of A/B copies, cycling over its first N items')
     parser.add_argument('--gpu-memory', action='store_true', help='record process DXGI usage in a separate run')
+    parser.add_argument('--timing', choices=('control', 'events', 'verbose'),
+                        help='observe engine load events and UI heartbeats in a separate diagnostic run')
     args = parser.parse_args()
+    if args.timing and (not args.modes or set(args.modes) - {'single', 'reload'} or args.play_ms
+                        or args.release != 'short'):
+        parser.error('--timing requires single or reload without active playback or staged teardown')
     if args.play_ms and (not args.modes or set(args.modes) - {'single', 'reload'} or args.intro != 'none'
                          or not 300 <= args.play_ms <= 1500 or args.play_ms >= args.dwell_ms):
         parser.error('--play-ms requires single or reload, no intro and 300–1500 ms shorter than the dwell')
-    if args.gpu_memory and (args.layers or args.windows):
+    if args.gpu_memory and (args.layers or args.windows or args.timing):
         parser.error('use GPU diagnostics in dedicated full-window trials')
     if args.windows and args.automatic:
         parser.error('the window control has no decoder')
@@ -274,12 +292,16 @@ def main():
                 plan['cycle'] = args.cycle
             if args.gpu_memory:
                 plan['gpuMemory'] = True
+            if args.timing:
+                plan['timing'] = args.timing
         folder = args.output / name
         rows = run(args.build, folder, plan, args.revision, inputs, qt=args.qt, native_dpr=args.native_dpr)
         validate_run = validate_window if args.windows else validate_layer if args.layers else validate
         summary = validate_run(rows)
         write(folder / 'summary.json', summary)
-        print({k: v for k, v in summary.items() if k != "gpu"}, flush=True)
+        print({k: v for k, v in summary.items() if k not in ('timings', 'gpu')}, flush=True)
+        if 'timings' in summary:
+            print('Loads of at least one second:', summary['timings']['atLeastOneSecond'], flush=True)
 
 
 if __name__ == '__main__':

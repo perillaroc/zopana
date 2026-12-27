@@ -22,6 +22,7 @@ public:
         write("begin", plan);
     }
 
+    const QElapsedTimer &clock() const { return timer_; }
     qint64 us() const { return timer_.nsecsElapsed() / 1000; }
 
     void check(bool ok, const char *message)
