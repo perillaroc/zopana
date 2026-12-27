@@ -40,7 +40,19 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(QColor(0, 0, 0, 190), 3, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-        painter.drawRect(bounds_);
+        // Qt can start raster workers for a few pixels on many scanlines.
+        // Keep the translucent stroke in short bands. Extend its ends past
+        // each clip by the pen width so no new horizontal edges are visible.
+        painter.save();
+        const auto area = bounds_.adjusted(-2, -2, 2, 2).toAlignedRect();
+        const int band = qMax(1, int(12 / devicePixelRatioF()));
+        for (int y = area.top(); y <= area.bottom(); y += band) {
+            const QRect stripe(area.x(), y, area.width(), band);
+            painter.setClipRect(stripe);
+            painter.drawRect(bounds_.intersected(stripe.adjusted(0, -3, 0, 3)));
+        }
+        painter.restore();
+        // Draw once to preserve the dash phase around the rectangle.
         painter.setPen(QPen(Qt::white, 1, selecting_ ? Qt::DashLine : Qt::SolidLine));
         painter.drawRect(bounds_);
     }

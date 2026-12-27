@@ -26,6 +26,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QOpenGLFunctions>
+#include <QPainter>
 #include <QPushButton>
 #include <QScreen>
 #include <QScopeGuard>
@@ -515,6 +516,31 @@ private:
         return QFileInfo(sample.file).completeBaseName()+QString("-%1").arg(angle,3,10,QLatin1Char('0'));
     }
 
+    void checkOutline(QWidget &outline, const QImage &background, const QRectF &bounds, bool dashed)
+    {
+        // Composite on a real picture. Replacing translucent pixels instead
+        // of blending them can look correct on a clear layer alone.
+        auto base = background.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        base.setDevicePixelRatio(dpr_);
+        auto expected = base, actual = base;
+        {
+            QPainter painter(&expected);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(QColor(0, 0, 0, 190), 3, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+            painter.drawRect(bounds);
+            painter.setPen(QPen(Qt::white, 1, dashed ? Qt::DashLine : Qt::SolidLine));
+            painter.drawRect(bounds);
+        }
+        outline.render(&actual, {}, {}, QWidget::RenderFlags{});
+        if (expected == base || actual != expected) {
+            expected.save(output_.filePath("outline-expected.png"));
+            actual.save(output_.filePath("outline-actual.png"));
+        }
+        require(expected != base && actual == expected, dashed
+                ? "selection outline matches the two original strokes on the picture"
+                : "preview outline matches the two original strokes on the picture");
+    }
+
     void checkSelection(const QString &path)
     {
         auto *outline = window_.findChild<QWidget *>("viewOutline");
@@ -530,10 +556,13 @@ private:
                 type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(video_, &event);
         };
+        QSignalSpy outlines(video_, &VideoWidget::selectionOutlineChanged);
         video_->setSelectingZoom(true);
         mouse(QEvent::MouseButtonPress, drag.bottomRight());
         mouse(QEvent::MouseMove, drag.topLeft());
-        require(outline->isVisible() && video_->framing() == before, "rectangle drag only changes the overlay");
+        require(!outlines.isEmpty() && outline->isVisible() && video_->framing() == before,
+                "rectangle drag only changes the overlay");
+        checkOutline(*outline, fitted, outlines.last().first().toRectF(), true);
         mouse(QEvent::MouseButtonRelease, drag.topLeft());
         const auto crop = frame();
         require(!outline->isVisible() && qFuzzyCompare(video_->zoomScale(), 6.) && crop != fitted,
@@ -544,6 +573,7 @@ private:
             std::abs(bounds.right() - drag.right()), std::abs(bounds.bottom() - drag.bottom())}) * dpr_;
         record("selections", {{"folder", path}, {"maxEdgeErrorPx", error}, {"rotation", before.rotation}});
         require(outline->isVisible() && error <= 1, "the preview projects the selected detail to within one physical pixel");
+        checkOutline(*outline, fitted, bounds, false);
         require(frame() == fitted, "the preview framebuffer is identical to the fitted picture before the drag");
         if (path.startsWith("portrait-") || path.endsWith("-srt"))
             require(video_->parentWidget()->grab(video_->geometry()).save(output_.filePath(path + "/outline.png")),
