@@ -1,6 +1,7 @@
 """Run and validate 96-round diagnostics on isolated desktops. No replacement for CTest."""
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -16,12 +17,28 @@ RUNNER = Path(__file__).resolve().parents[1] / 'run-background.py'
 def summary(path, group, automatic):
     data = json.loads((path / f'{group}.json').read_text(encoding='utf-8-sig'))
     info = data['details']
-    if not data['passed'] or info['group'] != group or info['automatic'] != automatic:
+    if data['passed'] is not True or info['group'] != group or info['automatic'] != automatic:
         raise ValueError(f'{path}: wrong or failed run')
     samples = info['checkpointResources']
     if [s['round'] for s in samples] != list(range(4, 97, 4)):
         raise ValueError(f'{path}: incomplete checkpoint series')
     fixed = group == 'framing' or group.endswith('-fixed')
+    checks = data['checks']
+    if (not checks or any(c['passed'] is not True for c in checks)
+            or checks[-1]['name'] != 'all 96 diagnostic rounds sampled at rest'):
+        raise ValueError(f'{path}: missing or failed assertions')
+    # Two queue requests in one turn normally lead to a single loadfile. Check
+    # this against actual submissions, not just the change in generation.
+    ready = [c['name'] for c in checks if c['name'].startswith('latest item ')]
+    items = [1] if fixed else [1] + [1, 2] * 48
+    log = (path / f'{group}.log').read_text(encoding='utf-8-sig')
+    submitted = [line for line in log.splitlines() if line.startswith('loadfile submitted:')]
+    if (ready != [f'latest item {item}, generation {2 * i + 1} loaded' for i, item in enumerate(items)]
+            or len(submitted) != len(items)
+            or any(not re.search(r'[/\\]长片 ' + 'AB'[item - 1] + r'\.mp4 \(', line)
+                   for line, item in zip(submitted, items))
+            or any(s['generation'] != (1 if fixed else 2 * s['round'] + 1) for s in samples)):
+        raise ValueError(f'{path}: wrong file, submission count or generation')
     threads = 0 if automatic or fixed or info['logicalProcessors'] <= 8 else 8
     if info['firstThreadSetting'] != 0 or any(s['decoderThreadSetting'] != threads for s in samples):
         raise ValueError(f'{path}: unexpected decoder thread setting')
@@ -37,9 +54,6 @@ def summary(path, group, automatic):
                     or row['players'] != 1 or row['liveFramebuffers'] != 1 or row['decoderThreadSetting'] != threads
                     or row['textureWidth'] <= 0 or row['textureHeight'] <= 0):
                 raise ValueError(f'{path}: retained reference, work or unexpected renderer state')
-    step = 0 if fixed else 8
-    if any(b['generation'] - a['generation'] != step for a, b in zip(samples, samples[1:])):
-        raise ValueError(f'{path}: unexpected media generation')
     if group != 'mixed' and len({(s['width'], s['height']) for s in samples}) != 1:
         raise ValueError(f'{path}: viewport changed')
     measurements = {}
@@ -51,6 +65,7 @@ def summary(path, group, automatic):
             checkpoints[f'{a}-{b}'] = checkpoints[b] - checkpoints[a]
         measurements[key] = checkpoints
     return dict(group=group, automatic=automatic, threadSetting=threads,
+                submissions=len(submitted), loaded=len(ready), checks=len(checks),
                 resources=measurements, path=str(path), dpr=info['dpr'], dwellMs=dwell,
                 sizes=[[s['width'], s['height']] for s in samples],
                 qt=data['qt'], mpv=info['mpv'], hwdec=info['hwdec'], refresh=info['refreshRate'])

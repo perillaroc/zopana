@@ -1,5 +1,23 @@
 # 播放性能对照
 
+## 换片与解码的独立测量
+
+沿用下方的 Release 配置、Qt 和 libmpv。先将基线提交 `d84d077` 归档，构建全部常规目标及原有三个取景探针，最后记录注册表和程序哈希。新增的 `zopana_playback_trace` 不由 CTest 自动启动。原版 32 轮仍用 `gui.playback.integration`，96 轮沿用[长测入口](#换片与取景长测)。对照两份产品核心时，两侧使用相同探针源码，每份构建另记产品核心与探针哈希。
+
+在已配置的构建目录下编译，准备新的输出目录。Python 需要 pywin32，FFmpeg 需要 libx264 和可编码 Main 10 的 libx265。只做换片时可给素材命令加 `--clips switch-a switch-b`。生成素材、编译和窗口测量分时执行，同一显卡上的试验串行。
+
+```powershell
+cmake --build $build --target zopana_playback_trace
+ctest --test-dir $build -R '^headless\.reports\.playback$' --no-tests=error --output-on-failure
+$rev = git rev-parse HEAD
+python tests/fixtures/decoding.py "$root/clips"
+python tests/gui/benchmarks/trace_runner.py $build "$root/clips" "$root/identity" --revision $rev --qt $qt
+```
+
+每秒 25 帧的 A、B 片长 12 秒。两段 4K60 素材为 40 秒的同源运动画面，H.264 8 位及 HEVC Main 10，目标视频码率各 80 Mbit/s，关键帧间隔 120 帧。生成时核对全部帧号、PTS、实际码率和流属性。横条从左到右共 20 格，前 5 位为同步字 `10101`，中间 3 位标识素材，末 12 位为从 0 开始的帧号。逐格亮度不高于 63 算 0，不低于 192 算 1，其他值拒收。窗口核验在首开 A、重开 A、立即以 B 覆盖 A 时分别读取第 0 帧和第 100 帧。
+
+程序通过独立 Windows 桌面运行。`--native-dpr` 默认为 2，按当前屏幕实际缩放填写，目标为有效 DPR 1。每轮保存计划、命令、退出状态、环境与输入哈希、进程日志和逐条刷新的 `events.jsonl`。打开耗时从队列操作到相同媒体代次、引擎条目和画面变换的首次交换通知。文件就绪、渲染返回和窗口交换分开记时，交换通知不能证明显示器已出图。错片、过期结果、计数重置、缺行和无完成标记的报告均不可计为有效配对。读图验证单列，避免影响计时。
+
 ## 实际像素与参考帧的基线
 
 以 `22921ab` 为基准。在 VS 2022 x64 Developer PowerShell 7 里设置绝对路径 `$qt`、`$mpv`、`$fixtures`（基础素材目录）和新的报告目录 `$root`。使用与候选相同的依赖、解码设置和显示器。保留源码归档、构建目录、日志和每轮环境文件。此版本已含取景和导航探针，无需应用早期补丁。

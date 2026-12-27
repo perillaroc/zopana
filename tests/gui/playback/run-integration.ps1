@@ -57,7 +57,9 @@ try {
             throw "Integrated playback probe failed: $mode (exit $LASTEXITCODE)."
         }
         $result = Get-Content -LiteralPath "$out/$mode.json" -Raw | ConvertFrom-Json
-        if (!$result.passed) { throw "Integrated playback probe did not report success: $mode." }
+        if ($result.passed -ne $true -or !$result.checks.Count -or @($result.checks | Where-Object { $_.passed -ne $true }).Count) {
+            throw "Integrated playback probe has missing or failed assertions: $mode."
+        }
         if ($LongRun -and ($result.details.checkpointResources.Count -ne 24 -or $result.details.group -ne $LongRun)) {
             throw "Incomplete long run: $mode"
         }

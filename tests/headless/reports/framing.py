@@ -153,16 +153,29 @@ class FramingEvidence(unittest.TestCase):
 
     def test_stress_checkpoints(self):
         check = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-stress.py'))
-        points = [dict(round=i, generation=2 * i, width=960, height=540, decoderThreadSetting=8,
+        points = [dict(round=i, generation=2 * i + 1, width=960, height=540, decoderThreadSetting=8,
                        liveFramebuffers=1, privateMiB=i, handles=4, gdi=3, user=2) for i in range(4, 97, 4)]
         details = dict(group='switch', automatic=False, logicalProcessors=20, firstThreadSetting=0,
                        checkpointResources=points, settled=points[-1], dpr=1, hwdec="no", mpv="0.42", refreshRate=60)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            def measured():
-                (root / 'switch.json').write_text(json.dumps(dict(passed=True, details=details, qt="6.11")), encoding='utf-8')
+            items = [1] + [1, 2] * 48
+            checks = [dict(name=f'latest item {item}, generation {2 * i + 1} loaded', passed=True)
+                      for i, item in enumerate(items)]
+            checks.append(dict(name='all 96 diagnostic rounds sampled at rest', passed=True))
+            log = '\n'.join(f'loadfile submitted: C:/media/长片 {"AB"[item - 1]}.mp4 (pause=yes)' for item in items)
+
+            def measured(events=checks, text=log):
+                (root / 'switch.log').write_text(text, encoding='utf-8')
+                data = dict(passed=True, details=details, checks=events, qt="6.11")
+                (root / 'switch.json').write_text(json.dumps(data), encoding='utf-8')
                 return check['summary'](root, 'switch', False)
             self.assertEqual(measured()['resources']['privateMiB']['12-96'], 84)
+            for events, text in [([], log), (checks[:-1], log), (checks[1:], log),
+                                 (checks, log.replace('长片 A', '长片 B', 1)), (checks, log.split('\n', 1)[1]),
+                                 ([dict(checks[0], passed=False)] + checks[1:], log)]:
+                with self.assertRaises(ValueError):
+                    measured(events, text)
             for key in ('generation', 'decoderThreadSetting', 'liveFramebuffers', 'width', 'round'):
                 original = points[5][key]
                 points[5][key] += 1
