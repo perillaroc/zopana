@@ -4,6 +4,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QFontInfo>
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QImage>
@@ -206,12 +207,27 @@ void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
     captureFolder_->adjustSize(); captureFolder_->show(); raiseNotice(captureFolder_);
 }
 
-void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice, int column)
+void VideoSurface::setReferenceFrame(const QImage &image, const QString &notice, int column, const QString &compactNotice)
 {
     const bool showing = !image.isNull();
     referenceImage_->setFrame(image, column);
+    referenceNotice_->setAccessibleName(notice);
     if (showing) {
+        referenceNotice_->setFont(font());
+        referenceNotice_->setMargin(10);
         referenceNotice_->setText(notice);
+        if (!compactNotice.isEmpty() && (referenceNotice_->sizeHint().width() > width() - 48
+            || referenceNotice_->sizeHint().height() + overlayTop() > video_->height())) {
+            referenceNotice_->setText(compactNotice);
+            referenceNotice_->setMargin(2);
+            auto labelFont = font();
+            int pixels = QFontInfo(labelFont).pixelSize();
+            while (pixels > 9 && (referenceNotice_->sizeHint().width() > width()
+                   || referenceNotice_->sizeHint().height() > video_->height())) {
+                labelFont.setPixelSize(--pixels);
+                referenceNotice_->setFont(labelFont);
+            }
+        }
         referenceNotice_->adjustSize();
         raiseNotice(referenceNotice_);
     } else {
@@ -235,7 +251,8 @@ void VideoSurface::positionNotices()
     osd_->setFixedWidth(qMin(maxWidth, textWidth + 2 * padding + 4));
     const int height = osd_->heightForWidth(osd_->width());
     osd_->resize(osd_->width(), fitOpacity ? qMin(height, available) : height);
-    referenceNotice_->move(24, overlayTop());
+    referenceNotice_->move(qBound(0, width() - referenceNotice_->width(), 24),
+                           qBound(0, available - referenceNotice_->height(), overlayTop()));
     int top = referenceNotice_->isHidden() ? overlayTop() : referenceNotice_->geometry().bottom() + 7;
     if (fitOpacity) top = qMin(top, available - osd_->height());
     osd_->move(24, top);

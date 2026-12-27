@@ -20,6 +20,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
 #include <QJsonDocument>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
@@ -651,10 +652,21 @@ private:
         auto *pad = small_->findChild<FramingPad *>("controlPanPad");
         NavigationProbe probe(*pad);
         require(!probe.reads() && !probe.requests(), "never request thumbnails in the default pan mode or with F7 hidden");
+        auto *captures = window_.findChild<CaptureService *>();
+        auto *divider = window_.findChild<QWidget *>("comparisonDivider");
+        require(captures->pinReference() && captures->canCompare(), "pin before changing the texture resolution");
+        action(Id::CompareFrames)->trigger();
+        require(captures->comparing() && divider->isVisible(), "compare with a full texture");
+        QTest::mousePress(divider, Qt::LeftButton);
+        QSignalSpy invalidated(captures, &CaptureService::referenceInvalidated);
         const auto reduced = VideoBufferProbe::replace(*video_, false);
         require(reduced == initial.displaySize / 2 && !video_->grabFramebuffer().isNull()
             && video_->framing() == crop && !video_->fitOnly() && zoom()->isEnabled(),
             "a smaller texture preserves the requested crop");
+        require(until([&] { return invalidated.size() == 1 && !captures->hasReference()
+            && !captures->comparing() && divider->isHidden() && !QWidget::mouseGrabber(); }),
+            "a reduced texture releases the old full-detail image and active divider once");
+        QTest::mouseRelease(divider, Qt::LeftButton);
         button("controlActualPixels")->click();
         auto *message = window_.findChild<QLabel *>("playerOsd");
         require(video_->framing().picture.size() == reduced && message->text().contains("50.00%")
@@ -1394,6 +1406,16 @@ private:
     void bindFramingShortcuts()
     {
         bool editorWorked = false;
+        QSignalSpy actual(action(Id::ActualPixels), &QAction::triggered);
+        QSignalSpy compare(action(Id::CompareFrames), &QAction::triggered);
+        const auto type = [&](QLineEdit *edit) {
+            edit->clear();
+            edit->setFocus();
+            QTest::keyClicks(edit, "wzy");
+            for (const auto index : {4, 5}) QTest::keyClick(edit, viewBindings[index].key, viewModifiers);
+            return edit->text() == "wzy" && actual.isEmpty() && compare.isEmpty()
+                && !video_->fullViewPreviewActive() && !video_->selectingZoom() && video_->zoomScale() == 8;
+        };
         QTimer::singleShot(0, &window_, [&] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             if (!dialog) return;
@@ -1424,16 +1446,22 @@ private:
                 for (const auto [id, key] : viewBindings) bound &= bind(id, key, viewModifiers);
                 dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->click();
                 editorWorked = bound && filterWorked && video_->zoomScale() == 8;
-                filter->clear();
-                filter->setFocus();
-                QTest::keyClick(filter, Qt::Key_W);
-                editorWorked &= filter->text() == "w" && video_->zoomScale() == 8;
+                editorWorked &= type(filter);
             }
             dialog->reject();
         });
         action(Id::Settings)->trigger();
         require(editorWorked && action(Id::HoldFullView)->shortcuts() == QList<QKeySequence>{
             QKeySequence(Qt::Key_W), QKeySequence(Qt::CTRL | Qt::Key_J)}, "settings records both bindings and keeps the filter editable");
+        bool fileWorked = false;
+        QTimer::singleShot(100, &window_, [&] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            if (auto *edit = dialog->findChild<QLineEdit *>("fileNameEdit")) fileWorked = type(edit);
+            dialog->reject();
+        });
+        action(Id::Open)->trigger();
+        require(fileWorked, "the file name editor keeps text and ignores the new video bindings");
     }
 
     void fullViewPreview()
@@ -1731,6 +1759,7 @@ private:
 int main(int argc, char **argv)
 {
     std::setlocale(LC_NUMERIC, "C");
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     app.setApplicationName("zopana control window probe");

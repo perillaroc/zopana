@@ -16,7 +16,8 @@ class VideoSurface final : public QWidget
     Q_OBJECT
 public:
     explicit VideoSurface(VideoWidget *video, QWidget *parent = nullptr);
-    void setReferenceFrame(const QImage &image, const QString &notice, int column = -1);
+    void setReferenceFrame(const QImage &image, const QString &notice, int column = -1,
+                           const QString &compactNotice = {});
     ReferenceOverlay &referenceOverlay() const { return *referenceImage_; }
     void setControls(QWidget *controls);
     void setOpenAction(QAction *open);

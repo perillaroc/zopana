@@ -107,7 +107,8 @@ void CaptureService::viewport()
 
 bool CaptureService::canPinReference() const
 {
-    return canCaptureViewport() && !player_.seekInProgress() && !video_.fullViewPreviewActive();
+    return canCaptureViewport() && !player_.seekInProgress() && !player_.frameStepInProgress()
+        && !video_.fullViewPreviewActive() && (video_.fitOnly() || video_.bufferRevision() != priorBuffer_);
 }
 
 const CaptureService::ViewportFrame *CaptureService::shownReference() const
@@ -117,9 +118,8 @@ const CaptureService::ViewportFrame *CaptureService::shownReference() const
 
 bool CaptureService::canCompare() const
 {
-    return reference_ && player_.paused() && player_.pauseTarget() && !player_.frameStepInProgress()
-        && !player_.seekInProgress() && !video_.selectingZoom() && !video_.fullViewPreviewActive()
-        && canCaptureViewport() && !video_.fitOnly() && video_.bufferRevision() != priorBuffer_
+    return reference_ && player_.paused() && player_.pauseTarget() && !video_.selectingZoom()
+        && !video_.fitOnly() && canPinReference()
         && reference_->playback == player_.playbackIdentity() && reference_->transform == player_.videoTransformVersion()
         && reference_->texture == video_.renderedBufferSize() && reference_->framing == video_.framing();
 }

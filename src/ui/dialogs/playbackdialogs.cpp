@@ -164,7 +164,9 @@ void shortcuts(QWidget *parent, const PlayerActions &actions)
         + '\n' + QCoreApplication::translate("PlaybackDialogs",
             "Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view.")
         + '\n' + QCoreApplication::translate("PlaybackDialogs",
-            "In Control Window → Zoom and Pan, save two views of this video and switch between them at the current time. In Map mode, click a detail or drag the box."));
+            "In Control Window → Zoom and Pan, save two views of this video and switch between them at the current time. In Map mode, click a detail or drag the box.")
+        + '\n' + QCoreApplication::translate("PlaybackDialogs",
+            "Actual Pixels keeps the window size. Pause, pin a frame, then step to another frame and choose Slide to Compare. Drag the divider or focus it and press Left or Right to move one pixel."));
     explanation->setObjectName("shortcutsExplanation");
     explanation->setWordWrap(true); layout->addWidget(explanation);
     auto *table = new QTableWidget(PlayerActions::Count, 4); table->setObjectName("shortcutsTable");

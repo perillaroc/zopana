@@ -223,14 +223,14 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(&player_, &Player::pausedChanged, this, &MediaControls::updateComparisonAction);
     connect(&player_, &Player::frameStepSubmitted, this, &MediaControls::updateComparisonAction);
     connect(&player_, &Player::requestSubmitted, this, [this] {
-        if (captures_->hasReference() && (player_.frameStepInProgress() || !player_.pauseTarget()))
+        if (player_.frameStepInProgress() || (captures_->hasReference() && !player_.pauseTarget()))
             updateComparisonAction();
     });
     connect(&player_, &Player::positionChanged, this, [this] {
-        if (captures_->hasReference() && player_.paused()) updateComparisonAction();
+        if (player_.paused()) updateComparisonAction();
     });
     connect(&player_, &Player::requestFinished, this, [this] {
-        if (captures_->hasReference() && player_.frameStepInProgress())
+        if (player_.frameStepInProgress())
             QMetaObject::invokeMethod(this, &MediaControls::updateComparisonAction, Qt::QueuedConnection);
     });
     connect(&video_, &VideoWidget::zoomSelectionChanged, this, &MediaControls::updateComparisonAction);
@@ -242,7 +242,9 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(&video_, &VideoWidget::viewChanged, this, &MediaControls::updateFramingActions);
     connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
         if (captures_->canCaptureViewport() != captureReady_) updateVideoActions();
-        else if (captures_->hasReference() && player_.paused()) updateComparisonAction();
+        else if ((captures_->hasReference() && player_.paused())
+                 || (captureReady_ && !actions_.get(PlayerActions::PinReferenceFrame)->isEnabled()))
+            updateComparisonAction();
     });
     using Id = PlayerActions::Id;
     audioTracks_ = &menus.audioTracks;
@@ -420,13 +422,13 @@ void MediaControls::updateFramingActions()
     toggle->setEnabled(captures_->hasReference() && !video_.fullViewPreviewActive());
     toggle->setChecked(showing);
     toggle->setText(showing ? tr("Return to Current View") : tr("Show Reference Frame"));
-    actions_.get(PlayerActions::PinReferenceFrame)->setEnabled(captures_->canPinReference());
     actions_.get(PlayerActions::ClearReferenceFrame)->setEnabled(captures_->hasReference());
     updateComparisonAction();
 }
 
 void MediaControls::updateComparisonAction()
 {
+    actions_.get(PlayerActions::PinReferenceFrame)->setEnabled(captures_->canPinReference());
     auto *compare = actions_.get(PlayerActions::CompareFrames);
     compare->setEnabled(captures_->comparing() || captures_->canCompare());
     compare->setChecked(captures_->comparing());
@@ -435,13 +437,16 @@ void MediaControls::updateComparisonAction()
 void MediaControls::updateReferenceDisplay()
 {
     if (const auto *reference = captures_->shownReference()) {
+        surface_.dismissOsd("reference");
         const auto time = PlaybackDialogs::timestamp(reference->position);
         if (captures_->comparing()) {
+            const auto current = PlaybackDialogs::timestamp(player_.position());
             surface_.setReferenceFrame(reference->image,
-                tr("Left · Reference %1     Right · Current %2").arg(time, PlaybackDialogs::timestamp(player_.position())),
-                captures_->comparisonColumn());
+                tr("Left · Reference %1     Right · Current %2").arg(time, current),
+                captures_->comparisonColumn(), tr("L %1   R %2").arg(time, current));
         } else {
-            surface_.setReferenceFrame(reference->image, tr("Viewing reference frame · %1").arg(time));
+            surface_.setReferenceFrame(reference->image, tr("Viewing reference frame · %1").arg(time), -1,
+                                       tr("Reference %1").arg(time));
         }
     } else {
         surface_.setReferenceFrame({}, {});

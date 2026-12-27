@@ -31,14 +31,19 @@
 
 namespace {
 using Id = PlayerActions::Id;
-constexpr struct {
+struct Command {
     Id id;
     const char *command, *button, *en, *zh;
-} views[] = {
+};
+constexpr Command views[] = {
     {Id::SaveView1, "view.save1", "controlSaveView1", "Save to View 1", "存入取景 1"},
     {Id::RecallView1, "view.recall1", "controlRecallView1", "Go to View 1", "转到取景 1"},
     {Id::SaveView2, "view.save2", "controlSaveView2", "Save to View 2", "存入取景 2"},
     {Id::RecallView2, "view.recall2", "controlRecallView2", "Go to View 2", "转到取景 2"}
+};
+constexpr Command inspection[] = {
+    {Id::ActualPixels, "view.actualPixels", "controlActualPixels", "Actual Pixels", "实际像素"},
+    {Id::CompareFrames, "view.compareFrames", "controlCompareFrames", "Slide to Compare", "滑动对照"}
 };
 
 void require(bool ok, const char *message)
@@ -135,6 +140,21 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
     press(views[2]);
     checkButtons(true);
     grab(controls, "navigation");
+    for (const auto &command : inspection) {
+        auto *action = actions.get(command.id);
+        auto *button = controls.findChild<QToolButton *>(command.button);
+        require(button && button->isVisible() && button->defaultAction() == action && !button->icon().isNull()
+            && button->accessibleName() == text(command.en, command.zh)
+            && !button->accessibleDescription().isEmpty() && button->accessibleDescription() == action->toolTip(),
+            "inspection buttons have the translated command, icon and tooltip");
+    }
+    press(inspection[0]);
+    require(video.framing().picture.size() == video.framing().displaySize, "F7 shows native detail");
+    controls.findChild<QToolButton *>("controlPinReferenceFrame")->click();
+    require(actions.get(Id::CompareFrames)->isEnabled(), "a pin enables keyboard comparison");
+    actions.get(Id::FrameForward)->trigger();
+    require(QTest::qWaitFor([&] { return actions.get(Id::CompareFrames)->isEnabled()
+        && !pad->preview().isNull(); }), "the next paused frame and navigation image are ready");
     QSet<QWidget *> visited;
     for (int i = 0; i < 50; ++i) {
         auto *focus = QApplication::focusWidget();
@@ -153,6 +173,21 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
     require(map->hasFocus() && map->isChecked() && pad->navigation(), "Down returns from Pan to Map");
     for (const auto &view : views)
         require(visited.contains(controls.findChild<QToolButton *>(view.button)), "each view command is reachable by Tab");
+    for (const auto &command : inspection)
+        require(visited.contains(controls.findChild<QToolButton *>(command.button)), "inspection is reachable by Tab");
+    press(inspection[1]);
+    auto *divider = video.window()->findChild<QWidget *>("comparisonDivider");
+    auto *notice = video.window()->findChild<QLabel *>("referenceFrameNotice");
+    require(divider && divider->isVisible() && divider->accessibleName() == text("Comparison divider", "对照分隔线")
+        && divider->accessibleDescription().contains(text("arrow keys", "左右方向键"))
+        && notice && notice->isVisible() && notice->text().contains(text("Left · Reference", "左侧 · 参考帧"))
+        && notice->text().contains(text("Right · Current", "右侧 · 当前帧"))
+        && notice->text().contains("00:00:01.000") && notice->text().contains("00:00:01.040")
+        && video.geometry().contains(notice->geometry()) && pad->preview().isNull(),
+        "translated divider instructions and frame times fit over the video");
+    grab(controls, "inspection");
+    grab(*video.window(), "comparison");
+    actions.get(Id::ClearReferenceFrame)->trigger();
     QTest::keyClick(QApplication::focusWidget(), Qt::Key_F7);
     require(QTest::qWaitFor([&] { return !controls.isVisible() && video.hasFocus(); }), "F7 restores video focus after map use");
 }
@@ -201,6 +236,17 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     grab(*menu, "menu");
     auto *picture = menu->findChild<QMenu *>("pictureMenu");
     require(picture && picture->title() == text("Picture", "画面"), "translated Picture menu");
+    auto *reference = picture->findChild<QMenu *>("referenceFrameMenu");
+    require(reference && reference->title() == text("Reference Frame", "参考帧"), "translated Reference Frame menu");
+    for (const auto &command : inspection) {
+        auto *action = ui.actions.get(command.id);
+        auto *parent = command.id == Id::ActualPixels ? picture : reference;
+        require(parent->actions().contains(action) && action->objectName() == command.command
+            && action->text() == text(command.en, command.zh) && action->shortcuts().isEmpty()
+            && action->statusTip().contains(command.id == Id::ActualPixels
+                ? text("screen pixel", "屏幕物理像素") : text("divider", "分隔线")),
+            "translated inspection action in its picture submenu with a stable ID and no default key");
+    }
     for (const auto &view : views) {
         auto *action = ui.actions.get(view.id);
         require(picture->actions().contains(action) && action->objectName() == view.command
@@ -216,18 +262,20 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         auto *hint = help.findChild<QLabel *>("shortcutsExplanation");
         require(hint && hint->text().contains(text("save two views", "两处取景"))
             && hint->text().contains(text("drag the box", "拖动取景框"))
+            && hint->text().contains(text("Actual Pixels", "实际像素"))
+            && hint->text().contains(text("Slide to Compare", "滑动对照"))
             && hint->height() >= hint->heightForWidth(hint->width())
             && help.screen()->availableGeometry().contains(help.frameGeometry()),
             "F1 fits and explains both saved views and map navigation");
         for (const auto id : {Id::ZoomToSelection, Id::UndoSelection, Id::SaveView1, Id::RecallView1,
-                              Id::SaveView2, Id::RecallView2}) {
+                              Id::SaveView2, Id::RecallView2, Id::ActualPixels, Id::CompareFrames}) {
             require(table->item(id, 0)->text() == ui.actions.get(id)->text()
                 && table->item(id, 1)->text() == text("Unassigned", "未分配")
                 && table->item(id, 2)->text() == text("Video Area", "观看")
                 && table->item(id, 3)->text() == text("No", "否"), "viewing shortcuts start unassigned without repeat");
         }
         grab(help, "shortcuts");
-        table->scrollToItem(table->item(Id::RecallView2, 0));
+        table->scrollToItem(table->item(Id::CompareFrames, 0));
         grab(help, "framing-shortcuts");
     });
     focus();
@@ -272,6 +320,10 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         toggle->text() == text("Pause", "暂停"); }), "playing action");
     player.setPaused(true);
     require(QTest::qWaitFor([&] { return player.paused() && toggle->text() == text("Play", "播放"); }), "paused action");
+    player.seek(1);
+    require(QTest::qWaitFor([&] {
+        return !player.seekInProgress() && player.position() == 1 && ui.actions.get(Id::PinReferenceFrame)->isEnabled();
+    }), "known first frame for the translated comparison");
     focus();
     QTest::keyClick(&ui.video, Qt::Key_F7);
     require(QTest::qWaitFor([&] { return controls->isActiveWindow() && ui.actions.get(Id::SaveView1)->isEnabled(); }),
@@ -296,13 +348,15 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
             if (i == int(SettingsPage::Shortcuts)) {
                 auto *table = settings->findChild<QTableWidget *>("shortcutTable");
                 require(table && table->rowCount() == Id::Count, "all shortcuts are listed in settings");
-                for (const auto &view : views) {
+                const auto checkRow = [&](const Command &view) {
                     const auto *item = table->item(view.id, 1);
                     require(item->data(Qt::UserRole) == view.command && item->text() == text(view.en, view.zh)
                         && table->item(view.id, 0)->text() == text("Picture", "画面")
                         && table->item(view.id, 2)->text().isEmpty(), "matching Picture command and empty binding");
-                }
-                table->scrollToItem(table->item(Id::RecallView2, 0));
+                };
+                for (const auto &view : views) checkRow(view);
+                for (const auto &command : inspection) checkRow(command);
+                table->scrollToItem(table->item(Id::CompareFrames, 0));
                 grab(dialog, "bindings");
             }
             auto *item = tree->currentItem();
@@ -327,6 +381,7 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
 
 int main(int argc, char **argv)
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     QApplication app(argc, argv);
     SettingsStore::setApplicationIdentity();
     const auto args = app.arguments();

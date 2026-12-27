@@ -552,8 +552,16 @@ Skip outro  %1 – %2</source>
         <translation>左侧 · 参考帧 %1     右侧 · 当前帧 %2</translation>
     </message>
     <message>
+        <source>L %1   R %2</source>
+        <translation>左 %1   右 %2</translation>
+    </message>
+    <message>
         <source>Viewing reference frame · %1</source>
         <translation>正在查看参考帧 · %1</translation>
+    </message>
+    <message>
+        <source>Reference %1</source>
+        <translation>参考帧 %1</translation>
     </message>
     <message>
         <source>Load External Subtitles</source>
@@ -880,6 +888,10 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <message>
         <source>Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view.</source>
         <translation>选择「框选放大」后，在视频区拖出选框。按 Esc 取消，选择「撤销取景」回到框选前。</translation>
+    </message>
+    <message>
+        <source>Actual Pixels keeps the window size. Pause, pin a frame, then step to another frame and choose Slide to Compare. Drag the divider or focus it and press Left or Right to move one pixel.</source>
+        <translation>「实际像素」保持窗口大小。暂停后固定一帧，逐帧切到另一帧，选择「滑动对照」。可以拖动分隔线，或点选分隔线后按左右键逐像素移动。</translation>
     </message>
     <message>
         <source>Action</source>

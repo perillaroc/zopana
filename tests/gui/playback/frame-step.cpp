@@ -4,6 +4,7 @@
 #include "ui/actions/playeractions.h"
 #include "app/sessioncontroller.h"
 #include "ui/dialogs/settingsdialog.h"
+#include "ui/playlist/playlisthost.h"
 #include "ui/window/videosurface.h"
 #include "video/videowidget.h"
 #include "navigationprobe.h"
@@ -40,6 +41,7 @@
 #include <QtConcurrentRun>
 #include <QTimer>
 #include <QToolButton>
+#include <QWheelEvent>
 #include <mpv/stream_cb.h>
 
 #include <algorithm>
@@ -645,9 +647,11 @@ struct Probe
         check(toggle->isEnabled() && captures->hasReference(), "comparison becomes available on a paused frame");
         const auto revision = video->bufferRevision();
         actions->get(Id::FrameForward)->trigger();
-        check(!captures->canCompare() && !toggle->isEnabled(), "no comparison while the forward step is pending");
+        check(!captures->canCompare() && !toggle->isEnabled() && !pin->isEnabled() && !captures->pinReference(),
+              "a pending forward step cannot compare or replace the reference with stale pixels");
         at(1.04, "advance to the adjacent B frame");
-        check(until([&] { return video->bufferRevision() > revision && toggle->isEnabled() && captures->canCompare(); }),
+        check(until([&] { return video->bufferRevision() > revision && pin->isEnabled()
+            && toggle->isEnabled() && captures->canCompare(); }),
               "the new buffer and clock are both ready");
         QTest::qWait(180);
         const auto b = stable();
@@ -812,7 +816,13 @@ struct Probe
         };
         activate(main);
         pinAndEnter();
-        player.setPaused(false);
+        const QPoint start(76, 120), end(120, 150);
+        const auto initial = video->framing();
+        QTest::mouseClick(video, Qt::LeftButton, Qt::NoModifier, start);
+        check(captures->comparing() && video->framing() == initial && player.paused(),
+              "a click outside the divider leaves the comparison unchanged");
+        QTest::mouseDClick(video, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, start);
         check(!captures->comparing() && !toggle->isEnabled() && captures->hasReference()
             && until([&] { return !player.paused() && player.position() > 1.12; }), "playing closes the divider but keeps A");
         player.setPaused(true);
@@ -831,12 +841,23 @@ struct Probe
         enter();
         QSignalSpy invalidated(captures, &CaptureService::referenceInvalidated);
         actions->get(Id::FeatureMode)->trigger();
-        const QPoint start(76, 120), end(120, 150);
         QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, start);
         QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
         check(cleared() && invalidated.size() == 1, "an off-divider picture drag clears the old frame exactly once");
         pinAndEnter();
         actions->get(Id::StandardMode)->trigger();
+        QSignalSpy volume(video, &VideoWidget::volumeStepsRequested);
+        QWheelEvent wheel(start, video->mapToGlobal(start), {}, {0, -120}, Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QApplication::sendEvent(video, &wheel);
+        check(volume.size() == 1 && captures->comparing(), "the regular mouse wheel still changes volume");
+        QSignalSpy windowMoves(video, &VideoWidget::windowMoveRequested);
+        QTest::mousePress(video, Qt::LeftButton, Qt::NoModifier, start);
+        QMouseEvent move(QEvent::MouseMove, end, video->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(video, &move);
+        QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, end);
+        check(windowMoves.size() == 1 && captures->comparing() && invalidated.size() == 1,
+              "a plain drag in regular mode moves the window without altering the view");
         QTest::mousePress(video, Qt::LeftButton, Qt::ControlModifier, start);
         QTest::mouseRelease(video, Qt::LeftButton, Qt::ControlModifier, end);
         check(cleared() && invalidated.size() == 2, "Ctrl-drag still pans in standard mode");
@@ -857,6 +878,31 @@ struct Probe
         actions->get(Id::Fullscreen)->trigger();
         check(until([&] { return !main.isFullScreen() && cleared() && !swaps.isEmpty(); }),
               "restoring the window drops the fullscreen reference");
+        const auto normalSize = main.size();
+        main.resize(260, 230);
+        check(until([&] { return video->width() == 260; }), "narrow comparison window");
+        pinAndEnter();
+        auto *notice = main.findChild<QLabel *>("referenceFrameNotice");
+        check(video->geometry().contains(notice->geometry()) && notice->text().count("00:00:01.040") == 2
+            && notice->accessibleName().contains(QStringLiteral("参考帧"))
+            && !main.findChild<QLabel *>("playerOsd")->isVisible()
+            && main.grab().save(evidence.filePath("narrow-comparison.png")),
+            "small windows retain both timestamps and full accessible labels");
+        main.resize(normalSize);
+        check(until([&] { return cleared() && video->width() == normalSize.width(); }), "restore the inspection window");
+        auto &host = main.sessionUi().host;
+        host.setDetached(false);
+        pinAndEnter();
+        host.setVisible(true, false);
+        check(until([&] { return !host.overlayVisible() && video->width() < normalSize.width() && cleared(); }),
+              "docking the playlist invalidates a different physical viewport");
+        actions->get(Id::ActualPixels)->trigger();
+        check(video->framing().picture.size() == video->framing().displaySize,
+              "actual size uses the remaining area beside the playlist");
+        pinAndEnter();
+        host.setVisible(false);
+        check(until([&] { return cleared() && video->width() == normalSize.width(); }),
+              "closing the dock clears the old projection");
         pinAndEnter();
         pendingComparisonCapture(*captures);
         check(cleared(), "the old layer stays empty after the delayed capture and rotation");
