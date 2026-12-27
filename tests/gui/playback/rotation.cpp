@@ -178,11 +178,18 @@ public:
             pixelRulers();
             return;
         }
+        if (qApp->arguments().value(4) == "--stalled-open") {
+            delayedFirstFrame();
+            supersededDropCheck();
+            return;
+        }
         compactWindow();
         standardDrag();
         const Sample grid{"grid.mp4",{960,540}}, sar{"sar.mp4",{960,540}}, rotated{"sar-90.mp4",{960,540},90};
         const Sample square{"square.mp4",{722,722}}, wide{"wide-1080.mp4",{1920,1080}};
         const Sample portrait{"portrait.mp4",{540,960}};
+        delayedFirstFrame();
+        supersededDropCheck();
         keepWindowSize(wide, rotated);
         autoRotation(grid, rotated, square);
         pixelRulers();
@@ -244,6 +251,16 @@ private:
     }
 
     QImage frame() const { return video_->grabFramebuffer().convertToFormat(QImage::Format_RGB32); }
+
+    QString displayedCorners() const
+    {
+        // Read the painted FBO without invoking paintGL again.
+        QImage image(video_->size() * video_->devicePixelRatioF(), QImage::Format_RGBA8888);
+        video_->makeCurrent();
+        video_->context()->functions()->glReadPixels(0, 0, image.width(), image.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
+        video_->doneCurrent();
+        return corners(image.flipped(Qt::Vertical));
+    }
 
     QAction *action(PlayerActions::Id id) const { return window_.findChild<PlayerActions *>()->get(id); }
 
@@ -389,12 +406,7 @@ private:
             bool firstReady = false;
             const auto connection = QObject::connect(video_, &QOpenGLWidget::frameSwapped, &window_, [&] {
                 if (!firstCorners.isEmpty()) return;
-                // Read the painted FBO without invoking paintGL again.
-                QImage image(video_->size() * video_->devicePixelRatioF(), QImage::Format_RGBA8888);
-                video_->makeCurrent();
-                video_->context()->functions()->glReadPixels(0, 0, image.width(), image.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
-                video_->doneCurrent();
-                firstCorners = corners(image.flipped(Qt::Vertical));
+                firstCorners = displayedCorners();
                 firstReady = player_.videoTransformReady();
             });
             const auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
@@ -601,11 +613,34 @@ private:
                                  center.x(), center.y(), angle, image.width(), image.height(), viewport[2], viewport[3]);
                 }
                 require(exact, "both one-pixel rulers retain their positions and phase in the source and framebuffer");
-                action(PlayerActions::SaveView1)->trigger();
+                const auto revision = video_->bufferRevision();
+                auto *saveView = action(PlayerActions::SaveView1);
+                auto *recall = action(PlayerActions::RecallView1);
+                const bool saveEnabled = saveView->isEnabled();
+                const bool canSave = video_->canUseSavedViews();
+                saveView->trigger();
                 pixels->trigger();
                 video_->resetView();
-                action(PlayerActions::RecallView1)->trigger();
-                require(video_->framing() == view && frame() == image, "saved pixel view restores the same physical columns");
+                const bool recallEnabled = recall->isEnabled();
+                const bool canRecall = video_->canUseSavedViews();
+                recall->trigger();
+                const auto recalled = video_->framing();
+                const auto restored = frame();
+                if (recalled != view || restored != image) {
+                    const auto encode = [](const VideoWidget::Framing &v) {
+                        return QJsonObject{{"viewport", dimensions(v.viewportPixels)}, {"display", dimensions(v.displaySize)},
+                                           {"picture", rectangle(v.picture)}, {"scale", v.scale}, {"rotation", v.rotation}};
+                    };
+                    record("pixelRecallFailure", {{"angle", angle}, {"center", QJsonArray{center.x(), center.y()}},
+                        {"saveEnabled", saveEnabled}, {"recallEnabled", recallEnabled},
+                        {"canSave", canSave}, {"canRecall", canRecall},
+                        {"before", encode(view)}, {"after", encode(recalled)},
+                        {"revision", qint64(revision)}, {"restoredRevision", qint64(video_->bufferRevision())},
+                        {"samePixels", restored == image}, {"sameView", recalled == view},
+                        {"savedBefore", image.save(output_.filePath(path + "before-recall.png"))},
+                        {"savedAfter", restored.save(output_.filePath(path + "after-recall.png"))}});
+                }
+                require(recalled == view && restored == image, "saved pixel view restores the same physical columns");
                 record("pixelRulers", {{"angle",angle},{"focusX",center.x()},{"focusY",center.y()},
                     {"viewportDip",dimensions(size)},{"viewportPx",dimensions(image.size())},
                     {"display",dimensions(display_)},{"texture",dimensions(video_->renderedBufferSize())},
@@ -876,6 +911,96 @@ private:
         const auto fromHeight = double(picture.height())*display_.width()/display_.height();
         require(std::min(std::abs(fromWidth-picture.height()),std::abs(fromHeight-picture.width()))<=2,
             "sizing preserves the effective display aspect ratio");
+    }
+
+    void delayedFirstFrame()
+    {
+        // Audio leaves no previous video update for the widget to consume.
+        player_.openFile(fixtures_.filePath("audio.m4a"), 42);
+        require(until([&] { return player_.canSeek() && player_.paused() && player_.path().endsWith("audio.m4a"); })
+                && !video_->canCapture(), "start from a paused audio-only item");
+        const auto previous = player_.playbackIdentity();
+        const auto revision = video_->bufferRevision();
+        const auto path = fixtures_.filePath("sar-90.mp4");
+        const auto previousVersion = player_.videoTransformVersion();
+        (void)events();
+        int loads = 0, seeks = 0, dropChecks = 0;
+        QElapsedTimer released;
+        qint64 heldMs = 0, firstUs = -1;
+        bool restarted = false;
+        qint64 startedEntry = 0, dropped = -1;
+        const auto commands = QObject::connect(&player_, &Player::requestSubmitted, &window_,
+            [&](quint64, quint64, quint64, const QString &op) {
+                if (op == "get frame-drop-count") ++dropChecks;
+                if (op.startsWith("seek ")) ++seeks;
+                if (!op.startsWith("loadfile ") || ++loads != 1) return;
+                // Hold the GUI only. The second client observes the new file
+                // without draining any events from the application client.
+                QElapsedTimer timer;
+                timer.start();
+                while (!restarted && timer.elapsed() < 8000) {
+                    const auto *event = mpv_wait_event(observer_.get(), .1);
+                    if (event->event_id == MPV_EVENT_START_FILE)
+                        startedEntry = static_cast<mpv_event_start_file *>(event->data)->playlist_entry_id;
+                    if (startedEntry && event->event_id == MPV_EVENT_PLAYBACK_RESTART) restarted = true;
+                }
+                QTest::qSleep(800);
+                const auto value = property("frame-drop-count");
+                if (value.isValid()) dropped = value.toLongLong();
+                heldMs = timer.elapsed();
+                released.start();
+            });
+        const auto disconnect = qScopeGuard([&] { QObject::disconnect(commands); });
+        QString first;
+        const auto swapped = QObject::connect(video_, &QOpenGLWidget::frameSwapped, &window_, [&] {
+            if (!first.isEmpty() || !player_.videoTransformReady()
+                || !video_->canCaptureTransform(player_.videoTransformVersion())) return;
+            if (released.isValid()) firstUs = released.nsecsElapsed() / 1000;
+            first = displayedCorners();
+            if (first.isEmpty()) first = "empty";
+        });
+        const auto stopWatching = qScopeGuard([&] { QObject::disconnect(swapped); });
+        player_.openFile(path, 43);
+        const bool shown = until([&] { return !first.isEmpty(); });
+        const auto current = player_.playbackIdentity();
+        record("stalledOpen", {{"restarted", restarted}, {"drops", dropped}, {"first", first},
+            {"loads", loads}, {"seeks", seeks}, {"dropChecks", dropChecks}, {"heldMs", heldMs},
+            {"firstUs", firstUs}, {"paused", player_.paused()}, {"position", player_.position()},
+            {"generation", qint64(current.generation)}, {"epoch", qint64(current.renderEpoch)},
+            {"entry", current.entry}, {"started", startedEntry}, {"revisionChanged", video_->bufferRevision() != revision}});
+        require(restarted && dropped > 0, "the new paused file exceeds its first render deadline");
+        require(shown && firstUs >= 0 && first == cornerOrders[1] && video_->bufferRevision() != revision
+                && current.entry == startedEntry && current.entry != previous.entry
+                && current.generation != previous.generation && current.renderEpoch == previous.renderEpoch
+                && !video_->canCaptureTransform(previousVersion)
+                && current.itemId == 43 && player_.path() == path && player_.paused() && std::abs(player_.position()) < .05
+                && loads == 1 && !seeks, "the first confirmed frame belongs to the new file without seeking or reloading");
+    }
+
+    void supersededDropCheck()
+    {
+        // Submit a second check on the known dropped frame. Change files
+        // before the event loop can deliver its successful reply.
+        const auto previous = player_.videoTransformVersion();
+        QSignalSpy submitted(&player_, &Player::requestSubmitted);
+        QSignalSpy replies(&player_, &Player::requestFinished);
+        QSignalSpy dropped(&player_, &Player::firstFrameDropped);
+        player_.checkFirstFrameDrop(previous);
+        require(submitted.size() == 1 && submitted.first()[3].toString() == "get frame-drop-count",
+                "queue a drop check for the old presentation");
+        const auto request = submitted.first()[0].toULongLong();
+        player_.openFile(fixtures_.filePath("grid.mp4"), 44);
+        const bool ready = until([&] {
+            if (player_.itemId() != 44 || !player_.paused() || !player_.videoTransformReady()
+                || !video_->canCaptureTransform(player_.videoTransformVersion())) return false;
+            for (const auto &reply : replies)
+                if (reply[0].toULongLong() == request) return !reply[1].toBool() && reply[2].toBool();
+            return false;
+        });
+        for (const auto &event : dropped)
+            require(event[0].toULongLong() != previous, "no redraw requested for the obsolete presentation");
+        require(ready && !video_->canCaptureTransform(previous) && displayedCorners() == cornerOrders[0],
+                "a late drop count cannot restore the previous picture");
     }
 
     void keepWindowSize(const Sample &wide, const Sample &rotated)

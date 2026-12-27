@@ -40,6 +40,7 @@ public:
     void setInputMode(InputMode mode);
     void setVideoSize(QSize displaySize, int rotation = 0);
     void setVideoTransform(std::optional<quint64> version);
+    void redrawDroppedFrame(quint64 version);
     void restoreView(double scale, QPointF focus);
     void setControlGestureActive(bool active);
     bool canUseSavedViews() const;
@@ -78,6 +79,7 @@ public:
 
 signals:
     void rendererReadyChanged(bool ready);
+    void firstFrameMissing(quint64 version);
     void fitOnlyChanged(bool fitOnly);
     void volumeStepsRequested(double steps);
     void playbackToggleRequested();
@@ -129,6 +131,7 @@ private:
     QOpenGLContext *ownerContext_ = nullptr;
     QMetaObject::Connection destructionConnection_;
     bool hasFrame_ = false;
+    bool checkedFirstFrame_ = false;
     std::unique_ptr<QOpenGLFramebufferObject> videoBuffer_;
     QSize bufferForSize_;
     bool bufferHasFrame_ = false;

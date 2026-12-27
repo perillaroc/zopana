@@ -97,9 +97,24 @@ void VideoWidget::setVideoTransform(std::optional<quint64> version)
     if (videoTransform_ == version) return;
     setSelectingZoom(false);
     videoTransform_ = version;
+    checkedFirstFrame_ = false;
     paintedTransform_.reset();
     if (version) bufferHasFrame_ = false;
     cancelFullViewPreview();
+    update();
+}
+
+void VideoWidget::redrawDroppedFrame(quint64 version)
+{
+    if (!renderer_ || hasFrame_ || videoTransform_ != version) return;
+    if (!view_.valid()) {
+        checkedFirstFrame_ = false;
+        return;
+    }
+    // libmpv promoted the missed frame to its current frame. A redraw
+    // can now fetch it even though there is no longer an update flag.
+    hasFrame_ = true;
+    bufferHasFrame_ = false;
     update();
 }
 
@@ -587,6 +602,7 @@ void VideoWidget::customEvent(QEvent *event)
     }
     // If rendering timed out before this event was delivered, libmpv may
     // already have promoted the pending frame and cleared the update flag.
+    checkedFirstFrame_ = false;
     bufferHasFrame_ = false;
     if (isVisible() && !window()->isMinimized()) {
         update();
@@ -687,6 +703,10 @@ void VideoWidget::paintGL()
     if (newFrame)
         hasFrame_ = true;
     if (!hasFrame_ || !view_.valid()) {
+        if (!hasFrame_ && renderer_ && videoTransform_ && view_.valid() && !checkedFirstFrame_) {
+            checkedFirstFrame_ = true;
+            emit firstFrameMissing(*videoTransform_);
+        }
         if (newFrame)
             skipFrame();
         // libmpv can change GL bindings during reconfiguration even when skipping a frame.

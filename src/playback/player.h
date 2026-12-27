@@ -33,6 +33,7 @@ public:
     mpv_handle *handle() const { return handle_; }
     const QString &runtimeVersion() const { return runtimeVersion_; }
     void setRendererReady(bool ready);
+    void checkFirstFrameDrop(quint64 version);
     void setInteractiveResize(bool active);
     void openFile(const QString &path, quint64 itemId = 0, const QStringList &subtitles = {}, bool automatic = false,
                   QSize previousVideoSize = {});
@@ -138,6 +139,7 @@ signals:
     void subtitleLoaded(const QString &path);
     void videoSizeChanged(QSize size);
     void videoTransformChanged();
+    void firstFrameDropped(quint64 version);
     void commandError(const QString &message);
     void startPlaybackRequested();
     void startPositionResolved(const Player::PlaybackIdentity &playback, Player::StartPosition reason, bool succeeded);
@@ -150,7 +152,8 @@ private:
     void submitPendingLoad();
     enum class Command { Load, Seek, Pause, Volume, Mute, Stop, Subtitle, ResetLoop,
                          Property, FramePause, Frame, BackStepPause, ReadBackStepPause, Screenshot, RestoreProperty,
-                         RestoreSubtitle, RestoreSeek, ReadProperty, ReadSeekPosition, ReadFramePosition, FinishOutro };
+                         RestoreSubtitle, RestoreSeek, ReadProperty, ReadSeekPosition, ReadFramePosition,
+                         ReadFrameDrops, FinishOutro };
     struct Request {
         Command command;
         uint64_t generation, epoch;

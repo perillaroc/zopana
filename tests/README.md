@@ -103,6 +103,8 @@ python tests/gui/run-background.py ctest $build -R '^gui\.(playback\.(rotation|r
 
 `gui.playback.rotation` 使用相同四档缩放。每档在横片、竖片、非方形像素、旋转元数据、正方形和三种外挂字幕下分别验证四个角度的框选、全图轮廓、释放和撤销。`results.json` 的 `selections` 记录逻辑选区投影误差换算成的物理像素数。`gui.interface.control_window` 在测试进程内模拟纹理缩小和全部分配失败，检查适窗降级与同尺寸恢复。`gui.playback.integration` 的 32 轮混合操作包含替换参考帧、框选、预览与撤销，保留每四轮的资源检查点。
 
+`gui.playback.rotation` 的 `stalledOpen` 用例从暂停的纯音频切到有旋转元数据的视频。在提交打开命令后暂缓 GUI 事件，用第二个 libmpv 客户端确认新条目已经开始并产生呈现丢帧。放行后从首次匹配交换直接读取四角像素，检查条目、旋转、暂停位置及命令数，不能靠重新打开或额外定位恢复。随后再发起一次检查，在回复前切到网格片，确认旧回复成功但已过期，不能触发旧画面重绘。测试程序的 `--stalled-open` 模式只运行这一项。报告中 `heldMs` 是故意阻塞的时长，`firstUs` 从放行算起，`dropChecks` 是应用异步查询丢帧数的次数。
+
 `gui.playback.integration` 还会读回每个文件的 `vd-lavc-threads`，分别检查首次打开、小视频重播、渲染恢复、换到 4K 和重播 4K。比较第 12 轮与第 32 轮暂停后的资源采样，进程私有内存增量上限为 32 MiB。若超限，保留 `stress.json` 的八组数据，并分别复测连续换片和单片取景。[重播解码规则](../docs/development/reference.md#replay-threads)
 
 合成素材共用工作区 `test-media/`。新工作区可在空目录依次生成下列四个素材库，已有库可直接复用。

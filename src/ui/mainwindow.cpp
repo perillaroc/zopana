@@ -303,6 +303,8 @@ void MainWindow::bindPlayback()
         updatePresentation();
     });
     connect(&player_, &Player::videoTransformChanged, this, &MainWindow::updateRotation);
+    connect(video_, &VideoWidget::firstFrameMissing, &player_, &Player::checkFirstFrameDrop, Qt::QueuedConnection);
+    connect(&player_, &Player::firstFrameDropped, video_, &VideoWidget::redrawDroppedFrame);
     connect(&player_, &Player::preferenceTargetChanged, this, [this] {
         if (state_ != Player::State::Loaded) updateRotation();
     });

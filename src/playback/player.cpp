@@ -679,6 +679,18 @@ void Player::handleReply(const mpv_event &event)
         }
         submitPendingLoad(); return;
     }
+    if (request.command == Command::ReadFrameDrops) {
+        if (current && event.error >= 0 && videoTransformReady()
+            && request.transformVersion == videoTransformVersion_) {
+            const auto *property = static_cast<mpv_event_property *>(event.data);
+            const auto *node = property && property->format == MPV_FORMAT_NODE
+                ? static_cast<mpv_node *>(property->data) : nullptr;
+            if (node && node->format == MPV_FORMAT_INT64 && node->u.int64 > 0)
+                emit firstFrameDropped(request.transformVersion);
+        }
+        submitPendingLoad();
+        return;
+    }
     if (request.command == Command::ReadBackStepPause) {
         if (current && event.reply_userdata == seekRequest_) {
             const auto *property = static_cast<mpv_event_property *>(event.data);
@@ -1170,11 +1182,17 @@ void Player::captureSource()
     if (!videoTransformReady()) return;
     const char *args[] = {"screenshot-raw","video","rgba",nullptr}; submitControl(Command::Screenshot,args,path_,position_);
 }
+void Player::checkFirstFrameDrop(quint64 version)
+{
+    if (closing_ || !videoTransformReady() || videoTransformVersion_ != version) return;
+    readProperty("frame-drop-count", Command::ReadFrameDrops);
+}
+
 bool Player::readProperty(const QString &name, Command command)
 {
     const quint64 id = nextRequest_++; const auto key = name.toUtf8();
     if (mpv_get_property_async(handle_,id,key.constData(),MPV_FORMAT_NODE) < 0) return false;
-    requests_.insert(id,{command,generation_,renderEpoch_,selectedEntry_,name,{}});
+    requests_.insert(id,{command,generation_,renderEpoch_,selectedEntry_,name,{},videoTransformVersion_});
     emit requestSubmitted(id,generation_,renderEpoch_,"get " + name);
     return true;
 }
