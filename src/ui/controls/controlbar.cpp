@@ -277,7 +277,7 @@ public:
     SeekButton(QAction *seek, QAction *skip)
         : skip_(skip)
     {
-        setDefaultAction(seek);
+        PlayerActions::bindButton(*this, seek);
         setContextMenuPolicy(Qt::PreventContextMenu);
         setMinimumSize(32, 32);
         setIconSize({16, 16});
@@ -401,7 +401,8 @@ ControlBar::ControlBar(PlayerActions &actions, QWidget *parent) : QWidget(parent
 QToolButton *ControlBar::button(QAction *action, const QString &name, QWidget *parent)
 {
     auto *result = new QToolButton(parent ? parent : this);
-    result->setDefaultAction(action); result->setObjectName(name); result->setMinimumSize(32, 32);
+    PlayerActions::bindButton(*result, action);
+    result->setObjectName(name); result->setMinimumSize(32, 32);
     result->setIconSize({16, 16}); result->setFocusPolicy(Qt::StrongFocus);
     connect(action, &QAction::changed, result, [result, action] {
         result->setAccessibleName(action->text()); result->setAccessibleDescription(action->toolTip());

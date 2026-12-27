@@ -115,7 +115,7 @@ QToolButton *actionButton(PlayerActions &actions, PlayerActions::Id id, const ch
 {
     auto *button = toolButton(name);
     auto *action = actions.get(id);
-    button->setDefaultAction(action);
+    PlayerActions::bindButton(*button, action);
     button->setToolButtonStyle(style);
     const auto syncAccessibility = [button, action] {
         button->setAccessibleName(action->text());

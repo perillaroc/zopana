@@ -1,5 +1,6 @@
 #include "videosurface.h"
 #include "referenceoverlay.h"
+#include "ui/actions/playeractions.h"
 #include "video/videowidget.h"
 
 #include <QAction>
@@ -147,7 +148,7 @@ void VideoSurface::setOpenAction(QAction *open)
     layout->setSpacing(6);
     auto *button = new QToolButton;
     button->setObjectName("emptyOpenButton");
-    button->setDefaultAction(open);
+    PlayerActions::bindButton(*button, open);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setIconSize({16, 16});
     button->setMinimumHeight(32);
@@ -203,7 +204,8 @@ bool VideoSurface::dismissOsd(const QString &kind)
 void VideoSurface::showCaptureSaved(const QString &path, QAction *openFolder)
 {
     showOsd("capture",tr("Saved: %1").arg(path),4000);
-    captureFolder_->setDefaultAction(openFolder); captureFolder_->setAccessibleName(openFolder->text());
+    PlayerActions::bindButton(*captureFolder_, openFolder);
+    captureFolder_->setAccessibleName(openFolder->text());
     captureFolder_->adjustSize(); captureFolder_->show(); raiseNotice(captureFolder_);
 }
 

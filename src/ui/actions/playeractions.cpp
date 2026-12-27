@@ -13,6 +13,7 @@
 #include <QMenu>
 #include <QScopedValueRollback>
 #include <QSet>
+#include <QToolButton>
 #include <QWidget>
 #include <algorithm>
 
@@ -383,6 +384,15 @@ PlayerActions::PlayerActions(QWidget &window, VideoWidget &video, QWidget &surfa
 QAction *PlayerActions::repeatModeAction(RepeatMode mode) const
 {
     return get(repeatActions[static_cast<size_t>(mode)]);
+}
+
+void PlayerActions::bindButton(QToolButton &button, QAction *action)
+{
+    // Qt 6.11 rebinds the default action on every ActionChanged. Leaving
+    // automatic menu detection on adds another changed connection each time.
+    // Our buttons with menus explicitly set their own popup mode afterwards.
+    button.setPopupMode(QToolButton::DelayedPopup);
+    button.setDefaultAction(action);
 }
 
 void PlayerActions::addMenuActions(QMenu &menu, std::initializer_list<Id> ids) const

@@ -218,7 +218,9 @@ PlaylistPanel::PlaylistPanel(PlaylistModel &model, PlayerActions &actions, QWidg
     auto *header = new QHBoxLayout(header_); header->setContentsMargins(0, 0, 0, 0);
     count_ = new QLabel; count_->setObjectName("playlistCount"); header->addWidget(count_, 1);
     auto makeButton = [&actions](PlayerActions::Id id, const QString &name, bool text = false) {
-        auto *button = new QToolButton; button->setDefaultAction(actions.get(id)); button->setObjectName(name);
+        auto *button = new QToolButton;
+        PlayerActions::bindButton(*button, actions.get(id));
+        button->setObjectName(name);
         button->setMinimumSize(32, 32); button->setFocusPolicy(Qt::StrongFocus);
         button->setIconSize({16, 16});
         if (text) button->setToolButtonStyle(Qt::ToolButtonTextOnly);

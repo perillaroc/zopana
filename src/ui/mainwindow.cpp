@@ -345,7 +345,7 @@ PlayerMenu *MainWindow::setupTopBar()
     auto actionButton = [this, makeButton](const QString &name, PlayerActions::Id id, Qt::ToolButtonStyle style) {
         auto *button = makeButton(name);
         auto *action = actions_->get(id);
-        button->setDefaultAction(action);
+        PlayerActions::bindButton(*button, action);
         button->setToolButtonStyle(style);
         const auto sync = [button, action] { button->setAccessibleName(action->text()); };
         connect(action, &QAction::changed, button, sync);

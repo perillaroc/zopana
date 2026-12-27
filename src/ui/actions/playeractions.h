@@ -15,6 +15,7 @@ class QAction;
 class QActionGroup;
 class QKeyEvent;
 class QMenu;
+class QToolButton;
 class QWidget;
 class VideoWidget;
 class PlayerMenu;
@@ -52,6 +53,7 @@ public:
               ActualPixels, CompareFrames, Count };
     PlayerActions(QWidget &window, VideoWidget &video, QWidget &surface);
     QAction *get(Id id) const { return actions_[id]; }
+    static void bindButton(QToolButton &button, QAction *action);
     QAction *repeatModeAction(RepeatMode mode) const;
     void addMenuActions(QMenu &menu, std::initializer_list<Id> ids) const;
     void addRepeatModeActions(QMenu &menu) const;

@@ -41,6 +41,17 @@
 #include <vector>
 
 namespace {
+// Form the protected member pointer in a derived class. The actual senders
+// remain the same QActions used by the menus and every toolbar.
+struct ActionProbe : QAction
+{
+    static int observers(const QAction &action)
+    {
+        const auto count = &ActionProbe::receivers;
+        return (action.*count)(SIGNAL(changed()));
+    }
+};
+
 bool until(const std::function<bool()> &condition, int timeout = 6000)
 {
     QElapsedTimer timer; timer.start();
@@ -284,6 +295,25 @@ public:
         check("one stable action per command", unique && repeat);
         check("legacy QShortcuts removed", window.findChildren<QShortcut *>().isEmpty());
         check("button uses shared action", widget<QToolButton>("playPauseButton")->defaultAction() == action("play.toggle"));
+        QJsonArray changed;
+        QSet<QAction *> tested;
+        for (auto *button : window.findChildren<QToolButton *>()) {
+            auto *command = button->defaultAction();
+            if (!command || !qobject_cast<PlayerActions *>(command->parent()) || tested.contains(command)) continue;
+            tested.insert(command);
+            const auto description = command->statusTip();
+            const auto mode = button->popupMode();
+            const int observers = ActionProbe::observers(*command);
+            command->setStatusTip(description + " (refresh)");
+            const bool updated = button->statusTip() == command->statusTip();
+            command->setStatusTip(description);
+            if (!updated || button->statusTip() != description || button->defaultAction() != command
+                || button->popupMode() != mode || ActionProbe::observers(*command) != observers)
+                changed.append(command->objectName());
+        }
+        check("refreshing shared actions keeps button connections stable",
+              tested.contains(action("play.toggle")) && changed.isEmpty(),
+              {{"actions", tested.size()}, {"changed", changed}});
         check("empty state disables media actions", !action("play.toggle")->isEnabled() && !action("view.reset")->isEnabled() && !widget<QSlider>("seekSlider")->isEnabled());
         auto *emptyOpen = widget<QToolButton>("emptyOpenButton");
         auto *mode = widget<QToolButton>("inputModeButton");
