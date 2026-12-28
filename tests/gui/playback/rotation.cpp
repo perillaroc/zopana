@@ -31,6 +31,7 @@
 #include <QScreen>
 #include <QScopeGuard>
 #include <QSemaphore>
+#include <QSet>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QTest>
@@ -989,9 +990,30 @@ private:
         qint64 heldMs = 0, firstUs = -1;
         bool restarted = false;
         qint64 startedEntry = 0, dropped = -1;
-        const auto commands = QObject::connect(&player_, &Player::requestSubmitted, &window_,
-            [&](quint64, quint64, quint64, const QString &op) {
-                if (op == "get frame-drop-count") ++dropChecks;
+        QJsonArray checks;
+        QSet<quint64> pending;
+        const auto report = [&](const char *event, quint64 version, quint64 id = 0) {
+            checks.append(QJsonObject{{"event", event}, {"version", qint64(version)}, {"request", qint64(id)},
+                {"us", released.isValid() ? released.nsecsElapsed() / 1000 : -1}, {"pending", pending.size()}});
+        };
+        // A new update or transform may ask again. Record individual lifetimes
+        // so that a second check can be distinguished from a lost reply.
+        QObject observer;
+        QObject::connect(video_, &VideoWidget::firstFrameMissing, &observer,
+                         [&](quint64 version) { report("missing", version); });
+        QObject::connect(&player_, &Player::firstFrameDropped, &observer,
+                         [&](quint64 version) { report("dropped", version); });
+        QObject::connect(&player_, &Player::requestFinished, &observer, [&](quint64 id, bool current, bool ok) {
+            if (pending.remove(id))
+                report(!current ? "obsolete" : ok ? "reply" : "error", player_.videoTransformVersion(), id);
+        });
+        QObject::connect(&player_, &Player::requestSubmitted, &observer,
+            [&](quint64 id, quint64, quint64, const QString &op) {
+                if (op == "get frame-drop-count") {
+                    ++dropChecks;
+                    pending.insert(id);
+                    report("query", player_.videoTransformVersion(), id);
+                }
                 if (op.startsWith("seek ")) ++seeks;
                 if (!op.startsWith("loadfile ") || ++loads != 1) return;
                 // Hold the GUI only. The second client observes the new file
@@ -1010,7 +1032,6 @@ private:
                 heldMs = timer.elapsed();
                 released.start();
             });
-        const auto disconnect = qScopeGuard([&] { QObject::disconnect(commands); });
         QString first;
         const auto swapped = QObject::connect(video_, &QOpenGLWidget::frameSwapped, &window_, [&] {
             if (!first.isEmpty() || !player_.videoTransformReady()
@@ -1022,13 +1043,16 @@ private:
         const auto stopWatching = qScopeGuard([&] { QObject::disconnect(swapped); });
         player_.openFile(path, 43);
         const bool shown = until([&] { return !first.isEmpty(); });
+        const bool drained = until([&] { return pending.isEmpty(); });
         const auto current = player_.playbackIdentity();
         record("stalledOpen", {{"restarted", restarted}, {"drops", dropped}, {"first", first},
             {"loads", loads}, {"seeks", seeks}, {"dropChecks", dropChecks}, {"heldMs", heldMs},
+            {"dropEvents", checks}, {"outstanding", pending.size()},
             {"firstUs", firstUs}, {"paused", player_.paused()}, {"position", player_.position()},
             {"generation", qint64(current.generation)}, {"epoch", qint64(current.renderEpoch)},
             {"entry", current.entry}, {"started", startedEntry}, {"revisionChanged", video_->bufferRevision() != revision}});
         require(restarted && dropped > 0, "the new paused file exceeds its first render deadline");
+        require(drained, "all submitted first-frame drop checks received a reply");
         require(shown && firstUs >= 0 && first == cornerOrders[1] && video_->bufferRevision() != revision
                 && current.entry == startedEntry && current.entry != previous.entry
                 && current.generation != previous.generation && current.renderEpoch == previous.renderEpoch
