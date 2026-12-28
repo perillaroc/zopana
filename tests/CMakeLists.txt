@@ -68,8 +68,10 @@ set_target_properties(zopana_wgl_memory PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTOR
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 test_program(zopana_playback_trace gui/benchmarks/playbacktrace.cpp
-    gui/benchmarks/switchmemory.cpp gui/benchmarks/switchlayers.cpp)
-target_link_libraries(zopana_playback_trace PRIVATE Dxgi Psapi)
+    gui/benchmarks/switchmemory.cpp gui/benchmarks/switchlayers.cpp
+    gui/benchmarks/decoderstudy.cpp gui/benchmarks/decoderseek.cpp
+    gui/benchmarks/decoderswitch.cpp gui/benchmarks/decoderimages.cpp)
+target_link_libraries(zopana_playback_trace PRIVATE Dxgi Pdh Psapi)
 set_target_properties(zopana_playback_trace PROPERTIES EXCLUDE_FROM_ALL TRUE)
 test_program(zopana_inspection_trace gui/benchmarks/inspection.cpp)
 target_link_libraries(zopana_inspection_trace PRIVATE Psapi)

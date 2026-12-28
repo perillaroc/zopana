@@ -8,15 +8,22 @@ param(
     [switch]$ReferenceImages,
     [switch]$Study,
     [string]$StudyMedia,
+    [ValidateSet('no','d3d11va-copy')][string]$StudyDecoder,
+    [string]$Revision,
+    [switch]$Cadence,
     [switch]$RenderTimeout,
     [switch]$SlowSettings
 )
 
 $ErrorActionPreference = 'Stop'
-if (([int]$Reference.IsPresent + [int]$ReferenceImages.IsPresent + [int]$Study.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
+if (([int]$Reference.IsPresent + [int]$ReferenceImages.IsPresent + [int]$Study.IsPresent + [int]$Cadence.IsPresent + [int]$RenderTimeout.IsPresent + [int]$SlowSettings.IsPresent) -gt 1) {
     throw 'Choose one focused frame-step mode.'
 }
+if ($StudyDecoder -and !$Revision) { throw 'Decoder studies require -Revision.' }
 if ($StudyMedia -and !$Study) { throw 'StudyMedia requires -Study.' }
+if (($StudyDecoder -and !$Study -and !$Cadence) -or ($Cadence -and !$StudyDecoder)) {
+    throw 'Choose -Study or -Cadence with a decoder request.'
+}
 $buildPath = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
 $exe = (Resolve-Path -LiteralPath "$buildPath/zopana_playback_frames.exe").Path
@@ -40,6 +47,7 @@ function Get-CompletedProbeChecks([string]$Path, [string]$Completion, [int]$Code
 
 $testsrc = @('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=25:d=9')
 $encode = @('-c:v', 'libx264', '-g', '150', '-bf', '2', '-sc_threshold', '0')
+if ($Cadence) { $encode += @('-fflags', '+bitexact', '-flags:v', '+bitexact', '-threads', '1') }
 New-Fixture @testsrc @encode "$runPath/cfr.mkv"
 New-Fixture @testsrc -vf "select='lt(t,3)+between(t,3,6)*not(mod(n,5))+gt(t,6)*not(mod(n,2))'" -fps_mode vfr @encode "$runPath/vfr.mkv"
 $marker = "drawbox=x=312:y=160:w=16:h=12:c=lime:t=fill:enable='eq(n,25)',drawbox=x=300:y=180:w=16:h=12:c=blue:t=fill:enable='eq(n,26)'"
@@ -51,7 +59,10 @@ $media = [ordered]@{ cfr = "$runPath/cfr.mkv"; vfr = "$runPath/vfr.mkv"; '4k' = 
 if ($StudyMedia) { $media['4k'] = (Resolve-Path -LiteralPath $StudyMedia).Path }
 if ($Study) {
     $files = $exe, "$buildPath/zopana.exe", "$buildPath/libmpv-2.dll", $media['4k']
-    & "$PSScriptRoot/../benchmarks/save-environment.ps1" -Build $buildPath -QtRoot $QtRoot -Reports $runPath -Paths $files
+    & "$PSScriptRoot/../benchmarks/save-environment.ps1" -Build $buildPath -QtRoot $QtRoot -Reports $runPath -Paths $files -Revision $Revision
+} elseif ($Cadence) {
+    $files = $exe, "$buildPath/zopana.exe", "$buildPath/libmpv-2.dll", $media['cfr'], $media['vfr']
+    & "$PSScriptRoot/../benchmarks/save-environment.ps1" -Build $buildPath -QtRoot $QtRoot -Reports $runPath -Paths $files -Revision $Revision
 }
 foreach ($name in $media.Keys) {
     & ffprobe -v error -select_streams v:0 -show_entries frame=best_effort_timestamp_time,key_frame -of json $media[$name] |
@@ -72,10 +83,13 @@ try {
     $probeArgs = @($fixtures, $runPath)
     if ($Reference) { $probeArgs += '--reference' }
     if ($ReferenceImages) { $probeArgs += '--reference-images' }
-    if ($Study) { $probeArgs += @('--study', $media['4k']) }
+    if ($Cadence) { $probeArgs += @('--cadence', $StudyDecoder) }
+    elseif ($StudyDecoder) { $probeArgs += @('--study-decoder', $StudyDecoder, $media['4k']) }
+    elseif ($Study) { $probeArgs += @('--study', $media['4k']) }
     if ($RenderTimeout) { $probeArgs += '--render-timeout' }
     if ($SlowSettings) { $probeArgs += '--slow-settings' }
     $completion = if ($Reference -or $ReferenceImages) { 'COMPLETE reference comparison' }
+        elseif ($StudyDecoder) { 'COMPLETE decoder study' }
         elseif ($RenderTimeout) { 'COMPLETE render timeout' }
         elseif ($SlowSettings) { 'COMPLETE slow settings' }
         # The unmodified baseline also runs -Study and emits this final assertion.
@@ -83,6 +97,9 @@ try {
         else { 'COMPLETE frame step' }
     & $exe @probeArgs 2>&1 | Out-File -LiteralPath $log -Encoding utf8
     $checks = Get-CompletedProbeChecks $log $completion $LASTEXITCODE
+    if ($StudyDecoder -and !(Test-Path -LiteralPath "$runPath/decoder.json" -PathType Leaf)) {
+        throw 'Missing decoder path evidence.'
+    }
     if ($Study) {
         $steps = Get-Content -LiteralPath "$runPath/4k-timings.json" -Raw | ConvertFrom-Json
         if ($steps.Count -ne 30) { throw 'Missing timing samples.' }

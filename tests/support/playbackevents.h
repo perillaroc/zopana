@@ -20,7 +20,7 @@ public:
     using Clock = std::function<qint64()>;
     using Sampler = std::function<QJsonObject()>;
 
-    enum class Mode { Timing, Details };
+    enum class Mode { Timing, Details, Decoder };
 
     PlaybackEvents(Player &player, Clock clock, Mode mode, Sampler sample = {})
         : client_(mpv_create_client(player.handle(), "playback_events"), &mpv_destroy),
@@ -28,8 +28,13 @@ public:
     {
         if (!client_ || (mode == Mode::Details && mpv_request_log_messages(client_.get(), "v") < 0))
             throw std::runtime_error("cannot observe loading events");
-        listener_ = std::jthread([this](std::stop_token stop) {
-            while (!stop.stop_requested()) observe(*mpv_wait_event(client_.get(), .05));
+        if (mode == Mode::Decoder
+            && (mpv_observe_property(client_.get(), 1, "hwdec-current", MPV_FORMAT_STRING) < 0
+                || mpv_request_log_messages(client_.get(), "warn") < 0))
+            throw std::runtime_error("cannot observe decoder changes");
+        listener_ = std::jthread([this, mode](std::stop_token stop) {
+            const double timeout = mode == Mode::Decoder ? -1 : .05;
+            while (!stop.stop_requested()) observe(*mpv_wait_event(client_.get(), timeout));
         });
     }
 
@@ -39,6 +44,8 @@ public:
         mpv_wakeup(client_.get());
         listener_.join();
     }
+
+    qint64 restartUs() const { return restartUs_.load(); }
 
     QJsonArray take()
     {
@@ -65,10 +72,18 @@ private:
         }
         case MPV_EVENT_NONE: // Worker liveness, even when no engine notification is pending.
         case MPV_EVENT_FILE_LOADED:
-        case MPV_EVENT_PLAYBACK_RESTART:
         case MPV_EVENT_VIDEO_RECONFIG:
         case MPV_EVENT_AUDIO_RECONFIG:
             break;
+        case MPV_EVENT_PLAYBACK_RESTART:
+            restartUs_ = time;
+            break;
+        case MPV_EVENT_PROPERTY_CHANGE: {
+            const auto *property = static_cast<mpv_event_property *>(event.data);
+            row["decoder"] = property->format == MPV_FORMAT_STRING && property->data
+                ? QString::fromUtf8(*static_cast<char **>(property->data)) : QString();
+            break;
+        }
         case MPV_EVENT_LOG_MESSAGE: {
             const auto *message = static_cast<mpv_event_log_message *>(event.data);
             row["module"] = message->prefix;
@@ -99,6 +114,7 @@ private:
     Sampler sample_;
     qint64 lastSample_ = -50000;
     std::atomic<bool> lost_ = false;
+    std::atomic<qint64> restartUs_ = 0;
     qint64 entry_ = -1;
     QMutex mutex_;
     QJsonArray events_;

@@ -17,14 +17,17 @@ def read_trace(folder, scenario):
     return rows
 
 
-def validate_loads(rows, plan):
+def validate_loads(rows, plan, *, interrupted=None):
     """Check the issued requests, actual loadfile and first matching swap for each planned load."""
     loads = [r for r in rows if r['kind'] == 'load']
     if not plan or len(loads) != len(plan):
         raise ValueError('missing or extra loads')
     generation = entry = request = transform = previous = 0
-    for load, (name, count) in zip(loads, plan):
-        generation += count
+    interrupted = interrupted or {}
+    if any(i <= 0 or i >= len(plan) or n not in (1, 2) for i, n in interrupted.items()):
+        raise ValueError('bad stop or non-video interval')
+    for i, (load, (name, count)) in enumerate(zip(loads, plan)):
+        generation += count + interrupted.get(i, 0)
         times = [previous, load['startUs'], load['submitUs'], load['loadedUs'], load['renderUs'],
                  load['swapUs'], load['us']]
         if (count not in (1, 2) or load['requests'] != count or load['submissions'] != 1
@@ -52,6 +55,7 @@ def decoder(requested, samples):
 
 def increment(before, after, field):
     if ((before['generation'], before['epoch']) != (after['generation'], after['epoch'])
+            or any(type(n) not in (int, float) or not math.isfinite(n) for n in (before[field], after[field]))
             or before[field] < 0 or after[field] < before[field]):
         raise ValueError(f'new interval required for {field}')
     return after[field] - before[field]

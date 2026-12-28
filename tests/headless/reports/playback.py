@@ -453,6 +453,470 @@ class PlaybackReports(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_timing([*trace[:-1], dict(trace[-1], beats=[offset + 999])], entries)
 
+    def test_decoder_pairing(self):
+        from decoder_review import HW, compare, distribution, schedule
+        plan = list(schedule())
+        self.assertEqual(plan[:6], [('no', 'no')] * 3 + [(HW, HW)] * 3)
+
+        def samples(delta):
+            result = []
+            for i, order in enumerate(plan):
+                v = [20 if k == 'no' else 20 + delta for k in order]
+                if i < 6:
+                    v[1] += .1 if i < 3 else .5
+                result.append([{'first.cpuPct': x} for x in v])
+            return result
+
+        for change, repeated, practical in [(-.4, 0, False), (-1.5, -1, False), (-2, -1, True), (3, 1, False)]:
+            result = compare(samples(change))['results']['first.cpuPct']
+            self.assertEqual(result['first']['limit'], .5)
+            self.assertEqual(result['repeated'], repeated)
+            self.assertEqual(result['practical'], practical)
+        data = samples(-2)
+        data[-1][0]['unpaired'] = 1
+        self.assertIn('unpaired', compare(data)['missing'])
+        with self.assertRaises(ValueError):
+            compare(data[:-1])
+        data[0][0]['first.cpuPct'] = float('inf')
+        with self.assertRaises(ValueError):
+            compare(data)
+        values = {}
+        distribution(values, 'gap', [1, 2, None])
+        self.assertEqual(values, {'gap.valid': 2})
+
+    def test_review_replaced_pair(self):
+        from datetime import datetime, timedelta
+        from unittest.mock import patch
+        from decoder_review import review, schedule, write
+
+        def playback(folder, request, *args):
+            return {'firstUs': 20 if request == 'no' else 30}
+
+        with tempfile.TemporaryDirectory() as name, patch('decoder_review.process', side_effect=playback):
+            root = Path(name)
+            attempts = []
+            history = dict(attempts=attempts, revision='demo', scenario={})
+            plan = list(schedule())
+            now = datetime(2026, 1, 1)
+            for n, order in enumerate([plan[0], *plan], 1):
+                folders = []
+                for j, request in enumerate(order, 1):
+                    path = root / f'{n:02d}-{j}-{request}'
+                    path.mkdir()
+                    write(path / 'status.json', dict(start=now.isoformat(), end=(now + timedelta(seconds=1)).isoformat()))
+                    write(path / 'metrics.json', playback(path, request))
+                    write(path / 'environment.json', dict(testDesktop=path.name))
+                    now += timedelta(seconds=2)
+                    folders.append(path.name)
+                    if n == 1:
+                        break
+                attempts.append(dict(pair=max(1, n-1), requests=order, folders=folders,
+                                     status='failed' if n == 1 else 'complete', reason='timeout' if n == 1 else ''))
+            write(root / 'campaign.json', history)
+            report = review(root)
+            self.assertEqual(report['attempted'], 25)
+            self.assertEqual(len(report['failures']), 1)
+            self.assertEqual(review(root), report)
+            for change in (dict(folders=attempts[0]['folders']), dict(pair=3), dict(status='running')):
+                write(root / 'campaign.json', dict(history, attempts=[attempts[0], dict(attempts[1], **change), *attempts[2:]]))
+                with self.assertRaises(ValueError):
+                    review(root)
+            write(root / 'campaign.json', history)
+            second = root / attempts[1]['folders'][1]
+            write(second / 'environment.json', dict(testDesktop=attempts[1]['folders'][0]))
+            with self.assertRaisesRegex(ValueError, 'background desktop'):
+                review(root)
+            write(second / 'environment.json', dict(testDesktop=second.name))
+            write(second / 'metrics.json', dict(firstUs=21))
+            with self.assertRaisesRegex(ValueError, 'measurements'):
+                review(root)
+
+    def test_property_read_costs(self):
+        from decoder_evidence import lookup_costs
+        row = dict(swapUs=10, swapQueryUs=12, swapReadUs=23, readyUs=31,
+                   pathReadUs=175031, decoderReadUs=175036, us=175051)
+        expected = dict(picture=2, atSwap=11, wait=8, path=175000, decoder=5, record=15)
+        self.assertEqual(lookup_costs(row), expected)
+        self.assertEqual(sum(expected.values()), row['us'] - row['swapUs'])
+        for key in row:
+            for value in (None, -1, False, 1.5):
+                with self.assertRaises(ValueError):
+                    lookup_costs(dict(row, **{key: value}))
+        with self.assertRaises(ValueError):
+            lookup_costs(dict(row, pathReadUs=30))
+
+    def test_decoder_window(self):
+        from decoder_evidence import HW, window
+        plan = dict(kind='begin', requested=HW, mode='seek', media=['a'])
+        request = dict(kind='request', requested=HW, setting=HW, code=0)
+        load = dict(kind='load', requests=1, submissions=1, requestId=1, generation=1, submittedGeneration=1,
+                    entry=1, epoch=1, item=1, expectedItem=1, transform=1, path='a', actualPath='a',
+                    swapped=[1, 1, 1, 1, 1], startUs=1, submitUs=2, loadedUs=3, renderUs=4, swapUs=5, us=6,
+                    swapDecoder=HW, decoder=HW, swapQueryUs=5, swapReadUs=5, readyUs=5,
+                    pathReadUs=5, decoderReadUs=6)
+        opened = dict(event='start-file', observedUs=2, entry=1)
+        event = dict(event='property-change', observedUs=4, entry=1, decoder=HW)
+        loaded = dict(event='file-loaded', observedUs=3, entry=1)
+        events = dict(kind='decoderEvents', changes=[opened, loaded, event])
+        rows = [plan, request, load, dict(kind='environment', hwdec=HW), events, dict(kind='done', us=15)]
+        self.assertEqual(window(rows)['path'], HW)
+        self.assertEqual(window(rows[:2] + [dict(load, swapDecoder='no')] + rows[3:])['path'], 'fallback')
+        for record in (dict(event, decoder='', observedUs=6), dict(event, decoder='other', observedUs=7)):
+            with self.assertRaises(ValueError):
+                window(rows[:2] + [dict(load, swapDecoder=record['decoder'])] + rows[3:])
+        mixed = dict(events, changes=[opened, loaded, event, dict(event, observedUs=7, decoder='no')])
+        self.assertEqual(window(rows[:4] + [mixed, rows[-1]])['path'], 'fallback')
+        self.assertEqual(window(rows[:4] + [mixed, rows[-1]])['fallback'], 'mixed')
+        no_video_accel = [plan, request, dict(load, decoder='no', swapDecoder='no'),
+                          dict(rows[3], hwdec='no'), dict(events, changes=[opened, loaded, dict(event, decoder='no')]),
+                          rows[-1]]
+        self.assertEqual(window(no_video_accel)['fallback'], 'software-only')
+        with self.assertRaisesRegex(ValueError, 'another directory'):
+            window([dict(plan, media=['other/a']), *rows[1:]])
+        missing = dict(events, changes=[opened, loaded, event, dict(event, observedUs=7, decoder='')])
+        with self.assertRaises(ValueError):
+            window(rows[:4] + [missing, rows[-1]])
+        for bad in (dict(request, code=-1), dict(request, setting='no'), dict(request, requested='no')):
+            with self.assertRaises(ValueError):
+                window([plan, bad, *rows[2:]])
+        for changes in ([], [event], [opened], [event, opened], [opened, event], [opened, opened, loaded, event]):
+            with self.assertRaises(ValueError):
+                window(rows[:4] + [dict(events, changes=changes), rows[-1]])
+
+    def test_seek_submission(self):
+        from decoder_evidence import submitted_targets
+        load = dict(epoch=1, generation=3)
+        final = [160000, 8, 'seek ', 4, 3, 1, 3]
+        data = dict(epoch=1, playing=True, target=4, position=4.2, issuedUs=120000, us=420000,
+                    dispatched=[[20000 + 50000*i, 20000 + 50000*i, 20002 + 50000*i, i+2] for i in range(3)],
+                    requests=[[20001, 2], [70001, 3], [120001, 4]], progress=[[290000, 4.1, True]],
+                    commands=[[60000, 7, 'seek ', 2, 3, 1, 1], final],
+                    settledUs=180000, settled=[[180000, 4]], matchUs=175000)
+        self.assertEqual(submitted_targets(data, load, 60), [1, 3])
+        self.assertEqual(submitted_targets(dict(data, playing=False, position=4, progress=[]), load, 60), [1, 3])
+        for change in (dict(matchUs=125000), dict(requests=data['requests'][:-1]), dict(epoch=2),
+                       dict(progress=[[290000, 2, True]]), dict(commands=data['commands'][:1]),
+                       dict(settled=[[180000, 4], [190000, 3]]), dict(settled=[[180000, 20]]),
+                       dict(commands=[[*final[:-1], 2]]), dict(commands=[[*final[:3], 3, *final[4:]]])):
+            with self.assertRaises(ValueError):
+                submitted_targets(dict(data, **change), load, 60)
+
+    def test_seek_endpoints(self):
+        from decoder_evidence import seek_endpoints
+        restart = dict(event='playback-restart', observedUs=40, entry=3)
+        reading = dict(playing=True, issuedUs=20, us=220, entry=3, target=4, position=4.1,
+                       restartUs=40, progress=[[60, 4, False], [130, 4.1, True]],
+                       swaps=[[45, 8, 9], [90, 9, 1]], positionUs=60, matchUs=90, resumedUs=130)
+        seek_endpoints(reading, [restart])
+        skipped = {k: v for k, v in reading.items() if k not in ('matchUs', 'resumedUs')}
+        skipped['swaps'] = [[90, 9, 2]]
+        seek_endpoints(skipped, [restart])
+        paused = {k: v for k, v in reading.items() if k != 'resumedUs'}
+        paused.update(playing=False, position=4, progress=[[60, 4, False]])
+        seek_endpoints(paused, [restart])
+        for change in (dict(restartUs=41), dict(entry=4), dict(positionUs=130), dict(matchUs=45),
+                       dict(resumedUs=100), dict(swaps=[[90, 9, -1]]), dict(progress=[[60, 4, True]]),
+                       dict(swaps=[[45, 8, 9], [90, 8, 1]]), dict(swaps=[[90, 9, 1], [80, 10, 0]])):
+            with self.assertRaises(ValueError):
+                seek_endpoints(dict(reading, **change), [restart])
+        for change in (dict(swaps=[]), dict(swaps=[[90, 9, 1], [110, 10, 7]]), dict(progress=[])):
+            with self.assertRaises(ValueError):
+                seek_endpoints(dict(paused, **change), [restart])
+
+    def test_decoder_stream(self):
+        from decoder_evidence import stream
+        rows = [dict(kind='begin', samples=24, warmupMs=1000, fps=30, width=3840, height=2160)]
+        for i in range(2):
+            start = 10000000 * i
+            rows += [dict(kind='load', us=start + 4000, startUs=start, loadedUs=start + 10, renderUs=start + 20,
+                          swapUs=start + 30, entry=i + 1, generation=i + 1, epoch=1),
+                     dict(kind='environment', us=start + 5000, width=3840, height=2160, processors=20,
+                          viewportWidthPx=1120, viewportHeightPx=650, refreshHz=59.997, **{'pass': i})]
+            first = start + 1100000
+            for n in range(25):
+                tick = first + n * 250000
+                rows.append(dict(kind='sample', sample=n, sampleUs=tick, us=tick + 2, cpu100ns=tick * 10,
+                                 position=1 + n / 4, revision=min(180, n * 250000 // 33000),
+                                 swaps=min(180, n * 250000 // 33000), pending=n == 3,
+                                 entry=i + 1, generation=i + 1, epoch=1,
+                                 width=3840, height=2160, viewportWidthPx=1120, viewportHeightPx=650,
+                                 workingSet=1024, privateBytes=2056, **{'frame-drop-count': 4,
+                                                                      'decoder-frame-drop-count': 0}))
+            rows.append(dict(kind='play', us=first + 6100000, swaps=[[first + 33000 * m, m] for m in range(1, 181)],
+                             heartbeat=list(range(first, first + 6000000, 4000)), following=[], **{'pass': i}))
+        good = stream(rows)
+        self.assertEqual(good['first']['cpuPct'], 5)
+        self.assertEqual(good['replay']['fps'], 30)
+        self.assertEqual(good['first']['pendingWaitUs'], [9000])
+        self.assertEqual(good['replay']['drops']['frame-drop-count'], 0)
+        for invalid in (dict(epoch=2), dict(entry=3), dict(revision=0), dict(cpu100ns=0),
+                        dict(sampleUs=rows[6]['sampleUs']-1), dict(viewportWidthPx=1115), dict(height=0),
+                        dict(pending='yes'), dict(swaps=0), dict(swaps=23), dict(revision=23),
+                        dict(sample=5), dict(workingSet=float('nan')), dict(privateBytes=True),
+                        dict(us=rows[6]['sampleUs']-1), dict(**{'frame-drop-count': 3})):
+            with self.assertRaises(ValueError):
+                stream([*rows[:6], dict(rows[6], **invalid), *rows[7:]])
+        for invalid in (dict(processors=0), dict(refreshHz=float('nan')), dict(refreshHz=-1)):
+            with self.assertRaises(ValueError):
+                stream([*rows[:2], dict(rows[2], **invalid), *rows[3:]])
+        with self.assertRaises(ValueError):
+            stream(rows[:-1])
+        with self.assertRaises(ValueError):
+            stream([r for r in rows if r['kind'] != 'environment'])
+
+
+    def test_final_pending_frame(self):
+        from decoder_evidence import pending_updates
+        sample = dict(pending=True, swaps=1, sampleUs=30, us=31, revision=8)
+        play = dict(swaps=[[20, 8]], following=[40, 9], us=45)
+        self.assertEqual(pending_updates([sample], play), [10])
+        for changed in ([], [25, 9], [40, 8], [46, 9], [40]):
+            with self.assertRaises(ValueError):
+                pending_updates([sample], dict(play, following=changed))
+        with self.assertRaises(ValueError):
+            pending_updates([dict(sample, pending=False)], play)
+
+    def test_format_and_tracks(self):
+        from decoder_evidence import measured_formats
+        plan = dict(kind='begin', mode='stream', fps=60, clip=4)
+        fmt = dict(codec='hevc', source='yuv420p10le', decoded='p010', output='p010', profile='Main 10',
+                   matrix='bt.709', primaries='bt.709', transfer='bt.1886', levels='limited',
+                   audio='1', subtitle='no', fps='60', threads='0')
+        rows = [plan, *[dict(kind=k, format=fmt) for k in ('environment', 'play')] * 2]
+        self.assertEqual([f['bitsPerComponent'] for f in measured_formats(rows)], [10, 10])
+        for change in (dict(audio='no'), dict(subtitle='2'), dict(matrix='bt.601'), dict(codec='h264'),
+                       dict(source='yuv420p'), dict(output='nv12'), dict(decoded=''), dict(fps='30')):
+            with self.assertRaises(ValueError):
+                measured_formats(rows[:-1] + [dict(kind='play', format=dict(fmt, **change))])
+        with self.assertRaises(ValueError):
+            measured_formats([dict(plan, clip=3), *rows[1:]])
+
+    def test_decoder_first_marker(self):
+        from decoder_evidence import first_marker
+        value = 0b10101 << 15 | 3 << 12
+        levels = [192 if bit == '1' else 63 for bit in f'{value:020b}']
+        self.assertEqual(first_marker(levels, 3), value)
+        for sample in (levels[:-1], levels[:-1] + [255], levels[:-1] + [64], [191] + levels[1:]):
+            with self.assertRaises(ValueError):
+                first_marker(sample, 3)
+        with self.assertRaises(ValueError):
+            first_marker(levels, 4)
+
+    def test_decoder_rotation(self):
+        from decoder_images import check_stripe
+        plan = dict(width=200, height=100, clip=1)
+
+        class Rotated:
+            size = 160, 200
+
+            def getpixel(self, point):
+                word = 0b10101 << 15 | 1 << 12 | 25
+                return (255 if point[0] == 80 and word & (1 << (19 - point[1] // 10)) else 0,) * 3
+
+        check_stripe(Rotated(), plan, 25, 90, True)
+        for frame, angle in ((25, 270), (26, 90), (25, 0)):
+            with self.assertRaises(ValueError):
+                check_stripe(Rotated(), plan, frame, angle, True)
+
+
+    def test_decoder_step_interval(self):
+        from decoder_steps import active_paths
+        from decoder_evidence import HW
+        from trace_evidence import decoder
+        sample = dict(firstDecoder=HW, decoder=HW, entry=1, epoch=1, generation=1, beginUs=4, endUs=8)
+        change = dict(event='property-change', observedUs=3, decoder='no', entry=1)
+        events = [dict(event='start-file', observedUs=1, entry=1), change,
+                  dict(event='file-loaded', observedUs=3, entry=1), dict(change, decoder=HW, observedUs=4)]
+        self.assertEqual(decoder(HW, active_paths(events, [sample])), HW)
+        for time in [5, 8]:
+            self.assertEqual(decoder(HW, active_paths([*events, dict(change, observedUs=time)], [sample])), 'fallback')
+        with self.assertRaises(ValueError):
+            decoder(HW, active_paths([*events, dict(change, decoder='', observedUs=6)], [sample]))
+        with self.assertRaises(ValueError):
+            active_paths(events, [sample, sample])
+
+    def test_decoder_reconstruction(self):
+        from decoder_evidence import HW, restored_paths
+        from trace_evidence import decoder
+
+        start = dict(entry=10, epoch=1, item=3, generation=2, us=100)
+        rows, events = [], []
+        for i in (1, 2):
+            base = i * 100
+            rows.append(dict(kind='rebuilt', passNumber=i, entry=10+i, previous=9+i, startUs=base+5,
+                             readyUs=base+40, us=base+60, decoder=HW))
+            rows[-1]['pass'] = rows[-1].pop('passNumber')
+            rows.append(dict(start, kind='image', name=f'context-{i}', entry=10+i, epoch=i+1, us=base+70, decoder=HW))
+            events.extend([dict(event=ev, entry=10+i, observedUs=base+j+10) for j, ev in
+                           enumerate(('start-file', 'file-loaded'))])
+            events.append(dict(event='property-change', entry=10+i, observedUs=base+20, decoder=''))
+        self.assertEqual(decoder(HW, restored_paths(rows, events, start)), HW)
+        for item in (dict(rows[-1], item=2), dict(rows[-1], generation=3), dict(rows[-1], epoch=2),
+                     dict(rows[-1], entry=11), dict(rows[-1], us=250)):
+            with self.assertRaises(ValueError):
+                restored_paths([*rows[:-1], item], events, start)
+        late = dict(events[-1], observedUs=250, decoder='no')
+        self.assertEqual(decoder(HW, restored_paths(rows, [*events, late], start)), 'fallback')
+        with self.assertRaises(ValueError):
+            decoder(HW, restored_paths(rows, [*events, dict(late, decoder='')], start))
+        with self.assertRaises(ValueError):
+            restored_paths(rows, events[1:], start)
+
+    def test_original_swap_evidence(self):
+        from base64 import b64encode
+        from decoder_evidence import original_picture
+
+        def stripe(value):
+            return b64encode(bytes([value]) * 28).decode('ascii')
+
+        plan = dict(kind='begin', fps=30)
+        load = dict(kind='load', swapRows=stripe(20), entry=1)
+        env = dict(kind='environment', viewportWidthPx=1)
+        adjacent = dict(kind='reference', frame=1, position=1 / 30, rows=stripe(28), entry=1)
+        target = dict(adjacent, frame=0, position=0, rows=stripe(21))
+        rows = [plan, load, env, adjacent, target]
+        self.assertEqual(original_picture(rows), dict(firstToZero=1, firstToNext=8, zeroToNext=7))
+        for bad in (dict(target, entry=2), dict(target, position=1 / 30), dict(target, rows=stripe(22)),
+                    dict(target, rows='')):
+            with self.assertRaises(ValueError):
+                original_picture([plan, load, env, adjacent, bad])
+        for bad in (dict(adjacent, rows=stripe(21)), dict(adjacent, frame=2)):
+            with self.assertRaises(ValueError):
+                original_picture([plan, load, env, bad, target])
+        with self.assertRaises(ValueError):
+            original_picture([plan, dict(load, swapRows=adjacent['rows']), env, adjacent, target])
+
+    def test_gpu_engines(self):
+        from decoder_evidence import gpu_activity
+
+        key = '0x00000000_0x0000cc01'
+        device = dict(name='adapter', luid=key, node=0, localBytes=12,
+                      localBudget=2000, nonLocalBytes=0, nonLocalBudget=8000)
+        prefix = f'pid_13_luid_{key}_phys_0_eng_2_engtype_videodecode'
+        first = dict(sampleUs=100, queryEndUs=110, us=115,
+                     gpuMemory=dict(pid=13, adapters=[device]), engines={})
+        valid = dict(first, engines={prefix: 10.5})
+        rows = [first, valid, first, valid]
+        self.assertEqual(gpu_activity(rows, 1, True)['rates'][prefix], [10.5, 10.5])
+        with self.assertRaises(ValueError):
+            gpu_activity(rows, 1, False)
+        for bad in [first, dict(valid, queryEndUs=118), dict(valid, engines={prefix: float('nan')}),
+                    dict(valid, engines={prefix: -1}), dict(valid, engines={prefix.replace('13', '14'): 1.5}),
+                    dict(valid, engines={prefix.replace('cc01', 'cc02'): 2.5})]:
+            with self.assertRaises(ValueError):
+                gpu_activity([first, bad, first, bad], 1, True)
+
+    def test_trace_interval_invalid_readings(self):
+        sample = dict(generation=1, epoch=1, position=2.25)
+        self.assertEqual(increment(sample, dict(sample, position=2.5), 'position'), .25)
+        for bad in (None, True, '5', float('inf'), float('nan')):
+            other = dict(sample, position=bad)
+            for first, last in ((sample, other), (other, sample)):
+                with self.assertRaises(ValueError):
+                    increment(first, last, 'position')
+
+    def test_switch_samples(self):
+        from decoder_evidence import switch_samples
+
+        loads = [dict(startUs=i * 500000, entry=i + 8, epoch=2, generation=i + 1) for i in range(5)]
+        rounds = [dict(us=i * 500000 + 10000) for i in range(5)]
+        points = [dict(loads[i], us=rounds[i]['us'] + 150000, paused=True, pending=0, errors=0, position=0,
+                       round=i, workingSet=20, privateBytes=10, threads=5, handles=42) for i in (0, 4)]
+        end = dict(points[-1], us=points[-1]['us'] + 3000000)
+        switch_samples(points, [end], loads, rounds)
+        for change in (dict(us=end['us'] - 1), dict(generation=1), dict(round=0), dict(epoch=1), dict(entry=8),
+                       dict(paused=False), dict(errors=1), dict(position=1), dict(pending=1), dict(workingSet=0)):
+            with self.assertRaises(ValueError):
+                switch_samples(points, [dict(end, **change)], loads, rounds)
+        for time in (points[0]['us'] - 1, loads[1]['startUs']):
+            with self.assertRaises(ValueError):
+                switch_samples([dict(points[0], us=time), points[1]], [end], loads, rounds)
+
+    def test_switch_frame_checks(self):
+        from base64 import b64encode
+        from decoder_evidence import switch_frames
+        from decoder_review import metrics
+
+        with self.assertRaisesRegex(ValueError, 'separate'):
+            metrics(dict(firstSwaps=[1]))
+
+        first = dict(kind='load', entry=1)
+        second = dict(kind='load', entry=2)
+        spec = dict(kind='begin', clips=[3, 0], stress=False, order=[0, 1])
+        rows = [spec, first, second, dict(kind='environment', viewportWidthPx=1)]
+        self.assertEqual(switch_frames(rows), [])
+        marker = (0b10101 << 15) | (3 << 12)
+        first['swapLevels'] = [235 if marker & (1 << bit) else 16 for bit in reversed(range(20))]
+        second['swapRows'] = b64encode(bytes(28)).decode('ascii')
+        rows += [dict(kind='original', entry=2, rows=second['swapRows']) for _ in range(2)]
+        with self.assertRaises(ValueError):
+            switch_frames(rows)
+        spec['switchFrames'] = True
+        self.assertEqual(switch_frames(rows), [dict(clip=3, marker=marker), dict(clip=0, differences=[0, 0])])
+        with self.assertRaises(ValueError):
+            switch_frames(rows[:-1])
+        rows[-1]['rows'] = b64encode(bytes([2]) * 28).decode('ascii')
+        with self.assertRaises(ValueError):
+            switch_frames(rows)
+        first['swapLevels'][-1] = 235
+        with self.assertRaisesRegex(ValueError, 'wrong clip'):
+            switch_frames(rows)
+
+    def test_switch_sources(self):
+        from decoder_campaign import scenario
+        from decoder_evidence import switches
+        from decoders import make_plan
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for sample, ids, names in [('small', [1, 2], ['switch-a.mp4', 'switch-b.mp4']),
+                                       ('mixed', [3, 4], ['avc-60.mp4', 'hevc-60.mp4'])]:
+                for name in names:
+                    (root / name).touch()
+                plan = scenario(root, root, 'stress', sample, None)
+                self.assertEqual(plan['clips'], ids)
+                self.assertEqual(plan['order'], [0] + [0, 1] * 48)
+                self.assertEqual([Path(p).name for p in plan['media']], names)
+                self.assertTrue(plan['stress'])
+                with self.assertRaisesRegex(ValueError, 'wrong duration study files'):
+                    switches([dict(plan, kind='begin', media=plan['media'][::-1])])
+            with self.assertRaises(ValueError):
+                scenario(root, root, 'switch', 'small', None)
+            with self.assertRaises(ValueError):
+                make_plan(root, root, 'stress', 'small', 'no', original=root / 'switch-a.mp4')
+
+    def test_superseded_seek(self):
+        from decoder_evidence import superseded_seeks
+
+        loads = [dict(requestId=10 * i, generation=i+1, entry=i+1, startUs=i*100, submitUs=i*100+10, us=i*100+40)
+                 for i in range(8)]
+        rows = []
+        for i in (3, 6):
+            rows.extend([dict(kind='interrupted', pending=1, generation=i, entry=i, request=i*10-1, us=i*100-5),
+                         dict(kind='superseded', request=i*10-1, current=False, ok=i == 3, generation=i+1, us=i*100+5)])
+        superseded_seeks(rows, loads, False)
+        superseded_seeks([], loads, True)
+        for change in [dict(current=True), dict(generation=3), dict(request=20), dict(us=299), dict(us=311)]:
+            with self.assertRaises(ValueError):
+                superseded_seeks([rows[0], dict(rows[1], **change), *rows[2:]], loads, False)
+        for incomplete in (rows[:-1], rows[1:], rows + rows):
+            with self.assertRaises(ValueError):
+                superseded_seeks(incomplete, loads, False)
+        with self.assertRaises(ValueError):
+            superseded_seeks(rows, loads, True)
+
+    def test_step_revision(self):
+        from decoder_steps import collect
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            status = dict(exit=0, requested='no', revision='A')
+            (path / 'status.json').write_text(json.dumps(status), encoding='utf-8')
+            (path / 'environment.json').write_text(json.dumps(dict(revision='B')), encoding='utf-8')
+            for revision in ('A', 'B', ''):
+                with self.assertRaisesRegex(ValueError, 'different revision'):
+                    collect(path, 'no', Inputs(), revision=revision)
+
     def test_two_sided_recheck(self):
         controls = [[1, 2, 1], [-3, 2, 1]]
         for values, direction in [([2, 3, 4], 0), ([-4, 4, -4], -1), ([4, 4, 3], 1)]:

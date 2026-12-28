@@ -30,11 +30,19 @@ def encode(folder):
     subprocess.run(cmd, check=True)
 
 
-def validate_steps(folder, samples, frames, keys):
+def validate_steps(folder, samples, frames, keys, *, high_rate=False):
     eligible = [i for i in keys if 2 <= i < len(frames) - 2]
     if len(eligible) < 2 or keys[0] != 0:
         raise ValueError(f'{folder}: missing keyframes')
-    expected = [('after-seek', n) for n in (38, 142, 265, 347, 413, 490)]
+    if high_rate:
+        if (len(frames) != 2400 or keys != list(range(0, 2400, 120))
+                or any(abs(float(frame['best_effort_timestamp_time']) - i / 60) >= .000001
+                       for i, frame in enumerate(frames))):
+            raise ValueError(f'{folder}: wrong 60 fps frame table')
+        starts = [k + i for k in (keys[1], keys[len(keys) // 2], keys[-1]) for i in (0, 1)]
+    else:
+        starts = (38, 142, 265, 347, 413, 490)
+    expected = [('after-seek', n) for n in starts]
     for key in (eligible[len(eligible) // 3], eligible[2 * len(eligible) // 3]):
         expected.extend(('after-seek', key + i) for i in range(-1, 3))
         expected.extend(('backward', key + i) for i in range(2, -2, -1))

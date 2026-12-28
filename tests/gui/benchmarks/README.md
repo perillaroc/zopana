@@ -102,6 +102,64 @@ python tests/gui/benchmarks/switch_memory.py $build $media "$root/load-details" 
 
 `readyToGuiUs` 是应用报告就绪的时间减去另一线程观察到引擎就绪的时间。两个线程的调度次序会使该差为负数。仅 `verbose` 额外请求 libmpv 日志，可能包含本地文件路径。详细日志用于定位候选环节。不要把额外线程和日志的开销并入内存或普通换片性能数据。
 
+## 软件与硬解回传对照
+
+计时用同一单调时钟。预热、采样间隔和每次长测换片都在定时唤醒后核对截止时刻。换片组每四轮静置至少 150 ms 采样，最后再静置至少 3 秒，复查解码路径、播放代次、暂停位置、待处理请求和图形缓冲。
+
+`zopana_playback_trace`、`zopana_playback_frames` 使用和产品相同的播放器以及真实窗口。下列程序只在明确指定试验参数时请求 `d3d11va-copy`。默认启动、原渲染测量及原逐帧对照仍要求软件解码。解码探针创建同一个 mpv 实例的独立事件客户端，不消费播放器事件队列。每轮检查选项读回、有效视频期间的 `hwdec-current`、首个匹配交换和后续样本。请求硬解但全程软件时，报告中的 `fallback` 记为 `software-only`。硬件与软件并存时记为 `mixed`。两种情况都保留原始事件和警告，排除整对。
+
+从请求到本次画面首次交换，计时截至 `swapUs`。此后单列取证读回、交换时读取实际解码路径、事件循环返回、查询文件名与再次查询路径所用的时间。核对每个时刻的顺序。同步查询很慢时可能拖延后续操作，见 `lookupUs` 分段。只在检查画面时读回像素。
+
+报告分别记录轨道编码和档次、输入像素格式、解码后及滤镜后的像素格式、矩阵、范围、原色及传递函数。视频轨道未提供 `format-name` 时保留空值，按输入文件哈希核对 FFprobe 记录。实际解码路径与解码后的格式仍需从播放器取到。按已核对素材和实际像素格式确认每分量位数，不能用平均每像素位数代替。参考 [mpv 的轨道字段](https://github.com/mpv-player/mpv/blob/v0.42.0/DOCS/man/input.rst#L3337-L3340)和[输出参数](https://github.com/mpv-player/mpv/blob/v0.42.0/DOCS/man/input.rst#L2749-L2758)。保留两条路径各自的输出格式。连播组要求首开、重播和各自结束时的音轨、字幕及格式一致。
+
+使用上节准备好的 4K60 和编号片目录 `$clips` 以及常规测试片目录 `$fixtures`。各次执行使用不同的输出目录。首次非方形像素试验会在 `$clips` 下无损重封装标记片。
+
+```powershell
+cmake --build $build --target zopana zopana_playback_trace zopana_playback_frames
+$dir = 'tests/gui/benchmarks'
+$opts = @('--revision',$rev,'--qt',$qt,'--clips',$clips)
+python "$dir/decoders.py" $build $fixtures "$root/check" @opts --mode stream --sample 1080 --request no
+python "$dir/decoder_campaign.py" $build $fixtures "$root/stream-avc" @opts --mode stream --sample avc
+python "$dir/decoder_review.py" "$root/stream-avc"
+python "$dir/decoder_campaign.py" $build $fixtures "$root/seek-hevc" @opts --mode seek --sample hevc
+python "$dir/decoder_campaign.py" $build $fixtures "$root/mixed" @opts --mode switch --sample mixed --original "$root/integration/media/长片 A.mp4"
+foreach ($sample in 'mixed','small') {
+    python "$dir/decoder_campaign.py" $build $fixtures "$root/stress-$sample" @opts --mode stress --sample $sample
+}
+python "$dir/decoder_campaign.py" $build $fixtures "$root/steps" @opts --mode steps --sample 4k
+python "$dir/decoder_steps.py" $build $fixtures "$root/cadence" --request d3d11va-copy --qt $qt --revision $rev
+```
+
+需要查看进程显存和引擎时，在独立的 `decoders.py --mode stream` 中加 `--gpu`，使用新的输出目录。[DXGI 用量](#按进程记录显存)逐点采集。每次打开后的首次采样只初始化 [PDH 计数](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhcollectquerydata)，后续间隔逐引擎记录当前进程的 `GPU Engine` 使用率，按 PID、适配器 LUID 和节点核对。有多个复制引擎时分开统计。保留查询耗时，缺少或改变计数器时拒收。该组不能并入性能配对。是否启用硬解仍由 `hwdec-current` 的实际值判断。
+
+| 入口 | 测量内容 |
+| --- | --- |
+| `stream` | `1080` 和 `4k` 预热 1 秒后采 24 次。`avc` 和 `hevc` 预热 2 秒后采 120 次。间隔至少 250 ms。每进程首开、同片重播分别记录首帧、CPU、私有字节、工作集、交换间隔、丢帧和心跳 |
+| `seek` | `4k` 的六个固定点，或 `avc`、`hevc` 的三个关键帧及随后一帧。分暂停和播放，逐点定位及十次往返。以最后请求的匹配画面为准。逐次记录实际受理、引擎命令的目标与输入序号，核对最后命令的完成、后续时间推进与迟到回调。用同片同解码路径的独立定位样本对照 7 行像素，每通道误差上限 1。比对逐次交换版本与通道差、应用时间信号和独立客户端的恢复事件。缺少终点时不拿下一帧时间补齐，像素读取失败则拒收 |
+| `switch`、`stress` | `mixed` 组合。前者覆盖 4K60 与小片互换、重开、未完成定位、停止恢复和帧号核验。中断定位时，核对被替代的请求编号、旧回复失效、下一次加载提交的顺序。加 `--original` 时再与原集成测试的 960 × 540 片来回切换。原片没有编号，按路径、条目、零时间、纹理尺寸和三次打开的 7 行显示像素核对。后者用两段 4K60（`mixed`）或两段 540p 标记片（`small`）分组测试 96 次交替加载和静置余量 |
+| `steps` | `4k`、`avc`、`hevc` 各 6 个固定点与 24 次扩展逐帧。在 `--gops` 指定的目录内还能选择 `gop-30`、`gop-90` 和 `gop-250`。仅验证固定与可变帧率相邻帧时，单独运行不加 `--media` 的 `decoder_steps.py` |
+
+连播时检查实际分配的纹理和物理视口尺寸，逐次核对每个新版本的窗口交换。若采样正好落在帧通知与绘制之间，仍须存在正确尺寸的帧缓冲，记录 `pending`，并要求之后第一次有效交换的版本前进。最后一次采样也必须满足，必要时在计时结束后单独观察这一帧。原始等待时间为采样到下一次匹配交换的间隔，不能代替解码耗时。
+
+`decoder_campaign.py` 每个场景先做软件自比三对和硬解自比三对，再各做三对交替及相反起序复查。程序会在失败、回退或身份缺失处停止。按相同参数加 `--resume` 可在新目录补整对，已失败的尝试仍留在 `campaign.json`。硬减软，逐指标以两种自比绝对差的最大值为界。每批至少两对同方向越界且两批方向一致才记为可重复。CPU 按整机逻辑处理器折算，以百分点计。实用收益还要求两批配对差的中位降幅均至少 1 个百分点并达到软件基线的 10%。原始点、缺测和两种自比分列。连续播放收益不能替代精确定位、逐帧、内存及画面检查。
+
+### 解码画面和回退
+
+换片的首次匹配交换单独取证。用 `decoders.py` 的 `--mode switch --switch-frames` 请求核对首次交换中的片号与帧号，指定 `--original` 时把无编号原片的首次交换与同条目暂停后的两组 7 行像素分别比较。该选项不用于正式计时和长期换片。
+
+```powershell
+foreach ($mode in 'no','d3d11va-copy') {
+    python "$dir/decoders.py" $build $fixtures "$root/first-$mode" @opts --mode switch --switch-frames --request $mode
+    python "$dir/decoders.py" $build $fixtures "$root/images-$mode" @opts --mode images --sample small --request $mode
+}
+python "$dir/decoder_images.py" "$root/images-no" "$root/images-d3d11va-copy" "$root/diff" --revision $rev
+foreach ($fault in 'reject','unsupported','change') {
+    python "$dir/decoders.py" $build $fixtures "$root/$fault" @opts --mode $fault --request d3d11va-copy
+}
+```
+
+画面组选 `1080`、`4k`、`small`、`sar`、`avc`、`hevc`。在画面试验的首次匹配交换回调内，从现有帧缓冲读图，避免触发重绘。标记片读一行并核对 20 格片号及零帧。原始 30 fps 对照片没有标记，保留 7 行像素，分别与另行定位到第 0 和第 1 帧的相同行比较。到零帧的最大通道差须不超过 1，到相邻帧则须超过 1。此读回不进入连播和定位计时。同路径逐像素核对完整源帧、两帧左右独立拼接和取景 PNG。后台只验复制输入，真实系统剪贴板另测。跨路径的 RGB 对照脚本需要 Pillow，保留最大通道差、任意差异比例、通道差大于 1 的像素数及非空差异图。画面试验和故障试验都让视频控件两次跨顶层窗口重建实际 OpenGL 上下文。核对播放代次不变、引擎条目和渲染代次递增、时间和轨道恢复、旧参考图失效，以及回到原窗口时的暂停画面逐像素一致。三个故障试验分别模拟请求被拒、格式筛选后落到软件、已有硬解画面时显式切回软件。核对音轨、字幕、时间、下一片、逐帧、截图、全屏和上下文重建。这些结果只验证受控条件下的恢复行为。
+
 ## 交互卡顿与换片后导航
 
 换片或等时等待前后的资源检查点均标记所在轮次，静置后的采样用 −1。开启详细记录时，`preload.resourceQueries` 分开报告同步查询丢帧、句柄、GDI、USER、进程内存和写入检查点的时间，单位为微秒。用相邻标记查验心跳空档是否与测量本身重合。区间中也可能有线程调度等待。旧报告没有这些标记时不估算。

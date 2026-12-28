@@ -1,4 +1,6 @@
 #include "app/uilanguage.h"
+#include "framerows.h"
+#include "decoderprobe.h"
 #include "capture/captureservice.h"
 #include "ui/mainwindow.h"
 #include "ui/actions/playeractions.h"
@@ -195,31 +197,8 @@ double previousFrame(const QVector<double> &frames, double from)
     return *(it - 1);
 }
 
-QByteArray displayedRows(VideoWidget &video)
-{
-    // Reading the existing FBO after frameSwapped avoids grabFramebuffer(),
-    // which invokes paintGL and could render the target before it is shown.
-    const QSize size = video.size() * video.devicePixelRatioF();
-    constexpr int rowCount = 7;
-    QByteArray rows(size.width() * rowCount * 4, Qt::Uninitialized);
-    video.makeCurrent();
-    auto *gl = video.context()->functions();
-    for (int row = 0; row < rowCount; ++row) {
-        const int y = size.height() * (row + 1) / (rowCount + 1);
-        gl->glReadPixels(0, y, size.width(), 1, GL_RGBA, GL_UNSIGNED_BYTE, rows.data() + row * size.width() * 4);
-    }
-    video.doneCurrent();
-    return rows;
-}
-
-int maxChannelDifference(QByteArrayView a, QByteArrayView b)
-{
-    if (a.size() != b.size()) return 255;
-    int difference = 0;
-    for (qsizetype i = 0; i < a.size(); ++i)
-        difference = std::max(difference, std::abs(int(uchar(a[i])) - int(uchar(b[i]))));
-    return difference;
-}
+using FrameRows::displayedRows;
+using FrameRows::maxChannelDifference;
 
 QRect colorMarker(const QImage &image, bool green)
 {
@@ -354,9 +333,10 @@ struct Probe
         activate(main);
     }
 
-    void compareFrames(const QString &name)
+    void compareFrames(const QString &name, DecoderProbe *audit = nullptr)
     {
         openVideo(evidence.filePath(name + ".mkv"));
+        if (audit) audit->beginSteps();
         const auto frames = readTimestamps(evidence.filePath(name + "-frames.json"));
         for (double from : {1.2, 4.4, 7.44}) {
             const double target = previousFrame(frames, from);
@@ -1488,13 +1468,15 @@ struct Probe
         check(saved.volume == restartVolume && saved.muted, "normal close persists the newest volume and mute state");
     }
 
-    void time4K(bool study = false, const QString &media = {})
+    void time4K(bool study = false, const QString &media = {}, DecoderProbe *audit = nullptr)
     {
         openVideo(media.isEmpty() ? fixtures.filePath("motion-4k.mp4") : media);
+        if (audit) audit->beginSteps();
         auto *hwdec = mpv_get_property_string(player.handle(), "hwdec-current");
         const auto decoder = QString::fromUtf8(hwdec);
         mpv_free(hwdec);
-        check(decoder == "no", "4K comparison uses software decoding");
+        if (audit) check(!decoder.isEmpty(), "the decoder study has a confirmed initial path");
+        else check(decoder == "no", "4K comparison uses software decoding");
         activate(main);
         const auto viewport = video->size() * video->devicePixelRatioF();
         video->makeCurrent();
@@ -1518,16 +1500,23 @@ struct Probe
         QJsonArray timings;
         const auto step = [&](double from, double target, const QByteArray &expected, const QString &scenario) {
             const bool forward = target > from;
+            const auto beforeDecoder = audit ? audit->current() : QString();
             check(near(player.position(), from), "step starts on the expected frame");
-            check(maxChannelDifference(displayedRows(*video), expected) > 1, "sampled framebuffer rows distinguish adjacent 4K frames");
+            const auto initial = displayedRows(*video);
+            check(!initial.isEmpty() && initial.size() == expected.size() && maxChannelDifference(initial, expected) > 1,
+                  "sampled framebuffer rows distinguish adjacent 4K frames");
+            bool readable = true;
             qint64 shown = 0, positionUpdated = 0;
             const auto position = QObject::connect(&player, &Player::positionChanged, &main, [&](double seconds) {
                 if (!positionUpdated && near(seconds, target)) positionUpdated = now();
             });
             const auto disconnectPosition = qScopeGuard([&] { QObject::disconnect(position); });
             const auto connection = QObject::connect(video, &QOpenGLWidget::frameSwapped, &main, [&] {
+                if (shown) return;
                 const auto swapped = now();
-                if (!shown && maxChannelDifference(displayedRows(*video), expected) <= 1) shown = swapped;
+                const auto actual = displayedRows(*video);
+                readable = readable && actual.size() == expected.size();
+                if (maxChannelDifference(actual, expected) <= 1) shown = swapped;
             });
             const auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
             requests.clear();
@@ -1550,6 +1539,7 @@ struct Probe
                     from, target, player.position(), int(shown != 0), maxChannelDifference(displayedRows(*video), expected),
                     int(player.paused()), static_cast<long long>(commands));
             }
+            check(readable, "all framebuffer samples through the matching swap were readable");
             check(reached && commands == 1,
                 "one shortcut shows the independent 4K reference frame and stays paused");
             // A forward step can advance the decoder without starting a seek.
@@ -1574,6 +1564,12 @@ struct Probe
                 sample["restartMs"] = milliseconds(engine - start);
                 sample["keyToRestartMs"] = milliseconds(engine - pressed);
             }
+            if (audit) {
+                sample["decoderBefore"] = beforeDecoder;
+                sample["decoderAfter"] = audit->current();
+                sample["entry"] = player.playbackIdentity().entry;
+                sample["generation"] = qint64(player.generation());
+            }
             timings.append(sample);
         };
         const auto afterSeek = [&](double from) {
@@ -1583,8 +1579,18 @@ struct Probe
             prime(from);
             step(from, target, expected, "after-seek");
         };
-        for (double from : {1.266667, 4.733333, 8.833333, 11.566667, 13.766667, 16.333333})
-            afterSeek(from);
+        const bool highRate = audit && frames.size() == 2400;
+        if (highRate) {
+            check(keys.size() >= 4 && near(frames[1], 1. / 60) && keys.last() + 1 < frames.size(),
+                  "60 fps study has usable keyframes and neighbors");
+            for (const auto index : {keys.at(1), keys.at(keys.size() / 2), keys.last()}) {
+                afterSeek(frames[index]);
+                afterSeek(frames[index + 1]);
+            }
+        } else {
+            for (double from : {1.266667, 4.733333, 8.833333, 11.566667, 13.766667, 16.333333})
+                afterSeek(from);
+        }
         if (study) {
             QVector<qsizetype> eligible;
             for (auto index : keys)
@@ -1608,7 +1614,9 @@ struct Probe
         const auto data = QJsonDocument(timings).toJson();
         check(log.open(QIODevice::WriteOnly) && log.write(data) == data.size() && log.flush(), "write 4K timing samples");
 
-        prime(8.833333);
+        const auto heldFrom = highRate ? frames.at(530) : 8.833333;
+        const auto heldTarget = highRate ? frames.at(529) : 8.8;
+        prime(heldFrom);
         const auto before = displayedRows(*video);
         requests.clear();
         key(QEvent::KeyPress, Qt::Key_Z);
@@ -1617,12 +1625,12 @@ struct Probe
             key(QEvent::KeyPress, Qt::Key_Z, true);
         }
         key(QEvent::KeyRelease, Qt::Key_Z);
-        at(8.8, "holding and releasing the custom key produces one reverse step");
+        at(heldTarget, "holding and releasing the custom key produces one reverse step");
         QTest::qWait(250);
-        check(near(player.position(), 8.8) && operationCount(requests, "frame-back-step ") == 1,
+        check(near(player.position(), heldTarget) && operationCount(requests, "frame-back-step ") == 1,
               "holding past engine completion does not queue another step");
         QTest::keyClick(video, Qt::Key_D);
-        at(8.833333, "D advances to the original 4K frame once");
+        at(heldFrom, "D advances to the original 4K frame once");
         QTest::qWait(100);
         check(maxChannelDifference(displayedRows(*video), before) <= 1 && operationCount(requests, "frame-step ") == 1,
               "the 4K image returns to the original without additional stepping");
@@ -1642,8 +1650,11 @@ int main(int argc, char **argv)
     const bool slowSettings = args.size() == 4 && args[3] == "--slow-settings";
     const bool readSettings = args.size() == 4 && args[3] == "--read-slow-settings";
     const bool study = (args.size() == 4 || args.size() == 5) && args[3] == "--study";
+    const bool decoderStudy = args.size() == 6 && args[3] == "--study-decoder";
+    const bool cadence = args.size() == 5 && args[3] == "--cadence";
     const bool compare = (args.size() == 5 || args.size() == 6) && args[3] == "--compare";
-    if (!reference && !compare && !renderTimeout && !slowSettings && !readSettings && !study && args.size() != 3) return 2;
+    if (!reference && !compare && !renderTimeout && !slowSettings && !readSettings && !study
+        && !decoderStudy && !cadence && args.size() != 3) return 2;
     try {
         if (slowSettings) {
             SettingsWritePause write;
@@ -1672,6 +1683,30 @@ int main(int argc, char **argv)
             return 0;
         }
         probe.bindShortcut();
+        if (decoderStudy || cadence) {
+            probe.player.setMuted(true);
+            const auto start = now();
+            DecoderProbe audit(probe.player, [start] { return (now() - start) / 1000; });
+            check(audit.get("hwdec") == "no", "study starts from the software default");
+            auto info = audit.request(args[4]);
+            check(info["code"].toInt(-1) == 0 && info["setting"].toString() == args[4], "study decoder request accepted");
+            if (cadence) {
+                for (const auto &name : {QString("cfr"), QString("vfr")}) {
+                    probe.compareFrames(name, &audit);
+                    info[name] = audit.endSteps();
+                }
+            } else {
+                probe.time4K(true, args[5], &audit);
+                info["format"] = audit.endSteps();
+            }
+            info["changes"] = audit.takeEvents();
+            QFile report(QDir(args[2]).filePath("decoder.json"));
+            const auto bytes = QJsonDocument(info).toJson();
+            check(report.open(QFile::WriteOnly | QFile::NewOnly) && report.write(bytes) == bytes.size() && report.flush(),
+                  "decoder evidence saved");
+            std::puts("COMPLETE decoder study");
+            return 0;
+        }
         if (study) {
             probe.player.setMuted(true);
             probe.time4K(true, args.value(4));
