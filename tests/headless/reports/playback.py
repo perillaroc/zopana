@@ -156,6 +156,35 @@ class PlaybackReports(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_trial(path, 'present', 10, 32)
 
+    def test_single_swaps(self):
+        from wgl_memory import COLUMNS, read_trial
+
+        modes = {'never': (0, 0), 'draw': (1, 1), 'halfway': (0, 1), 'twice': (1, 2)}
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'swaps.csv'
+            for mode, (early, late) in modes.items():
+                lines = ['GL\tdevice\tversion', ','.join(COLUMNS)]
+                for i in [*range(0, 33, 4), -1, -2]:
+                    n = i if i >= 0 else 32
+                    elapsed = n * 50 + max(-i, 0) * 3000
+                    count = early if n < 16 else late
+                    lines.append(f'{i},{n*10},{count},{elapsed},{5000 + n*n},2000,1000,512,1,1,1')
+                path.write_text('\n'.join(lines), encoding='utf-8')
+                result = read_trial(path, mode, 10, 32)
+                self.assertEqual(result['firstHalf']['privateBytes'], 256)
+                self.assertEqual(result['firstHalf']['swaps'], late - early)
+                self.assertEqual(result['secondHalf']['privateBytes'], 768)
+                self.assertEqual(result['secondHalf']['swaps'], 0)
+                for other in modes.keys() - {mode}:
+                    with self.assertRaises(ValueError):
+                        read_trial(path, other, 10, 32)
+                if early != late:
+                    # A swap one checkpoint late has the correct total count.
+                    lines[6] = lines[6].replace(f'16,160,{late},', f'16,160,{early},')
+                    path.write_text('\n'.join(lines), encoding='utf-8')
+                    with self.assertRaises(ValueError):
+                        read_trial(path, mode, 10, 32)
+
     def test_playlist_cycles(self):
         from switch_memory import ordered_media, switch_targets
 

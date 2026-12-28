@@ -62,6 +62,15 @@ python tests/gui/benchmarks/wgl_memory.py $build "$root/wgl-reverse" --rounds 96
 
 `plain` 不建 OpenGL 上下文。其他三组先清屏并交换一次。`idle` 随后不再绘制，`draw` 每轮清屏并提交绘制，`present` 还会调用 `SwapBuffers`。每组都做不创建线程的对照。工作线程只等待 2 ms，主线程等它们全部结束才绘制。每轮至少 50 ms，初始和每四轮记录进程私有字节、工作集、私有提交区、最大连续私有提交区和资源计数。末轮后保持 3 秒记为 −1，销毁窗口及上下文再等 3 秒记为 −2。私有字节与区域读数不可相加。成功调用交换只说明 API 返回成功，不能证明已经上屏。这组不测媒体播放耗时。
 
+要检查单次交换对之后新建线程的影响，用同一窗口和绘制负载分别改变预热和中点的交换。默认命令仍只跑上面的四组。
+
+```powershell
+python tests/gui/benchmarks/wgl_memory.py $build "$root/single" --rounds 256 --workers 10 --modes never draw twice halfway
+python tests/gui/benchmarks/wgl_memory.py $build "$root/single-reverse" --rounds 256 --workers 10 --modes never draw twice halfway --reverse
+```
+
+四组都在最初静置 3.3 秒前和每轮工作线程全部退出后清屏并刷新绘制命令。`never` 全程不交换，`draw` 仅在最初静置前交换，`halfway` 仅在前半段最后一组线程退出后交换，`twice` 在这两个时点都交换。中点计数已包含该次交换。汇总中的 `firstHalf` 和 `secondHalf` 分别从第 0 轮和中点量至该段结束。判断拐点时再查看逐四轮的 CSV，避免将一次交换后的短期变化外推到整个播放期。
+
 ### 区分列表首遍与重播
 
 用同一份 256 项列表，对照只循环前两项与依次播放整份列表。原素材来自集成测试，保持字节内容相同。只在新的诊断目录创建副本，约占用 360 MiB。每项使用独立文件名，首遍和第二遍在同一进程中进行。按以下顺序分别启动不同进程。

@@ -9,7 +9,8 @@ import runpy
 import subprocess
 import sys
 
-MODES = ('plain', 'idle', 'draw', 'present')
+DEFAULT_MODES = ('plain', 'idle', 'draw', 'present')
+MODES = DEFAULT_MODES + ('never', 'halfway', 'twice')
 STEPS = (12, 32, 64, 96, 160, 256, 384, 512)
 COLUMNS = 'round joined swaps ms privateBytes workingSet privateRegions largest handles gdi user'.split()
 
@@ -34,7 +35,11 @@ def read_trial(path, mode, threads, rounds):
         raise ValueError('missing measurement or teardown')
     for i, row in enumerate(rows):
         n = row['round'] if row['round'] >= 0 else rounds
-        expected = (mode != 'plain') + n * (mode == 'present')
+        expected = int(mode in ('idle', 'draw', 'present', 'twice'))
+        if mode == 'present':
+            expected += n
+        if mode in ('halfway', 'twice') and n >= rounds // 2:
+            expected += 1
         if (row['joined'] != n * threads or row['swaps'] != expected
                 or not 0 < row['largest'] <= row['privateRegions']
                 or min(row['gdi'], row['user'], row['ms']) < 0
@@ -47,6 +52,7 @@ def read_trial(path, mode, threads, rounds):
         return {name: by_round[end][name] - by_round[start][name] for name in COLUMNS[1:]}
 
     return dict(device=device, afterWarmup=change(12, rounds),
+                firstHalf=change(0, rounds // 2), secondHalf=change(rounds // 2, rounds),
                 intervals={f'{a}-{b}': change(a, b) for a, b in zip(STEPS, STEPS[1:]) if b <= rounds},
                 held=change(rounds, -1), closed=change(-1, -2))
 
@@ -57,7 +63,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--rounds', type=int, choices=(32, 96, 256, 512), default=96)
     parser.add_argument('--workers', type=int, default=10)
-    parser.add_argument('--modes', nargs='+', choices=MODES, default=MODES)
+    parser.add_argument('--modes', nargs='+', choices=MODES, default=DEFAULT_MODES)
     parser.add_argument('--reverse', action='store_true')
     args = parser.parse_args()
     if not 1 <= args.workers <= 32 or len(set(args.modes)) != len(args.modes):

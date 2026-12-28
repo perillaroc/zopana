@@ -137,8 +137,12 @@ int wmain(int argc, wchar_t **argv)
         require(argc == 5, "expected mode, worker count, rounds and new CSV path");
         const std::wstring_view mode = argv[1];
         const int workers = number(argv[2]), rounds = number(argv[3]);
-        require(mode == L"plain" || mode == L"idle" || mode == L"draw" || mode == L"present", "unknown mode");
+        const bool halfway = mode == L"halfway" || mode == L"twice";
+        const bool preheat = mode == L"idle" || mode == L"draw" || mode == L"present" || mode == L"twice";
+        require(mode == L"plain" || mode == L"idle" || mode == L"draw" || mode == L"present" ||
+                mode == L"never" || halfway, "unknown mode");
         require(workers <= 32 && rounds >= 32 && rounds <= 512 && rounds % 4 == 0, "invalid count");
+        require(!halfway || rounds % 8 == 0, "midpoint must be a checkpoint");
         const std::unique_ptr<FILE, decltype(&fclose)> out(_wfopen(argv[4], L"wx"), &fclose);
         require(bool(out), "use a new output file");
         Window window;
@@ -148,7 +152,7 @@ int wmain(int argc, wchar_t **argv)
             require(renderer && version, "missing renderer");
             std::fprintf(out.get(), "GL\t%s\t%s\n", reinterpret_cast<const char *>(renderer),
                          reinterpret_cast<const char *>(version));
-            window.paint(true);
+            window.paint(preheat);
         } else {
             std::fputs("GDI\n", out.get());
         }
@@ -168,7 +172,9 @@ int wmain(int argc, wchar_t **argv)
                 ++joined;
             }
             threads.clear();
-            if (mode == L"present" || mode == L"draw") window.paint(mode == L"present");
+            // The midpoint swap follows the first half of worker exits.
+            if (window.context && mode != L"idle")
+                window.paint(mode == L"present" || (halfway && i == rounds / 2));
             const auto elapsed = GetTickCount64() - start;
             dispatchFor(elapsed < 50 ? DWORD(50 - elapsed) : 0);
             require(IsWindowVisible(window.handle), "window disappeared");
