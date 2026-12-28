@@ -36,7 +36,7 @@ class BackgroundTests(unittest.TestCase):
             root = Path(temp)
             folder = root / 'batch'
             args = argparse.Namespace(build=root, batch=folder, regex=None, log=None, junit=None,
-                                      resume=None, retry_failed=None)
+                                      resume=None, retry_failed=None, leave_pending=[])
             calls = []
 
             def run(cmd):
@@ -70,6 +70,56 @@ class BackgroundTests(unittest.TestCase):
             self.assertEqual(load()['groups']['passed'], names)
             self.assertEqual([a['status'] for a in load()['attempts']['gui.two']], ['failed', 'passed'])
             self.assertEqual([a['status'] for a in load()['attempts']['gui.three']], ['interrupted', 'passed'])
+
+    def test_unavailable_cases_remain_registered_and_pending(self):
+        names = ['gui.one', 'gui.two', 'gui.three']
+        tests = [dict(name=name, command=[name]) for name in names]
+        identity = dict(commands={t['name']: t['command'] for t in tests})
+        with tempfile.TemporaryDirectory() as temp, patch.object(batch, 'registry', return_value=tests), \
+                patch.object(batch, 'identity', return_value=identity):
+            root = Path(temp)
+            folder = root / 'background'
+            args = argparse.Namespace(build=root, batch=folder, regex=None, log=None, junit=None,
+                                      resume=None, retry_failed=None)
+            calls = []
+
+            def run(cmd):
+                name = cmd[cmd.index('-R') + 1][1:-1].replace('\\.', '.')
+                calls.append(name)
+                if len(calls) == 2:
+                    raise KeyboardInterrupt
+                Path(cmd[cmd.index('--output-log') + 1]).write_text(name, encoding='utf-8')
+                Path(cmd[-1]).write_text(
+                    f'<testsuite tests="1"><testcase name="{name}" status="run"/></testsuite>', encoding='utf-8')
+                return 0
+
+            for invalid in [['gui.unknown'], names, ['gui.two', 'gui.two']]:
+                args.leave_pending = invalid
+                with self.assertRaisesRegex(ValueError, 'background names'):
+                    batch.run_batch(args, run)
+                self.assertFalse(folder.exists())
+            args.leave_pending = ['gui.two']
+            with self.assertRaises(KeyboardInterrupt):
+                batch.run_batch(args, run)
+            args.leave_pending = []
+            args.resume = folder
+            self.assertEqual(batch.run_batch(args, run), 1)
+            self.assertEqual(batch.run_batch(args, run), 1)
+            args.resume, args.retry_failed = None, folder
+            self.assertEqual(batch.run_batch(args, run), 1)
+            self.assertEqual(calls, ['gui.one', 'gui.three', 'gui.three'])
+            history = coverage['background'](folder, identity['commands'])
+            self.assertEqual(history['gui.two'], [])
+            result = coverage['summarize'](history, batch=True)
+            self.assertEqual(result['registered'], 3)
+            self.assertEqual(result['outstanding'], {'gui.two': 'pending'})
+            self.assertEqual(result['final'], {'passed': 2, 'pending': 1})
+
+            state = json.loads((folder / 'state.json').read_text(encoding='utf-8'))
+            state['leavePending'].append('gui.one')
+            batch.save(folder, state)
+            with self.assertRaisesRegex(ValueError, 'unstarted'):
+                batch.run_batch(args, run)
 
     def test_reader_temporarily_blocks_snapshot(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(batch.time, 'sleep') as sleep:

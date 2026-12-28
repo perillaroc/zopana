@@ -2,6 +2,10 @@
 
 `headless/` 中的用例可以在没有桌面的 Windows x64 上无人值守运行。Qt 模型和设置检查使用隔离的临时目录及 offscreen 平台。`gui/` 使用真实 Qt 窗口、libmpv 和 OpenGL，按播放、播放列表、设置、界面和打包组织。`gui/manual/` 保存需要操作人确认的项目。
 
+## 播放诊断
+
+[换片、卡顿和解码对照](gui/benchmarks/README.md)单独运行。先用 `headless.reports.playback` 检查记录和判定逻辑，再在独立桌面运行相应测量。保留普通软件解码回归及原有资源上限。单独运行的探针和注入复测不额外计入 CTest 通过数。
+
 ## 多语言回归
 
 `headless.i18n.language` 和 `headless.i18n.catalogs` 检查偏好、回退、嵌入资源、单复数和空译文。`gui.i18n.language` 在 100%、125%、150%、200% 下分别执行英文 → 简中 → 英文，逐次启动新进程，在 `reports/i18n.language-*/` 保存窗口截图。既有中文文案断言使用显式简中译表。`gui.packaging.languages` 用独立配置验证便携 ZIP 中实际播放器的两种界面语言。
@@ -36,6 +40,8 @@ python tests/gui/run-background.py ctest $build --log "$build/background.log" --
 ```
 
 每批从 CTest 注册表读取名称，每项单独运行并保留日志和 JUnit。默认批次目录为 `$build/reports/background-<编号>`，也可指定新的 `--batch`。`state.json` 按名称保留历次结果，未返回完整 JUnit 的用例按中断处理。`--resume` 只运行中断和未开始的项目，`--retry-failed` 只复测当前失败项目。两者都沿用原筛选。提交、注册命令、程序、脚本或输入变更时另开新批，避免合并不同构建。显式指定的日志和 JUnit 文件须为新路径。状态文件被短暂占用时，会在约 0.62 秒内重试替换，避免覆盖前一份有效清单。持续占用时停止并保留错误，不自动重跑用例。
+
+如果某个后台用例在当前构建中不能运行，在创建批次时加 `--leave-pending 完整用例名`。可重复指定多个不同名称，至少保留一项可运行的用例。与 `-R` 筛选不同，这些名称仍在批次登记表内，尝试记录为空，整轮核验会将其列为未测。续跑和失败复测沿用本批设置。即使其他项目都通过，该批仍返回非零退出码。恢复条件后另开新批。
 
 ```powershell
 $batch = "$build/reports/background-01"

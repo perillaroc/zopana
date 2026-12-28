@@ -122,17 +122,29 @@ def run_batch(args, run):
     regex = state['regex'] if source else args.regex
     tests = registry(build, regex)
     current = identity(build, tests)
+    pending = state.get('leavePending', []) if source else args.leave_pending
+    # Retain the complete selection and an empty history for each unavailable
+    # case so coverage checks still report it as outstanding.
+    held = set(pending)
+    if (len(pending) != len(held) or not held < set(current['commands'])
+            or (source and any(state['attempts'].get(name) for name in held))):
+        raise ValueError('Expected distinct, unstarted background names and at least one runnable case')
     if source:
         validate(state, current)
     else:
         batch.mkdir(parents=True)
         state = dict(identity=current, regex=regex, attempts={t['name']: [] for t in tests})
+        if pending:
+            state['leavePending'] = pending
         save(batch, state)
     retry = bool(args.retry_failed)
-    names = remaining(state, retry)
+    names = [name for name in remaining(state, retry) if name not in held]
+    incomplete = 1 if held else 0
+    if pending:
+        print('Left pending:', ', '.join(pending), flush=True)
     print(f'Batch {batch} ({len(names)} selected)', flush=True)
     if not names:
-        return 0
+        return incomplete
     folder = batch / (('retry-' if retry else 'run-') + uuid.uuid4().hex[:12])
     folder.mkdir()
     log = args.log or folder / 'ctest.log'
@@ -165,4 +177,4 @@ def run_batch(args, run):
             suite.set('time', str(sum(float(c.get('time', 0)) for c in suite)))
             ET.ElementTree(suite).write(junit, encoding='utf-8', xml_declaration=True)
     print(f'Completed {len(names)}, failed {failures}. History: {batch / "state.json"}')
-    return 8 if failures else 0
+    return 8 if failures else incomplete

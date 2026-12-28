@@ -27,6 +27,8 @@ def main():
     tests = modes.add_parser('ctest', help='run the CTest background subset serially')
     tests.add_argument('build', type=Path)
     tests.add_argument('-R', '--regex', help='further restrict the background subset')
+    tests.add_argument('--leave-pending', metavar='NAME', action='append', default=[],
+                       help='keep a registered case untested for this batch, including resumes (repeatable)')
     tests.add_argument('--log', type=Path)
     tests.add_argument('--junit', type=Path)
     batch = tests.add_mutually_exclusive_group()
@@ -43,7 +45,7 @@ def main():
     args = parser.parse_args()
 
     if args.mode == 'ctest':
-        if args.regex and (args.resume or args.retry_failed):
+        if (args.regex or args.leave_pending) and (args.resume or args.retry_failed):
             parser.error('A resumed batch already has its own test selection')
         return run_batch(args, run)
     script = scripts[args.mode]

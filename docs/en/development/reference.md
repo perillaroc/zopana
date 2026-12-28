@@ -41,6 +41,18 @@ The field names use the QSettings `group/key` format.
 
 Zopana uses software decoding. On first open, libmpv chooses the decoder thread count. Each playlist entry keeps its last confirmed picture dimensions in memory. When the longer side is at most 1280 pixels, the shorter side at most 720, and Qt reports more than eight available logical processors, replaying the entry passes `vd-lavc-threads=8` to that file's `loadfile` command. This limits memory growth during repeated switches. In all other cases libmpv chooses the count. A detected change to the file version clears the dimensions. Settings and history files omit them.
 
+## Playback diagnostics {#playback-diagnostics}
+
+Use `PlayerActions::bindButton` to assign a default action to a tool button. Setting its popup mode first prevents Qt 6.11.3 from adding connections to `QAction::changed` as the action state changes. Buttons with menus keep their own popup modes. The main window regression test updates actions repeatedly and checks that the number of signal receivers stays constant.
+
+Process private bytes can still grow during repeated file switches. Compare holding, reopening and switching files with `tests/gui/benchmarks/switch_memory.py`. Use `wgl_memory.py` to isolate the effects of drawing and thread creation. For a single-swap control, record whether `SwapBuffers` ran during warmup and at the midpoint. One swap can affect several later batches of threads. In the player, report growth per confirmed load and the memory left after pausing and teardown. Measured heap allocations, working set and private bytes overlap, so keep them separate.
+
+A paused file can miss its first frame if libmpv times out before the window handles an update. Once the new output and view are valid, a missing frame prompts `Player` to check `frame-drop-count` asynchronously. The widget requests a redraw only for a confirmed presentation drop with the same playback identity and transform. See the `stalledOpen` case in `gui.playback.rotation`. Its `dropEvents` list records missing frames, property requests, replies and transform versions. Only requests still awaiting a reply count as outstanding.
+
+At the start of a wheel animation, compute the first zoom step for the next paint. Keep the same anchor and target scale. If the zoom notice expires during a pan, hide it with the next view update. A 32 ms timer handles a stationary pointer. A new message cancels the pending dismissal. For selections and full-frame previews, draw the translucent dark stroke in short bands to reduce the cost of starting Qt raster workers for thin lines. Draw the white stroke in one pass to keep the dash pattern continuous.
+
+`tests/gui/benchmarks/stalls.py` traces input, painting and buffer swaps for each action. `decoder_campaign.py` compares software decoding with D3D11 copy-back in dedicated test executables. The player keeps its software default. Verify `hwdec-current` and report fallbacks and unknown paths separately. Use the same clip for software pairs, hardware pairs and mixed pairs. Keep failed attempts. When the tests can run again, repeat both sides of a pair. See `tests/gui/benchmarks/README.md` in the source tree for commands.
+
 ## Updating translations {#translations}
 
 Write interface strings in English. Use `tr()` in a QObject with `Q_OBJECT`, `QCoreApplication::translate()` with a stable context in free functions, and `QT_TRANSLATE_NOOP` for static tables. Keep identifiers and shortcut scopes independent of translated text. Use `%n` for item counts.
