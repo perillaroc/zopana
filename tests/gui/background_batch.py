@@ -136,6 +136,9 @@ def run_batch(args, run):
         state = dict(identity=current, regex=regex, attempts={t['name']: [] for t in tests})
         if pending:
             state['leavePending'] = pending
+    if args.stop_on_failure:
+        state['stopOnFailure'] = True
+    if not source or args.stop_on_failure:
         save(batch, state)
     retry = bool(args.retry_failed)
     names = [name for name in remaining(state, retry) if name not in held]
@@ -176,5 +179,8 @@ def run_batch(args, run):
             suite.set('failures', str(failures))
             suite.set('time', str(sum(float(c.get('time', 0)) for c in suite)))
             ET.ElementTree(suite).write(junit, encoding='utf-8', xml_declaration=True)
-    print(f'Completed {len(names)}, failed {failures}. History: {batch / "state.json"}')
+            if failed and state.get('stopOnFailure'):
+                print(f'Stopping after failed case {name}', flush=True)
+                break
+    print(f'Completed {len(suite)}, failed {failures}. History: {batch / "state.json"}')
     return 8 if failures else incomplete

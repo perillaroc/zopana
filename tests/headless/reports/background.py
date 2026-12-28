@@ -36,7 +36,7 @@ class BackgroundTests(unittest.TestCase):
             root = Path(temp)
             folder = root / 'batch'
             args = argparse.Namespace(build=root, batch=folder, regex=None, log=None, junit=None,
-                                      resume=None, retry_failed=None, leave_pending=[])
+                                      resume=None, retry_failed=None, leave_pending=[], stop_on_failure=False)
             calls = []
 
             def run(cmd):
@@ -62,7 +62,11 @@ class BackgroundTests(unittest.TestCase):
             for change in [dict(revision='next'), dict(programs={'zopana.exe': 'B'}), dict(commands={})]:
                 with self.assertRaisesRegex(ValueError, 'mismatch'):
                     batch.validate(load(), {**identity, **change})
+            self.assertNotIn('stopOnFailure', load())
+            args.stop_on_failure = True
             self.assertEqual(batch.run_batch(args, run), 0)
+            self.assertTrue(load()['stopOnFailure'])
+            args.stop_on_failure = False
             self.assertEqual(batch.run_batch(args, run), 0)
             args.resume, args.retry_failed = None, folder
             self.assertEqual(batch.run_batch(args, run), 0)
@@ -80,7 +84,7 @@ class BackgroundTests(unittest.TestCase):
             root = Path(temp)
             folder = root / 'background'
             args = argparse.Namespace(build=root, batch=folder, regex=None, log=None, junit=None,
-                                      resume=None, retry_failed=None)
+                                      resume=None, retry_failed=None, stop_on_failure=False)
             calls = []
 
             def run(cmd):
@@ -120,6 +124,53 @@ class BackgroundTests(unittest.TestCase):
             batch.save(folder, state)
             with self.assertRaisesRegex(ValueError, 'unstarted'):
                 batch.run_batch(args, run)
+
+    def test_stop_on_failure_preserves_unstarted_cases(self):
+        names = ['gui.one', 'gui.two', 'gui.three', 'gui.four', 'gui.held']
+        commands = {name: [name] for name in names}
+        tests = [dict(name=name, command=cmd) for name, cmd in commands.items()]
+        with tempfile.TemporaryDirectory() as temp, patch.object(batch, 'registry', return_value=tests), \
+                patch.object(batch, 'identity', return_value=dict(commands=commands)):
+            root = Path(temp)
+            folder = root / 'background'
+            args = argparse.Namespace(build=root, batch=folder, regex=None, log=None, junit=root / 'background.xml',
+                                      resume=None, retry_failed=None, leave_pending=['gui.held'], stop_on_failure=True)
+            calls = []
+
+            def run(cmd):
+                name = cmd[cmd.index('-R') + 1][1:-1].replace('\\.', '.')
+                calls.append(name)
+                # Fail twice by exit code and once through JUnit alone.
+                failure = '<failure/>' if name == 'gui.three' and calls.count(name) == 1 else ''
+                Path(cmd[cmd.index('--output-log') + 1]).write_text(name, encoding='utf-8')
+                Path(cmd[-1]).write_text(
+                    f'<testsuite tests="1"><testcase name="{name}" status="run">{failure}</testcase></testsuite>',
+                    encoding='utf-8')
+                return 8 if name == 'gui.two' and calls.count(name) <= 2 else 0
+
+            self.assertEqual(batch.run_batch(args, run), 8)
+            self.assertEqual(calls, names[:2])
+            self.assertEqual(coverage['junit'](args.junit), {'gui.one': 'passed', 'gui.two': 'failed'})
+            first = args.junit.read_bytes()
+            args.batch, args.resume = None, folder
+            args.leave_pending, args.stop_on_failure, args.junit = [], False, None
+            self.assertEqual(batch.run_batch(args, run), 8)
+            self.assertEqual(calls, names[:3])
+            args.resume, args.retry_failed = None, folder
+            self.assertEqual(batch.run_batch(args, run), 8)
+            self.assertEqual(calls, names[:3] + ['gui.two'])
+            self.assertEqual(batch.run_batch(args, run), 1)
+            args.resume, args.retry_failed = folder, None
+            self.assertEqual(batch.run_batch(args, run), 1)
+            self.assertEqual(calls, names[:3] + ['gui.two', 'gui.two', 'gui.three', 'gui.four'])
+            self.assertEqual((root / 'background.xml').read_bytes(), first)
+            history = coverage['background'](folder, commands)
+            summary = coverage['summarize'](history, batch=True)
+            self.assertEqual(summary['first'], {'passed': 1, 'failed': 1, 'pending': 3})
+            self.assertEqual(summary['outstanding'], {'gui.held': 'pending'})
+            self.assertEqual(summary['final'], {'passed': 4, 'pending': 1})
+            self.assertEqual(summary['retried'], ['gui.two', 'gui.three'])
+            self.assertEqual(summary['resumed'], ['gui.three', 'gui.four'])
 
     def test_reader_temporarily_blocks_snapshot(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(batch.time, 'sleep') as sleep:

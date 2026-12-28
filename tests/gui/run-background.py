@@ -29,6 +29,8 @@ def main():
     tests.add_argument('-R', '--regex', help='further restrict the background subset')
     tests.add_argument('--leave-pending', metavar='NAME', action='append', default=[],
                        help='keep a registered case untested for this batch, including resumes (repeatable)')
+    tests.add_argument('--stop-on-failure', action='store_true',
+                       help='stop this batch after the first failed case, including on resumes and retries')
     tests.add_argument('--log', type=Path)
     tests.add_argument('--junit', type=Path)
     batch = tests.add_mutually_exclusive_group()

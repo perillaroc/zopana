@@ -41,6 +41,8 @@ python tests/gui/run-background.py ctest $build --log "$build/background.log" --
 
 每批从 CTest 注册表读取名称，每项单独运行并保留日志和 JUnit。默认批次目录为 `$build/reports/background-<编号>`，也可指定新的 `--batch`。`state.json` 按名称保留历次结果，未返回完整 JUnit 的用例按中断处理。`--resume` 只运行中断和未开始的项目，`--retry-failed` 只复测当前失败项目。两者都沿用原筛选。提交、注册命令、程序、脚本或输入变更时另开新批，避免合并不同构建。显式指定的日志和 JUnit 文件须为新路径。状态文件被短暂占用时，会在约 0.62 秒内重试替换，避免覆盖前一份有效清单。持续占用时停止并保留错误，不自动重跑用例。
 
+可加 `--stop-on-failure` 让后台批次在首个失败的用例后停止。先保存该用例的日志、状态和汇总 JUnit，未启动的项目保留原状态。该选项可在新建、续跑或失败复测时启用，后续同批运行沿用。默认逐项跑完所选用例。多个用例共用程序、需要先排查失败原因时，建议启用此选项。
+
 如果某个后台用例在当前构建中不能运行，在创建批次时加 `--leave-pending 完整用例名`。可重复指定多个不同名称，至少保留一项可运行的用例。与 `-R` 筛选不同，这些名称仍在批次登记表内，尝试记录为空，整轮核验会将其列为未测。续跑和失败复测沿用本批设置。即使其他项目都通过，该批仍返回非零退出码。恢复条件后另开新批。
 
 ```powershell
@@ -56,14 +58,15 @@ python tests/gui/run-background.py ctest $build --retry-failed $batch
 
 ## 分组核对整轮回归
 
-完整构建并打包后，使用同一个构建目录和新的报告目录。先保存注册表。以下三组依次运行。最后一组需要解锁的输入桌面，会实际使用鼠标、键盘和系统剪贴板。
+完整构建并打包后，使用同一个构建目录和新的报告目录。先保存注册表。以下示例在后台失败时停止。可先运行下方的 `verify-ctest.py` 查看未完成项，续跑后用新的输出路径再次核对。最后一组需要解锁的输入桌面，会实际使用鼠标、键盘和系统剪贴板。
 
 ```powershell
 $run = Join-Path $build ('reports/check-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $run -ErrorAction Stop | Out-Null
 ctest --test-dir $build --show-only=json-v1 | Set-Content "$run/registered.json" -Encoding utf8
 ctest --test-dir $build -L '^headless$' --output-on-failure --output-junit "$run/headless.xml"
-python tests/gui/run-background.py ctest $build --batch "$run/background" --log "$run/background.log" --junit "$run/background.xml"
+python tests/gui/run-background.py ctest $build --batch "$run/background" --log "$run/background.log" --junit "$run/background.xml" --stop-on-failure
+if ($LASTEXITCODE -ne 0) { throw '请先核对后台记录，输入桌面组尚未启动。' }
 ctest --test-dir $build -L '^gui$' -LE '^background$' -j 1 --output-on-failure --output-junit "$run/foreground.xml"
 python tests/verify-ctest.py $run --build $build
 ```
