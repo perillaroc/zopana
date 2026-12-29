@@ -23,6 +23,83 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 markers(data, clip, 3)
 
+    def test_framehash_pair(self):
+        from decoded_planes import parameters, table, verify_graph
+
+        source = dict(width=8, height=6, index=0, pix_fmt='yuv420p',
+                      avg_frame_rate='30/1', r_frame_rate='30/1', nb_frames='2')
+        info = parameters(source)
+        self.assertEqual((info['bytesPerFrame'], info['format']), (72, 'nv12'))
+        self.assertEqual(parameters(dict(source, avg_frame_rate='1/1', r_frame_rate='1/1'))['timebase'], '1/1')
+        other = parameters(dict(source, pix_fmt='yuv420p10le'))
+        self.assertEqual((other['bytesPerFrame'], other['format']), (144, 'p010le'))
+        for bad in (dict(index=1), dict(width=7), dict(pix_fmt='rgb24'), dict(r_frame_rate='60/1'),
+                    dict(nb_frames='0')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parameters(dict(source, **bad))
+        text = ('#hash: SHA256\n#tb 0: 1/30\n#media_type 0: video\n#codec_id 0: rawvideo\n'
+                '#dimensions 0: 8x6\n0,0,0,1,72,' + 'a'*64 + '\n0,1,1,1,72,' + 'b'*64 + '\n')
+        self.assertEqual(table(text, info), ['a'*64, 'b'*64])
+        for invalid in (text.replace('1/30', '1/25'), text.replace('SHA256', 'MD5'), text.replace('8x6', '6x8'),
+                        text.replace('1,1,1', '1,0,1'), text.replace('72,', '70,'), text[:-2],
+                        text.split('0,1,1,1')[0], text + '#codec_id 0: rawvideo\n'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                table(invalid, info)
+        log = ('[graph -1 input from stream 0:0 @ 12] w:8 h:6 pixfmt:d3d11\n'
+               'Video: rawvideo, 1 reference frame, nv12\n2 frames decoded; 0 decode errors;\n')
+        verify_graph(log, info, 'd3d11va')
+        verify_graph(log.replace('d3d11', 'yuv420p'), info, 'software')
+        for invalid in (log.replace('d3d11', 'yuv420p'), log.replace('nv12', 'p010le'), log + log,
+                        log.replace('0 decode', '1 decode'), log.replace('2 frames', '20 frames'),
+                        log + 'Failed setup'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                verify_graph(invalid, info, 'd3d11va')
+
+    def test_decoded_plane_record(self):
+        from decoded_planes import ARMS, command, digest, output, parameters, review, write
+
+        stream = dict(width=8, height=6, index=0, pix_fmt='yuv420p', nb_frames='1',
+                      avg_frame_rate='25/1', r_frame_rate='25/1')
+        plan = dict(file='a.mp4', sha256='a'*64, order=list(ARMS),
+                    ffmpeg='ffmpeg', ffprobe='ffprobe', ffmpegHash='1'*64, ffprobeHash='2'*64)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            write(root / 'plan.json', plan)
+            for i, arm in enumerate(['video', *ARMS]):
+                path = output(root, arm)
+                trace = path.with_suffix('.log')
+                fmt = 'd3d11' if arm == 'd3d11va' else 'yuv420p'
+                if arm == 'video':
+                    write(path, dict(streams=[stream]))
+                    trace.touch()
+                else:
+                    path.write_text('#hash: SHA256\n#tb 0: 1/25\n#media_type 0: video\n#codec_id 0: rawvideo\n'
+                                    '#dimensions 0: 8x6\n0,0,0,1,72,' + ('d' if arm == 'd3d11va' else 'a')*64)
+                    trace.write_text(f'[graph 0 input from stream 0:0 @ 12] w:8 h:6 pixfmt:{fmt}\n'
+                                     'Video: rawvideo, nv12\n1 frames decoded; 0 decode errors;')
+                write(path.with_suffix('.command.json'), dict(args=command(plan, arm, parameters(stream)),
+                                                              plan=digest(root / 'plan.json'),
+                                                              time=f'2026-01-01T10:00:0{2*i}+00:00'))
+                write(path.with_suffix('.result.json'), dict(exit=0, stdout=digest(path), stderr=digest(trace),
+                                                             time=f'2026-01-01T10:00:0{2*i+1}+00:00'))
+            self.assertEqual(review(root)['first'], [0])
+            previous = (root / 'plan.json').read_bytes()
+            for change in (dict(order=['software'] * 2), dict(ffprobeHash=''), dict(sha256='a' * 63)):
+                (root / 'plan.json').write_text(json.dumps(dict(plan, **change)), encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    review(root)
+            (root / 'plan.json').write_bytes(previous)
+            ledger = path.with_suffix('.command.json')
+            saved = ledger.read_bytes()
+            for change in (dict(time='2026-01-01T10:00:01+00:00'), dict(plan='c'*64)):
+                ledger.write_text(json.dumps(dict(json.loads(saved), **change)), encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    review(root)
+            ledger.write_bytes(saved)
+            path.write_text('changed')
+            with self.assertRaises(ValueError):
+                review(root)
+
     def test_loads(self):
         def load(i, name):
             return dict(kind='load', requests=i, submissions=1, requestId=i, generation=2 * i - 1,

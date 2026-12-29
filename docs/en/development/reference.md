@@ -57,6 +57,8 @@ The standalone presentation study uses software decoding on both sides. It compa
 
 When comparison starts, the handle can paint after the target column. Run `tests/gui/benchmarks/comparison_events.py` on a completed inspection trace with paint phases to time reference display, comparison activation and four boundary actions through window submission. Add `--drag` to compare adjacent drag submissions using the basic inspection events. It separates the change in input cadence from changes in painting and composition. This mode works without `--phases`. When exporting a comparison, the diagnostic summary records GUI task submission and worker file preparation in `saveSchedule`. These intervals can overlap.
 
+Use `tests/gui/benchmarks/decoded_planes.py` to compare FFmpeg software decoding with D3D11 download on the same constant-rate fixture. Both paths use NV12 or P010 before hashing each frame. This check does not cover player output, subtitles or framing.
+
 `decoder_campaign.py` compares software decoding with D3D11 copy-back in dedicated test executables. The player keeps its software default. Verify `hwdec-current` and report fallbacks and unknown paths separately. Use the same clip for software pairs, hardware pairs and mixed pairs. Keep failed attempts. When the tests can run again, repeat both sides of a pair. See `tests/gui/benchmarks/README.md` in the source tree for commands.
 
 ## Updating translations {#translations}

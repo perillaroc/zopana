@@ -143,6 +143,23 @@ python "$dir/decoder_steps.py" $build $fixtures "$root/cadence" --request d3d11v
 
 `decoder_campaign.py` 每个场景先做软件自比三对和硬解自比三对，再各做三对交替及相反起序复查。程序会在失败、回退或身份缺失处停止。按相同参数加 `--resume` 可在新目录补整对，已失败的尝试仍留在 `campaign.json`。硬减软，逐指标以两种自比绝对差的最大值为界。每批至少两对同方向越界且两批方向一致才记为可重复。CPU 按整机逻辑处理器折算，以百分点计。实用收益还要求两批配对差的中位降幅均至少 1 个百分点并达到软件基线的 10%。原始点、缺测和两种自比分列。连续播放收益不能替代精确定位、逐帧、内存及画面检查。
 
+### 旋转和缩放前的像素
+
+用 FFmpeg 单独检查视频首轨，限定流号为 0 的恒定帧率、偶数宽高、8 位或 10 位 4∶2∶0 样片。该检查不打开 Qt 窗口，不需要播放器程序。需要 FFmpeg 的 D3D11VA、`hwdownload` 和 SHA-256 `framehash` 支持。
+
+```powershell
+$check = 'tests/gui/benchmarks/decoded_planes.py'
+python -B $check "$root/planes-avc" --clip "$root/clips/avc-60.mp4"
+if ($LASTEXITCODE) { throw 'AVC comparison failed' }
+python -B $check "$root/planes-hevc" --clip "$root/clips/hevc-60.mp4" --reverse
+if ($LASTEXITCODE) { throw 'HEVC comparison failed' }
+python -B $check "$root/planes-avc" --review
+```
+
+软件组显式关闭硬解，硬件组要求滤镜输入为 D3D11 表面，经 [hwdownload](https://ffmpeg.org/ffmpeg-filters.html#hwdownload) 回传。禁用自动旋转，统一为 NV12 或 P010LE，不缩放、不转 RGB。逐帧核对时间基、从零开始的连续 DTS/PTS、帧长、字节数和 SHA-256，并核对解码总帧数和试验顺序。缺帧、重帧、缺少实际解码路径、工具异常和像素差异均不通过。换新目录重跑，`--reverse` 先测硬件。
+
+目录内保存输入和工具哈希、命令、日志、逐帧表及摘要。离线 `--review` 只读该目录，检查记录、日志和摘要是否一致。只支持能确认滤镜输入、原始输出格式和解码错误数的详细日志。结果限于这套独立 FFmpeg，不代表项目 libmpv 的缩放、字幕、截图或画面一致性。
+
 ### 解码画面和回退
 
 换片的首次匹配交换单独取证。用 `decoders.py` 的 `--mode switch --switch-frames` 请求核对首次交换中的片号与帧号，指定 `--original` 时把无编号原片的首次交换与同条目暂停后的两组 7 行像素分别比较。该选项不用于正式计时和长期换片。

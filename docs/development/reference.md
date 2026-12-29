@@ -57,6 +57,8 @@
 
 对照刚打开时，分界手柄可能在目标列之后才绘制。在已完成的分段记录目录上运行 `tests/gui/benchmarks/comparison_events.py`，可独立核对显示参考图、开启对照和四次边界操作从派发到窗口提交的耗时。加 `--drag` 可以从同一检查的基本事件中核对相邻拖动提交，区分输入派发间隔偏差与绘制、合成耗时的变化。无需启用 `--phases`。保存对照图时，诊断摘要的 `saveSchedule` 分别记录 GUI 线程提交任务和工作线程准备文件的耗时。二者可能重叠。
 
+用 `tests/gui/benchmarks/decoded_planes.py` 可以单独核验同一恒定帧率样片在 FFmpeg 软件解码和 D3D11 回传后的逐帧像素，先统一为 NV12 或 P010，再计算校验值。该项不验证播放器输出、字幕或取景。
+
 `decoder_campaign.py` 仅在测量程序内请求软件解码或 D3D11 硬解回传。产品默认仍用软件解码。对照时核对 `hwdec-current`，将回退和路径不明的样本分开。用同一素材分别测软软、硬硬及软硬组合。失败后保留原始记录。具备复测条件时重新测量整对。运行方法见源码中的 `tests/gui/benchmarks/README.md`。
 
 ## 维护翻译 {#translations}
