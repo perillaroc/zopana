@@ -18,7 +18,7 @@ if(ZOPANA_TEST_D3D11)
 endif()
 
 function(presentation_target name source)
-    add_executable(${name} ${source} presentation.cpp presentation.h measurements.cpp measurements.h)
+    add_executable(${name} ${source} presentation.cpp presentation.h dividertiming.h measurements.cpp measurements.h)
     target_link_libraries(${name} PRIVATE zopana_core Qt6::Test Dxgi Psapi)
     target_include_directories(${name} PRIVATE ../../support "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(${name} PRIVATE /utf-8)

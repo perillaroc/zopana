@@ -17,6 +17,58 @@ def read(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
+def load_timing(row):
+    marks = row['loadPhases']
+    sent, ready, reply, ticks = (marks[k] for k in ('sentUs', 'readyUs', 'replyUs', 'ticksUs'))
+    end = row['submittedUs']
+    require(type(ticks) is list and all(type(v) is int for v in (sent, ready, reply, end, *ticks))
+            and 0 <= sent <= ready <= end and sent <= reply <= row['activeUs'], 'load markers', row['round'])
+    points = [0, *ticks, end]
+    require(points == sorted(points), 'heartbeat outside load', row['round'])
+    left, right = max(zip(points, points[1:]), key=lambda pair: pair[1] - pair[0])
+    return dict(round=row['round'], commandUs=sent, loadingUs=ready-sent, presentationUs=end-ready,
+                submissionUs=end, replyUs=reply, heartbeats=len(ticks), longestGapUs=right-left,
+                gapStartUs=left, gapEndUs=right)
+
+
+def engine_timing(frames, tail):
+    # A worker can report an event after the GUI has consumed it. Join by
+    # playlist entry across the entire stream, never by the drain boundary.
+    require(type(tail) is list and all(type(row.get('engine')) is list for row in frames), 'engine batches')
+    events = [e for row in frames for e in row['engine']] + tail
+    current = last = -1
+    transitions = []
+    messages = 0
+    for event in events:
+        name, t = event['event'], event['observedUs']
+        require(type(t) is int and t >= max(last, 0), 'engine time', t)
+        last = t
+        if name == 'start-file':
+            current = event['entry']
+        require(current == event['entry'], 'wrong engine entry', name, current)
+        if name == 'log-message':
+            messages += 1
+        if name == 'end-file':
+            require(event['ended'] == current and not event['error'] and event['reason'] == 2,
+                    'unexpected end of previous entry', current)
+        if name in ('start-file', 'file-loaded', 'end-file'):
+            transitions.append((current, name, t))
+    loads = [row for row in frames if row['open']]
+    expected = [(row['entry'], name) for row in loads for name in ('start-file', 'file-loaded', 'end-file')][:-1]
+    require(messages and [(entry, name) for entry, name, _ in transitions] == expected, 'engine load order')
+    result = []
+    for i, row in enumerate(loads):
+        start = row['startUs']
+        begin, ready = (t - start for _, _, t in transitions[3*i:3*i+2])
+        end = transitions[3*i-1][2] - start if i else None
+        require(begin >= 0 and (not i or end >= 0), 'engine event before open', i)
+        marks = row['loadPhases']
+        result.append(dict(round=row['round'], entry=row['entry'], endUs=end, beginUs=begin, readyUs=ready,
+                           sentToEndUs=end-marks['sentUs'] if i else None, endToStartUs=begin-end if i else None,
+                           startToLoadedUs=ready-begin, loadedToGuiUs=marks['readyUs']-ready))
+    return result
+
+
 def validate(plan, result, rows):
     require(result['passed'] is True and result['checks']
             and all(test['passed'] is True for test in result['checks']), 'failed or empty checks')
@@ -26,6 +78,14 @@ def validate(plan, result, rows):
             and type(readback) is bool and plan['fault'] == detail['fault'] == 'none'
             and (detail['rounds'], detail['scenario'], detail['readback']) == (rounds, scenario, readback)
             and detail['periodMs'] == 350 and detail['processors'] > 0, 'plan')
+    traced = plan.get('traceLoads', False)
+    require(type(traced) is bool and detail.get('traceLoads', False) is traced, 'load timing mode')
+    loop = plan.get('eventLoop', False)
+    require(type(loop) is bool and detail.get('eventLoop', False) is loop
+            and (not loop or traced), 'event loop mode')
+    engine = plan.get('traceEngine', False)
+    require(type(engine) is bool and detail.get('traceEngine', False) is engine
+            and (not engine or traced) and ('engineTail' in detail) == engine, 'engine timing mode')
     presenter = detail['presenter']
     require(presenter in ('wgl', 'd3d11'), 'presenter')
     if presenter == 'd3d11':
@@ -83,6 +143,11 @@ def validate(plan, result, rows):
         require(row['startUs'] >= previous_time and row['activeUs'] >= 0 and
                 (0 < row['submittedUs'] <= row['activeUs'] if opened else row['submittedUs'] == -1),
                 'frame timing', i)
+        require(('engine' in row) == engine, 'missing or unexpected engine batch', i)
+        marks = row.get('loadPhases', {})
+        require(type(marks) is dict and bool(marks) == (traced and opened), 'unexpected load timing', i)
+        if marks:
+            load_timing(row)
         previous_time = row['startUs'] + row['activeUs']
         if i:
             prior = frames[-1]
@@ -99,7 +164,10 @@ def validate(plan, result, rows):
     require(detail['loads'] == frames[-1]['completed'], 'load count')
     require(samples[rounds]['elapsedUs'] - samples[0]['elapsedUs'] >= rounds * 350_000 - 50_000,
             'shortened run')
+    if engine:
+        engine_timing(frames, detail['engineTail'])
     return frames, samples
+
 
 def summarize(frames, samples):
     n = len(frames) - 1
@@ -115,26 +183,73 @@ def summarize(frames, samples):
                     worst=values[-1], over350=sum(v > 350 for v in values))
 
     windows = [(12, 32), (32, 64), (64, 96), (128, 256), (256, 384), (384, 512), (256, 512)]
-    return dict(warmMiB=samples[0]['private'] / MIB, endMiB=samples[n]['private'] / MIB,
-                peakMiB=max(row['private'] for row in samples.values()) / MIB,
-                changeMiB=delta(12, n), settledMiB=delta(12, -1), stoppedMiB=delta(12, -2),
-                destroyedMiB=samples[-3]['private'] / MIB,
-                perRoundMiB={f'{a}-{b}': delta(a, b) / (b - a) for a, b in windows if b <= n},
-                elapsedMs=(samples[n]['elapsedUs'] - samples[0]['elapsedUs']) / 1000,
-                cpuMs=(samples[n]['cpuUs'] - samples[0]['cpuUs']) / 1000,
-                firstMs=frames[0]['submittedUs'] / 1000, submittedMs=times('submittedUs'),
-                activeMs=times('activeUs'), firstDrops=frames[0]['drops'],
-                drops=sum(row['drops'] for row in frames[1:] if row['open']),
-                pairs=sum(row['equal'] for row in frames))
+    result = dict(warmMiB=samples[0]['private'] / MIB, endMiB=samples[n]['private'] / MIB,
+                  peakMiB=max(row['private'] for row in samples.values()) / MIB,
+                  changeMiB=delta(12, n), settledMiB=delta(12, -1), stoppedMiB=delta(12, -2),
+                  destroyedMiB=samples[-3]['private'] / MIB,
+                  perRoundMiB={f'{a}-{b}': delta(a, b) / (b - a) for a, b in windows if b <= n},
+                  elapsedMs=(samples[n]['elapsedUs'] - samples[0]['elapsedUs']) / 1000,
+                  cpuMs=(samples[n]['cpuUs'] - samples[0]['cpuUs']) / 1000,
+                  firstMs=frames[0]['submittedUs'] / 1000, submittedMs=times('submittedUs'),
+                  activeMs=times('activeUs'), firstDrops=frames[0]['drops'],
+                  drops=sum(row['drops'] for row in frames[1:] if row['open']),
+                  pairs=sum(row['equal'] for row in frames))
+
+    if frames[0].get('loadPhases'):
+        later = [load_timing(row) for row in frames[1:] if row['open']]
+        result['firstLoad'] = load_timing(frames[0])
+        if later:
+            result['slowestLoad'] = max(later, key=lambda item: item['submissionUs'])
+            result['longestGap'] = max(later, key=lambda item: item['longestGapUs'])
+            result['lateLoads'] = [item for item in later if item['submissionUs'] >= 250000]
+    return result
 
 
-def review(directory):
+def divider_timing(rows, width):
+    require(len(rows) == 96 * 8 and type(width) is int and width > 0, 'incomplete gestures')
+    positions = (6, 7, 8, 9, 8, 7, 6, 5)
+    last = -1
+    complete = []
+    for i, row in enumerate(rows):
+        start, end = row['startUs'], row['endUs']
+        paint, divider, submit = (row[k] for k in ('paintUs', 'dividerUs', 'submitUs'))
+        require(all(type(x) is int for x in (start, end, paint, divider, submit, row['copies'], row['column'], row['round']))
+                and row['round'] == 1 + i // 8 and row['column'] == (width * positions[i % 8] + 5) // 10
+                and 0 <= start < end and start >= last and (not (i % 8) or start == last) and row['copies'] >= 0,
+                'divider action', i)
+        require(all(t == -1 or start <= t <= end for t in (paint, divider, submit)), 'outside divider move', i)
+        if submit != -1:
+            require(min(paint, divider) >= start and submit >= max(paint, divider), 'unmatched submission', i)
+            complete.append(submit - start)
+        last = end
+    require(complete, 'no matched submissions')
+    return dict(moves=len(rows), matched=len(complete), copies=sum(r['copies'] for r in rows),
+                medianUs=statistics.median(complete), maximumUs=max(complete))
+
+
+def review(directory, mode='presentation'):
     plan = read(directory / 'plan.json')
+    if mode in ('compare-fixed', 'compare-switch'):
+        result = read(directory / (mode + '.json'))
+        d = result['details']
+        require(plan == dict(fault='none', traceDrags=True) and result['passed'] is True
+                and result['checks'] and all(row['passed'] is True for row in result['checks'])
+                and d['fault'] == 'none' and d['group'] == mode and d['hwdec'] == 'no', 'comparison')
+        samples = d['checkpointResources']
+        require([s['round'] for s in samples] == list(range(4, 97, 4))
+                and len({s['width'] for s in samples}) == 1, 'comparison viewport')
+        return divider_timing(d['dividerMoves'], samples[0]['width'])
+    require(mode == 'presentation', 'unexpected review mode')
     result = read(directory / 'presentation.json')
     rows = [json.loads(line) for line in (directory / 'observations.jsonl').read_text(encoding='utf-8').splitlines()]
     frames, samples = validate(plan, result, rows)
-    return summarize(frames, samples)
+    summary = summarize(frames, samples)
+    if plan.get('traceEngine'):
+        engine = engine_timing(frames, result['details']['engineTail'])
+        summary['engineLoads'] = len(engine)
+        summary['slowEngine'] = [engine[row['round']] for row in summary.get('lateLoads', [])]
+    return summary
 
 
 if __name__ == '__main__':
-    print(json.dumps(review(Path(sys.argv[1])), indent=2))
+    print(json.dumps(review(Path(sys.argv[1]), *sys.argv[2:]), indent=2))

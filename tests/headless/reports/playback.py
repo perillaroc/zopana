@@ -73,6 +73,33 @@ class PlaybackReports(unittest.TestCase):
         rows[2]['drops'] = 1
         result = summarize(*validate(plan, report, rows))
         self.assertEqual((result['firstDrops'], result['drops']), (2, 1))
+        timed = dict(plan, traceLoads=True)
+        evidence = dict(report, details=dict(details, traceLoads=True))
+        timing = dict(sentUs=2, replyUs=4, readyUs=7, ticksUs=[1, 3, 8])
+        observed = [dict(r, loadPhases=timing) if 'round' in r else r for r in rows]
+        stages = summarize(*validate(timed, evidence, observed))
+        self.assertEqual(stages['firstLoad']['loadingUs'], 5)
+        self.assertEqual(stages['slowestLoad']['presentationUs'], 3)
+        self.assertEqual(stages['longestGap']['longestGapUs'], 5)
+        self.assertEqual(stages['lateLoads'], [])
+        loop = dict(timed, eventLoop=True)
+        loop_report = dict(evidence, details=dict(evidence['details'], eventLoop=True))
+        validate(loop, loop_report, observed)
+        for mode, result_file in [(loop, evidence), (timed, loop_report), (dict(timed, eventLoop=1), loop_report),
+                                  (dict(plan, eventLoop=True), dict(report, details=dict(details, eventLoop=True)))]:
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                validate(mode, result_file, observed if mode.get('traceLoads') else rows)
+        with self.assertRaises(ValueError):
+            validate(plan, report, observed)
+        for changes in [dict(traceEngine=True), dict(traceEngine=1)]:
+            with self.assertRaises(ValueError):
+                validate(dict(timed, **changes), evidence, observed)
+        with self.assertRaises(ValueError):
+            validate(timed, evidence, [dict(observed[0], engine=[]), *observed[1:]])
+        for bad in [{}, dict(timing, ticksUs=[4, 3]), dict(timing, readyUs=11), dict(timing, replyUs=1),
+                    dict(timing, replyUs=12), dict(timing, ticksUs=[1, 12])]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate(timed, evidence, [dict(observed[0], loadPhases=bad), *observed[1:]])
         self.assertEqual((result['pairs'], result['changeMiB'], result['perRoundMiB']['12-32']), (33, 20, 1))
         for changed in [dict(clip=1), dict(entry=1), dict(epoch=2), dict(revision=2), dict(target=0),
                         dict(equal=False), dict(hwdec='d3d11-copy'), dict(submittedUs=-1), dict(completed=1)]:
@@ -86,6 +113,29 @@ class PlaybackReports(unittest.TestCase):
         for sequence in (rows[:-1], rows + rows, rows[:-1] + [dict(rows[-1], elapsedUs=2)]):
             with self.assertRaises(ValueError):
                 validate(plan, report, sequence)
+
+    def test_presentation_engine(self):
+        from presentation.review import engine_timing
+
+        def event(entry, name, time, **data):
+            return dict(entry=entry, event=name, observedUs=time, **data)
+
+        start = event(1, 'start-file', 20)
+        loaded = event(1, 'file-loaded', 21)
+        message = event(1, 'log-message', 22)
+        end = event(1, 'end-file', 110, ended=1, error=0, reason=2)
+        second = event(2, 'start-file', 114)
+        done = event(2, 'file-loaded', 117)
+        first = dict(round=0, open=True, startUs=10, entry=1, loadPhases=dict(sentUs=2, readyUs=9), engine=[start])
+        next_load = dict(first, round=1, startUs=100, entry=2, engine=[loaded, message, end, second])
+        items = engine_timing([first, next_load], [done])
+        self.assertEqual(items[0]['loadedToGuiUs'], -2)
+        self.assertEqual((items[1]['sentToEndUs'], items[1]['endToStartUs'], items[1]['startToLoadedUs']), (8, 4, 3))
+        for change in [[message, end, second], [loaded, end, second], [loaded, message, end, end, second],
+                       [loaded, message, dict(end, error=-1), second], [loaded, message, end, dict(second, entry=3)],
+                       [loaded, message, dict(end, observedUs=99), second], [loaded, message, second, end]]:
+            with self.subTest(events=change), self.assertRaises(ValueError):
+                engine_timing([first, dict(next_load, engine=change)], [done])
 
     def test_trace_completion(self):
         rows = [dict(kind='begin', scenario='switch', seq=0, us=0),
@@ -415,6 +465,23 @@ class PlaybackReports(unittest.TestCase):
         for bad in (pairs[:-1], pairs[:8] + pairs[:1]):
             with self.assertRaises(ValueError):
                 assess(bad, samples)
+
+    def test_presented_divider_steps(self):
+        from presentation.review import divider_timing
+
+        columns = (60, 70, 80, 90, 80, 70, 60, 50)
+        moves = [dict(round=i//8 + 1, column=columns[i % 8], startUs=i*10, paintUs=i*10+1,
+                      dividerUs=i*10+2, submitUs=i*10+5, endUs=i*10+10, copies=0) for i in range(96 * 8)]
+        timing = divider_timing(moves, 100)
+        self.assertEqual((timing['matched'], timing['medianUs']), (768, 5))
+        moves[2].update(submitUs=-1, paintUs=-1)
+        self.assertEqual(divider_timing(moves, 100)['matched'], 767)
+        for changed in [dict(round=0), dict(column=80), dict(startUs=11), dict(paintUs=-1),
+                        dict(dividerUs=16), dict(submitUs=21), dict(copies=-1)]:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                divider_timing([moves[0], dict(moves[1], **changed), *moves[2:]], 100)
+        with self.assertRaises(ValueError):
+            divider_timing(moves[1:], 100)
 
     def test_stall_preconditioning(self):
         from stalls import preload_events

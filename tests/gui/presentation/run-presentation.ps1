@@ -10,6 +10,10 @@ param(
     [ValidateSet(0,32,96,256,512)][int]$Rounds = 0,
     [ValidateSet('alternate','reopen','idle')][string]$Scenario = 'alternate',
     [switch]$Readback,
+    [switch]$TraceLoads,
+    [switch]$EventLoop,
+    [switch]$TraceEngine,
+    [switch]$TraceDrags,
     [ValidateScript({ $_ -gt 0 })][double]$NativeDpr = 2,
     [ValidateSet(100,125,150,200)][int]$Scale = 100,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
@@ -19,10 +23,16 @@ $ErrorActionPreference = 'Stop'
 if ($Fault -ne 'none' -and ($Mode -ne 'presentation' -or $Presenter -ne 'd3d11')) {
     throw 'Only the D3D11 presentation check supports injection.'
 }
+if ($TraceDrags -and $Mode -notin 'compare-fixed','compare-switch') {
+    throw 'Drag timing requires comparison mode.'
+}
+if (($EventLoop -or $TraceEngine) -and !$TraceLoads) {
+    throw 'Event loop and engine timing require -TraceLoads.'
+}
 if ($Rounds -and ($Mode -ne 'presentation' -or $Fault -ne 'none')) {
     throw 'Measurements require presentation mode without injection.'
 }
-if (!$Rounds -and ($Readback -or $PSBoundParameters.ContainsKey('Scenario'))) {
+if (!$Rounds -and ($TraceLoads -or $Readback -or $PSBoundParameters.ContainsKey('Scenario'))) {
     throw 'Set -Rounds to select a measurement scenario.'
 }
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
@@ -51,10 +61,14 @@ if ($Mode -eq 'presentation') {
 $hashes = Get-FileHash -LiteralPath $inputs
 $null = New-Item -ItemType Directory -Path $reports
 $plan = [ordered]@{ fault = $Fault.ToLowerInvariant() }
+if ($TraceDrags) { $plan.traceDrags = $true }
 if ($Rounds) {
     $plan.rounds = $Rounds
     $plan.scenario = $Scenario.ToLowerInvariant()
     $plan.readback = $Readback.IsPresent
+    if ($TraceLoads) { $plan.traceLoads = $true }
+    if ($EventLoop) { $plan.eventLoop = $true }
+    if ($TraceEngine) { $plan.traceEngine = $true }
 }
 $plan | ConvertTo-Json | Set-Content -LiteralPath "$reports/plan.json" -Encoding utf8
 [ordered]@{
@@ -93,7 +107,9 @@ try {
     if ($Rounds) {
         $expected = if ($Scenario -eq 'idle') { 1 } else { $Rounds + 1 }
         if ($details.rounds -ne $Rounds -or $details.scenario -ne $Scenario -or $details.loads -ne $expected -or
-            $details.readback -ne $Readback.IsPresent) { throw 'Incomplete presentation run.' }
+            $details.readback -ne $Readback.IsPresent -or [bool]$details.traceLoads -ne $TraceLoads.IsPresent) {
+            throw 'Incomplete presentation run.'
+        }
         & python -B "$PSScriptRoot/review.py" $reports
         if ($LASTEXITCODE) { throw 'Presentation record review failed.' }
     } elseif ($Mode -eq 'presentation' -and $details.frames.Count -ne 3) { throw 'Incomplete picture checks.' }
@@ -113,6 +129,10 @@ try {
         ($details.group -ne $case -or $details.automatic -or $details.hwdec -ne 'no' -or
          $details.checkpointResources.Count -ne 24 -or $details.roundTimes.Count -ne 96)) {
         throw 'Incomplete 96-round inspection or unexpected decoder.'
+    }
+    if ($TraceDrags) {
+        & python -B "$PSScriptRoot/review.py" $reports $case
+        if ($LASTEXITCODE) { throw 'Divider timing review failed.' }
     }
     foreach ($file in $hashes) {
         if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Changed input $($file.Path)." }

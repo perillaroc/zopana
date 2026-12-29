@@ -1,8 +1,11 @@
 #include "presentation.h"
+#include "playbackevents.h"
 
 #include "playback/player.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,6 +14,7 @@
 #include <QScopeGuard>
 #include <QTest>
 #include <QThread>
+#include <QTimer>
 #include <mpv/client.h>
 #include <stdexcept>
 
@@ -46,15 +50,32 @@ int marker(const QImage &image, const VideoWidget::Framing &view)
 
 void PresentationStudy::prepare(VideoWidget &video, const QDir &output)
 {
-    if (QCoreApplication::arguments().value(1) == "presentation") {
+    const auto mode = QCoreApplication::arguments().value(1);
+    if (mode == "presentation" || mode.startsWith("compare-")) {
         QFile input(output.filePath("plan.json"));
         if (!input.open(QIODevice::ReadOnly)) throw std::runtime_error("missing presentation plan");
         auto plan = QJsonDocument::fromJson(input.readAll()).object();
         fault_ = plan.take("fault").toString();
-        if (plan.contains("rounds")) {
+        if (mode.startsWith("compare-")) {
+            const auto trace = plan.take("traceDrags");
+            if (fault_ != "none" || (!trace.isUndefined() && !trace.isBool()))
+                throw std::runtime_error("invalid comparison plan");
+            if (trace.toBool()) drags_ = std::make_unique<DividerTiming>(video);
+        } else if (plan.contains("rounds")) {
             rounds_ = plan.take("rounds").toInt(-1);
             scenario_ = plan.take("scenario").toString();
             const auto readback = plan.take("readback");
+            const auto phases = plan.take("traceLoads");
+            if (!phases.isUndefined() && !phases.isBool()) throw std::runtime_error("invalid trace flag");
+            traceLoads_ = phases.toBool();
+            const auto loop = plan.take("eventLoop");
+            eventLoop_ = loop.toBool();
+            if ((!loop.isUndefined() && !loop.isBool()) || (eventLoop_ && !traceLoads_))
+                throw std::runtime_error("event loop requires load timing");
+            const auto engine = plan.take("traceEngine");
+            traceEngine_ = engine.toBool();
+            if ((!engine.isUndefined() && !engine.isBool()) || (traceEngine_ && !traceLoads_))
+                throw std::runtime_error("engine observer requires load timing");
             if ((rounds_ != 32 && rounds_ != 96 && rounds_ != 256 && rounds_ != 512)
                 || (scenario_ != "alternate" && scenario_ != "reopen" && scenario_ != "idle")
                 || !readback.isBool() || fault_ != "none")
@@ -124,7 +145,7 @@ bool PresentationStudy::exercise(Player &player, QWidget &window, VideoWidget &v
 
 namespace {
 struct LoadTracker : public QObject {
-    explicit LoadTracker(Player &player)
+    LoadTracker(Player &player, const Measurements *timeline) : clock(timeline)
     {
         connect(&player, &Player::requestSubmitted, this,
                 [this](quint64 id, quint64 file, quint64 render, const QString &command) {
@@ -134,14 +155,50 @@ struct LoadTracker : public QObject {
             generation = file;
             epoch = render;
             ++submitted;
+            if (clock) sentUs = clock->elapsedUs() - startUs;
         });
         connect(&player, &Player::requestFinished, this, [this](quint64 id, bool current, bool success) {
             if (!request || id != request) return;
             ++completed;
             if (!current || !success || completed != submitted) failed = true;
+            if (clock) replyUs = clock->elapsedUs() - startUs;
         });
+        if (!clock) return;
+        connect(&player, &Player::mediaChanged, this, [this, &player](Player::State state) {
+            if (state != Player::State::Loaded) return;
+            if (readyUs >= 0) failed = true;
+            readyUs = clock->elapsedUs() - startUs;
+            ready = player.playbackIdentity();
+        });
+        ticks.reserve(1800);
+        heartbeat.setTimerType(Qt::PreciseTimer);
+        connect(&heartbeat, &QTimer::timeout, this, [this] { ticks.append(clock->elapsedUs() - startUs); });
     }
 
+    void begin(qint64 start)
+    {
+        if (!clock) return;
+        startUs = start;
+        readyUs = sentUs = replyUs = -1;
+        ticks.clear();
+        heartbeat.start(4);
+    }
+
+    QJsonObject phases(const Player::PlaybackIdentity &shown, qint64 swap) const
+    {
+        if (!clock || swap < 0) return {};
+        if (shown != ready || sentUs < 0 || sentUs > readyUs || readyUs > swap || replyUs < sentUs)
+            throw std::runtime_error("incomplete load timing");
+        QJsonArray beats;
+        for (qint64 tick : ticks) beats.append(tick);
+        return {{"sentUs", sentUs}, {"readyUs", readyUs}, {"replyUs", replyUs}, {"ticksUs", beats}};
+    }
+
+    const Measurements *clock;
+    QTimer heartbeat;
+    QList<qint64> ticks;
+    Player::PlaybackIdentity ready;
+    qint64 startUs = 0, sentUs = -1, readyUs = -1, replyUs = -1;
     int submitted = 0, completed = 0;
     quint64 request = 0, generation = 0, epoch = 0;
     bool failed = false;
@@ -167,7 +224,9 @@ int mediaInteger(Player &player, const char *name)
 bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &fixtures, QJsonObject &details)
 {
     constexpr int periodMs = 350;
-    LoadTracker loads(player);
+    LoadTracker loads(player, traceLoads_ ? measurements_.get() : nullptr);
+    if (traceLoads_) details["traceLoads"] = true;
+    if (eventLoop_) details["eventLoop"] = true;
     const int expectedThreads = QThread::idealThreadCount() > 8 ? 8 : 0;
     details["scenario"] = scenario_;
     details["rounds"] = rounds_;
@@ -177,6 +236,12 @@ bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &
     details["mpv"] = player.runtimeVersion();
     details["pid"] = QCoreApplication::applicationPid();
     auto &log = *measurements_;
+    std::unique_ptr<PlaybackEvents> engine;
+    if (traceEngine_) {
+        details["traceEngine"] = true;
+        engine = std::make_unique<PlaybackEvents>(player, [&log] { return log.elapsedUs(); },
+                                                  PlaybackEvents::Mode::Details);
+    }
     QSize area;
     Player::PlaybackIdentity last;
     qint64 origin = 0;
@@ -190,18 +255,35 @@ bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &
         QObject observation;
         const auto start = log.elapsedUs();
         if (open) {
+            loads.begin(start);
             QObject::connect(&video, &VideoWidget::frameSwapped, &observation, [&] {
                 if (submittedUs >= 0 || player.generation() != last.generation + 1 || !player.videoTransformReady()
                     || !video.canCaptureTransform(player.videoTransformVersion()) || video.bufferRevision() <= previous)
                     return;
                 submittedUs = log.elapsedUs() - start;
+                if (traceLoads_) loads.heartbeat.stop();
                 if (readback_) source = readSource(video);
             });
             player.openFile(path, clip, {}, false, {960, 540});
+            const QDeadlineTimer deadline(7000, Qt::PreciseTimer);
+            if (eventLoop_ && submittedUs < 0) {
+                // Avoid qWaitFor's polling sleeps until the measured endpoint.
+                QEventLoop loop;
+                QTimer timeout;
+                timeout.setTimerType(Qt::PreciseTimer);
+                timeout.setSingleShot(true);
+                QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+                QObject::connect(&video, &VideoWidget::frameSwapped, &loop, [&] {
+                    if (submittedUs >= 0) loop.quit();
+                });
+                timeout.start(int(deadline.remainingTime()));
+                loop.exec();
+                if (submittedUs < 0) throw std::runtime_error("no submission in event loop");
+            }
             if (!QTest::qWaitFor([&] {
                 return loads.failed || (submittedUs >= 0 && loads.completed == loads.submitted
                     && player.paused() && player.canSeek());
-            }, 7000)) throw std::runtime_error("missing confirmed load or submitted frame");
+            }, deadline)) throw std::runtime_error("missing confirmed load or submitted frame");
         }
 
         const auto id = player.playbackIdentity();
@@ -230,7 +312,7 @@ bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &
             && view.displaySize == QSize(960, 540) && !area.isEmpty() && view.viewportPixels == area
             && hwdec == "no" && vo == "libmpv" && threads == expectedThreads && dropped >= 0
             && (!verify || (same && first == expected && second == expected));
-        if (!log.write({{"round", i}, {"open", open}, {"clip", clip}, {"request", qint64(loads.request)},
+        QJsonObject row{{"round", i}, {"open", open}, {"clip", clip}, {"request", qint64(loads.request)},
                         {"submitted", loads.submitted}, {"completed", loads.completed}, {"entry", id.entry},
                         {"generation", qint64(id.generation)}, {"epoch", qint64(id.renderEpoch)},
                         {"revision", qint64(revision)}, {"transform", qint64(player.videoTransformVersion())},
@@ -238,7 +320,11 @@ bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &
                         {"threads", threads}, {"drops", dropped}, {"source", first}, {"target", second},
                         {"equal", same}, {"paused", player.paused()}, {"position", player.position()},
                         {"startUs", start}, {"submittedUs", submittedUs}, {"activeUs", log.elapsedUs() - start},
-                        {"valid", valid}})) throw std::runtime_error("write presentation record");
+                        {"valid", valid}};
+        if (traceLoads_) row["loadPhases"] = loads.phases(id, submittedUs);
+        if (engine) row["engine"] = engine->take();
+        if (!log.write(row))
+            throw std::runtime_error("write presentation record");
         if (!valid) throw std::runtime_error("unexpected load, decoder, geometry or picture");
         last = id;
 
@@ -256,6 +342,10 @@ bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &
     }
     details["loads"] = loads.completed;
     if (!log.settle(-1)) return false;
+    if (engine) {
+        details["engineTail"] = engine->take();
+        engine.reset();
+    }
     player.stop();
     if (!log.settle(-2) || player.state() != Player::State::Idle) return false;
     finished_ = true;
@@ -265,6 +355,7 @@ bool PresentationStudy::measure(Player &player, VideoWidget &video, const QDir &
 bool PresentationStudy::finish(QJsonObject &details) const
 {
     details["fault"] = fault_;
+    if (drags_ && !drags_->finish(details)) return false;
     if (measurements_ && finished_) {
         try {
             if (!measurements_->settle(-3)) return false;
