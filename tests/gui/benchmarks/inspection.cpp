@@ -145,8 +145,10 @@ public:
         const int width = start_.viewportPixels.width();
         trigger(Id::CompareFrames, "split");
         waitForColumn((width + 1) / 2);
-        require(captures_.comparing() && divider_.isVisible() && captures_.shownReference()->position == 1,
+        const auto *reference = captures_.shownReference();
+        require(captures_.comparing() && divider_.isVisible() && reference && reference->position == 1,
                 "wrong reference image or divider");
+        const auto referenceFormat = reference->image.format();
         dispatchFor(200);
         states["ready"] = state();
         log_->mark("idle");
@@ -182,12 +184,14 @@ public:
         log_->mark("edgesDone");
         require(captures_.comparing() && player_.position() == b && player_.paused() && video_.framing() == start_,
                 "playback or framing changed during drag");
+        auto copyFormat = QImage::Format_Invalid;
         if (save) {
             trigger(Id::CaptureViewport, "save");
             require(QTest::qWaitFor([&] { return !saved_.isEmpty(); }, 10000), "worker did not publish PNG");
             log_->mark("copyImage");
             const auto image = captures_.viewportImage();
             log_->mark("copyReady");
+            copyFormat = image.format();
             require(!image.isNull() && image.convertToFormat(QImage::Format_ARGB32)
                 == QImage(saved_).convertToFormat(QImage::Format_ARGB32), "copy and PNG disagree");
         }
@@ -207,7 +211,8 @@ public:
             && stamp == player_.playbackIdentity() && player_.paused() && player_.position() == b,
             "unexpected navigation, player count or media change");
         heartbeat_.stop();
-        return {{"states", states}, {"views", views_}, {"events", log_->events}, {"export", save}};
+        return {{"states", states}, {"views", views_}, {"events", log_->events}, {"export", save},
+                {"referenceFormat", int(referenceFormat)}, {"copyFormat", int(copyFormat)}};
     }
 
 private:

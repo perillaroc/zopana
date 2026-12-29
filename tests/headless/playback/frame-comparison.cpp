@@ -39,9 +39,56 @@ public:
     }
 };
 
+namespace {
+void checkFramebuffer(QImage::Format format, int leftAlpha, int rightAlpha)
+{
+    QImage left(17, 3, format), right(left.size(), format);
+    left.fill(QColor(47, 117, 53));
+    right.fill(QColor(6, 78, 155));
+    left.setPixelColor(0, 0, QColor(89, 62, 153, leftAlpha));
+    right.setPixelColor(16, 2, QColor(56, 128, 19, rightAlpha));
+    right.setDevicePixelRatio(1.75);
+    const auto a = left.copy(), b = right.copy();
+    const auto lhs = left.convertToFormat(QImage::Format_ARGB32);
+    const auto rhs = right.convertToFormat(QImage::Format_ARGB32);
+    for (int column : {1, 9, 16}) {
+        const auto shared = FrameComparison::compose(left, right, column);
+        const auto unique = FrameComparison::compose(left, right.copy(), column);
+        bool exact = shared.size() == right.size() && shared.format() == QImage::Format_ARGB32
+            && shared.devicePixelRatio() == 1.75 && unique.devicePixelRatio() == 1.75 && shared == unique;
+        for (int y = 0; y < shared.height(); ++y)
+            for (int x = 0; x < shared.width(); ++x)
+                exact &= shared.pixel(x, y) == (x < column ? lhs : rhs).pixel(x, y);
+        check(exact && left == a && right == b, "export straight ARGB without changing the pinned or shared frame");
+    }
+    check(FrameComparison::compose(left, right, 0).cacheKey() == right.cacheKey()
+        && FrameComparison::compose(left, right, left.width()).cacheKey() == left.cacheKey(),
+        "reuse the original framebuffer at both endpoints");
+}
+}
+
 void runChecks(const QDir &)
 {
     using namespace FrameComparison;
+    checkFramebuffer(QImage::Format_RGB32, 255, 255);
+    for (int left : {0, 117, 255})
+        for (int right : {0, 91, 255})
+            checkFramebuffer(QImage::Format_ARGB32_Premultiplied, left, right);
+
+    // Read-only rows may have extra storage between their last pixel and the next row.
+    const QRgb one = qRgb(3, 6, 11), two = qRgb(33, 66, 111);
+    const QRgb pixels[] = {one, two, 0, two, one, 0};
+    const auto wrap = [&] {
+        return QImage(reinterpret_cast<const uchar *>(pixels), 2, 2, 3 * sizeof(QRgb),
+                      QImage::Format_ARGB32_Premultiplied);
+    };
+    QImage reference(2, 2, QImage::Format_ARGB32_Premultiplied);
+    reference.fill(Qt::green);
+    const auto padded = compose(reference, wrap(), 1);
+    check(padded.pixel(0, 0) == qRgb(0, 255, 0) && padded.pixel(0, 1) == qRgb(0, 255, 0)
+        && padded.pixel(1, 0) == two && padded.pixel(1, 1) == one && wrap().pixel(0, 0) == one,
+        "respect a read-only framebuffer and its padded stride");
+
     for (const int width : {1, 1000, 1001}) {
         QImage a(width, 7, QImage::Format_ARGB32), b(width, 7, QImage::Format_RGBA8888);
         for (int y = 0; y < a.height(); ++y) {
