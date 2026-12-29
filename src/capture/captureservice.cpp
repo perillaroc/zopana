@@ -222,12 +222,15 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
         result.image->setAutoRemove(false);
         lastSaved_ = path; emit saved(path,result.worker);
     });
+    if (trace_) trace_("saveSubmit");
     watcher->setFuture(QtConcurrent::run([image = std::move(image),directory,name,guiThread,rotation,trace = trace_]() mutable {
+        if (trace) trace("saveWorker");
         SaveResult result; result.worker = QThread::currentThread() != guiThread;
         result.name = name;
         if (!QDir().mkpath(directory)) { result.error = tr("Could not create the screenshot folder: %1").arg(directory); return result; }
         auto file = QSharedPointer<QTemporaryFile>::create(QDir(directory).filePath(".capture.XXXXXXXXXXXX"));
         if (!file->open()) { result.error = tr("Could not write the screenshot: %1").arg(file->errorString()); return result; }
+        if (trace) trace("saveOpened");
         if (rotation) image = image.transformed(QTransform().rotate(rotation));
         QImageWriter writer(file.data(),"PNG");
         if (trace) trace("encodeBegin");
@@ -237,4 +240,5 @@ void CaptureService::write(QImage image, quint64 generation, quint64 epoch, quin
         if (trace) trace("flushed");
         file->close(); result.image = std::move(file); return result;
     }));
+    if (trace_) trace_("saveScheduled");
 }

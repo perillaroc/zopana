@@ -1,4 +1,4 @@
-"""Break down a navigator open and track a divider past the requested column."""
+"""Break down navigation, divider rendering and screenshot scheduling."""
 
 NAVIGATION = ('navArm', 'navFire', 'navBegin', 'navCurrent', 'navBlit', 'navRead', 'navReadDone',
               'navReady', 'navPublish', 'navPublished')
@@ -11,6 +11,35 @@ def span(points, labels):
     if len(points) != len(labels) + 1 or points != sorted(points):
         raise ValueError('inconsistent interaction markers')
     return {key: b - a for key, a, b in zip(labels, points, points[1:])}
+
+
+def save_schedule(events, saving):
+    """Read both timelines from a single comparison visit. Older traces lack these markers."""
+    markers = ('saveSubmit', 'saveScheduled', 'saveWorker', 'saveOpened')
+    if not any(row[1] in markers for row in events):
+        return None
+    if not saving or [e[0] for e in events] != sorted(e[0] for e in events):
+        raise ValueError('unexpected save markers or clock')
+
+    def index(name):
+        i, = [i for i, row in enumerate(events) if row[1] == name]
+        return i
+
+    start, submit, scheduled, returned, worker, opened, encode, callback = map(
+        index, ('save', 'saveSubmit', 'saveScheduled', 'saveReturned', 'saveWorker', 'saveOpened',
+                'encodeBegin', 'callback'))
+    joined, = [i for i in range(start, submit) if events[i][1] == 'joinEnd']
+    if not (start < joined < submit < scheduled < returned < callback
+            and submit < worker < opened < encode < callback):
+        raise ValueError('inconsistent save scheduling markers')
+
+    def times(*positions):
+        return [events[i][0] for i in positions]
+
+    gui = span(times(joined, submit, scheduled, returned), ('prepare', 'schedule', 'return'))
+    task = span(times(submit, worker, opened, encode), ('start', 'open', 'encoder'))
+    # The worker may start before setFuture or even QtConcurrent::run returns.
+    return dict(guiUs=gui, workerUs=task, workerFromReturnUs=events[worker][0] - events[returned][0])
 
 
 def first_paint(stream, names):

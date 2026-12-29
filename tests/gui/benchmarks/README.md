@@ -170,6 +170,8 @@ foreach ($fault in 'reject','unsupported','change') {
 
 用 `python -B tests/gui/benchmarks/comparison_events.py --drag <单次记录目录>` 从独立对照的基本时间线复核拖动，不要求启用 `--record` 或 `--phases`。单步从事件派发跟到目标列、合成和交换。相邻交换间隔 `swapGapUs` 等于相邻派发间隔 `dispatchGapUs` 加上本步响应时间减上一步响应时间。`excessUs` 分别列出相对计划 16 ms 多等或少等的时间，以及三个响应阶段相对上一步的有符号变化。四项之和加 16,000 μs 等于本次交换间隔。没有完整且唯一的匹配时列出 `incomplete`，两侧不跨过该步计算间隔。这里测量 Qt 交换信号，无法据此确定显示器的实际刷新时间。
 
+首次和重复保存的摘要另列 `saveSchedule`，单位 μs。以异步提交前的 `saveSubmit` 为公共时点。`guiUs` 从拼接完成到命令返回，分为提交前准备、调用 `QtConcurrent::run` 并设置观察器、剩余返回。`workerUs` 从公共时点到编码开始，分为等待任务开始、创建目录与打开临时文件、编码前准备。两条时间线可能重叠，不能直接相加。`workerFromReturnUs` 等于工作线程首次标记减命令返回时间，负数表示任务已经开始。没有保存的访问和不含新标记的旧记录不生成该项。
+
 使用与取景对照相同的窗口和实际手势。只在设置计划的试验进程中开启事件记录。准备好原测试片目录 `$fixtures`，待构建结束后逐项执行。这里按 Windows 原生缩放 200% 运行，探针要求有效 DPR 2。
 
 ```powershell

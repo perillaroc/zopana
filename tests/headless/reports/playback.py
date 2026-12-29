@@ -466,6 +466,32 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assess(bad, samples)
 
+    def test_comparison_save_schedule(self):
+        from interaction_timing import save_schedule
+
+        gui = [[0, 'save'], [13, 'joinEnd'], [15, 'saveSubmit'], [23, 'saveScheduled'], [24, 'saveReturned']]
+        worker = [[19, 'saveWorker'], [27, 'saveOpened'], [29, 'encodeBegin'], [41, 'callback']]
+        events = sorted(gui + worker)
+        report = save_schedule(events, True)
+        self.assertEqual(report['guiUs'], {'prepare': 2, 'schedule': 8, 'return': 1})
+        self.assertEqual(report['workerUs'], {'start': 4, 'open': 8, 'encoder': 2})
+        self.assertEqual(report['workerFromReturnUs'], -5)
+        later = gui + [[24, 'saveWorker'], *worker[1:]]
+        for delay in (0, 2):
+            later[5][0] = 24 + delay
+            self.assertEqual(save_schedule(later, True)['workerFromReturnUs'], delay)
+        self.assertIsNone(save_schedule(gui[:2] + gui[-1:] + worker[-2:], True))
+        self.assertIsNone(save_schedule([], False))
+        with self.assertRaises(ValueError):
+            save_schedule(events, False)
+        for index in range(len(events)):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                save_schedule(events[:index] + events[index + 1:], True)
+        for bad in (events + [events[-1]], gui + worker, sorted(gui + [[8, 'saveWorker'], *worker[1:]]),
+                    sorted(gui + [worker[0], [30, 'saveOpened'], *worker[2:]])):
+            with self.assertRaises(ValueError):
+                save_schedule(bad, True)
+
     def test_comparison_swap_intervals(self):
         from comparison_events import drag_intervals
 

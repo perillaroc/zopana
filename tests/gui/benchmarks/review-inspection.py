@@ -7,6 +7,7 @@ import statistics
 import sys
 
 from benchmark_inputs import Inputs
+from interaction_timing import save_schedule
 
 CASES = {'grid': ('grid.mp4', 25), '4k': ('motion-4k.mp4', 30)}
 VISITS = ('first', 'repeat', 'noExport')
@@ -136,10 +137,14 @@ def review(data, visit, fps):
     slow = drag.index(painted[intervals.index(max(intervals)) + 1])
     phases = [('whole', 'live'), ('split', 'idle'), ('idle', 'drag'), ('drag', 'released'), ('released', 'edgesDone')]
     counts = {a: dict(collections.Counter(e[1] for e in between(a, b))) for a, b in phases}
-    return dict(durations=durations, counts=counts, coalesced=80 - len(painted), lastColumn=previous,
-                dispatch=distribution(gaps([e[0] for e in moves])), paint=distribution(intervals),
-                latency=distribution(latencies), heartbeat=distribution(gaps([e[0] for e in rows('tick', drag)])),
-                slowestPaintContext=drag[max(0, slow - 12):slow + 6])
+    result = dict(durations=durations, counts=counts, coalesced=80 - len(painted), lastColumn=previous,
+                  dispatch=distribution(gaps([e[0] for e in moves])), paint=distribution(intervals),
+                  latency=distribution(latencies), heartbeat=distribution(gaps([e[0] for e in rows('tick', drag)])),
+                  slowestPaintContext=drag[max(0, slow - 12):slow + 6])
+    schedule = save_schedule(events, saving)
+    if schedule:
+        result['saveSchedule'] = schedule
+    return result
 
 
 def main(root):
