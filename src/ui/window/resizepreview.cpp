@@ -1,7 +1,7 @@
 #include "resizepreview.h"
+#include "video/videowidget.h"
 
 #include <QEvent>
-#include <QOpenGLWidget>
 #include <QPainter>
 #include <QScopedValueRollback>
 #include <QWindow>
@@ -117,12 +117,12 @@ struct ResizePreview::Layer
     RECT presented{};
 };
 
-ResizePreview::ResizePreview(QWidget &window, QOpenGLWidget &video)
+ResizePreview::ResizePreview(QWidget &window, VideoWidget &video)
     : QObject(&window), window_(window), video_(video)
 {
     restoreTimer_.setSingleShot(true);
     connect(&restoreTimer_, &QTimer::timeout, this, &ResizePreview::restore);
-    connect(&video, &QOpenGLWidget::frameSwapped, this, &ResizePreview::present);
+    connect(&video, &VideoWidget::frameSwapped, this, &ResizePreview::present);
 }
 
 ResizePreview::~ResizePreview() = default;

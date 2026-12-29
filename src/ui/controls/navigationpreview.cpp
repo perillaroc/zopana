@@ -36,7 +36,7 @@ void NavigationPreview::setActive(bool active)
             refresh();
         });
         connect(&video_, &VideoWidget::rendererReadyChanged, watch, changed);
-        connect(&video_, &QOpenGLWidget::frameSwapped, watch, changed);
+        connect(&video_, &VideoWidget::frameSwapped, watch, changed);
         connect(&captures_, &CaptureService::referenceChanged, watch, changed);
     } else {
         // No per-swap callbacks, timer, or retained image in pan mode or while hidden.

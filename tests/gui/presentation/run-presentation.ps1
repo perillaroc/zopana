@@ -1,0 +1,83 @@
+#requires -version 7.0
+param(
+    [Parameter(Mandatory)][string]$BuildDir,
+    [Parameter(Mandatory)][ValidateSet('wgl','d3d11')][string]$Presenter,
+    [Parameter(Mandatory)][string]$FixtureDir,
+    [Parameter(Mandatory)][string]$ReportDir,
+    [ValidateSet('presentation','stress')][string]$Mode = 'presentation',
+    [ValidateSet('none','unavailable','register','transfer')][string]$Fault = 'none',
+    [ValidateScript({ $_ -gt 0 })][double]$NativeDpr = 2,
+    [ValidateSet(100,125,150,200)][int]$Scale = 100,
+    [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
+)
+
+$ErrorActionPreference = 'Stop'
+if ($Fault -ne 'none' -and ($Mode -ne 'presentation' -or $Presenter -ne 'd3d11')) {
+    throw 'Only the D3D11 presentation check supports injection.'
+}
+$build = (Resolve-Path -LiteralPath $BuildDir).Path
+$fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
+$reports = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportDir)
+if (Test-Path -LiteralPath $reports) { throw 'Choose a fresh report directory.' }
+$exe = "$build/zopana_playback_release.exe"
+$inputs = @($exe, "$build/libmpv-2.dll", "$QtRoot/plugins/platforms/qwindows.dll")
+foreach ($qt in 'Core','Gui','Widgets','OpenGL','OpenGLWidgets','Svg','Test') {
+    $inputs += "$QtRoot/bin/Qt6$qt.dll"
+}
+if ($Mode -eq 'presentation') {
+    foreach ($clip in 'switch-a','switch-b') {
+        $record = Get-Content -LiteralPath "$fixtures/$clip.json" -Raw | ConvertFrom-Json
+        if ($record.sha256 -ne (Get-FileHash -LiteralPath "$fixtures/$clip.mp4").Hash) {
+            throw "Invalid clip identity for $clip."
+        }
+        $inputs += "$fixtures/$clip.mp4","$fixtures/$clip.json"
+    }
+} else {
+    $inputs += "$fixtures/长片 A.mp4","$fixtures/长片 B.mp4","$fixtures/motion-4k.mp4"
+}
+$hashes = Get-FileHash -LiteralPath $inputs
+$null = New-Item -ItemType Directory -Path $reports
+$plan = [ordered]@{ fault = $Fault.ToLowerInvariant() }
+$plan | ConvertTo-Json | Set-Content -LiteralPath "$reports/plan.json" -Encoding utf8
+[ordered]@{
+    testDesktop = $env:ZOPANA_TEST_DESKTOP
+    presenter = $Presenter.ToLowerInvariant()
+    mode = $Mode.ToLowerInvariant()
+    scale = $Scale
+    nativeDpr = $NativeDpr
+    time = (Get-Date).ToString('o')
+    processors = @(Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
+    graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentRefreshRate)
+    hashes = $hashes
+} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$reports/environment.json" -Encoding utf8
+
+$mutex = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
+if (!$mutex.WaitOne(0)) { $mutex.Dispose(); throw 'Another UI validation run is active.' }
+$variables = 'PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_SCALE_FACTOR_ROUNDING_POLICY', 'QT_SCALE_FACTOR'
+$saved = @{}
+foreach ($var in $variables) { $saved[$var] = [Environment]::GetEnvironmentVariable($var) }
+try {
+    $env:PATH = "$QtRoot/bin;$env:PATH"
+    $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
+    $env:QT_SCALE_FACTOR_ROUNDING_POLICY = 'PassThrough'
+    $env:QT_SCALE_FACTOR = ($Scale / 100 / $NativeDpr).ToString('G17', [Globalization.CultureInfo]::InvariantCulture)
+    $case = $Mode.ToLowerInvariant()
+    & $exe $case $fixtures $reports 2>&1 | Out-File -LiteralPath "$reports/$case.log" -Encoding utf8
+    if ($LASTEXITCODE) { throw "Presentation probe failed ($LASTEXITCODE). See $reports/$case.log." }
+    $result = Get-Content -LiteralPath "$reports/$case.json" -Raw | ConvertFrom-Json
+    $details = $result.details
+    if (!$result.passed -or !$result.checks.Count -or @($result.checks | Where-Object { !$_.passed }).Count -or
+        $details.presenter -ne $Presenter -or $details.fault -ne $Fault -or $details.dpr -ne $Scale / 100) {
+        throw 'Missing, failed or mismatched presentation checks.'
+    }
+    if ($Mode -eq 'presentation' -and $details.frames.Count -ne 3) { throw 'Incomplete picture checks.' }
+    if ($Mode -eq 'stress' -and $details.checkpointResources.Count -ne 8) { throw 'Incomplete stress run.' }
+    foreach ($file in $hashes) {
+        if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Changed input $($file.Path)." }
+    }
+    Write-Output "PASS $case $Presenter $Fault ($($result.checks.Count) checks)"
+} finally {
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+    foreach ($var in $variables) { [Environment]::SetEnvironmentVariable($var, $saved[$var], 'Process') }
+}

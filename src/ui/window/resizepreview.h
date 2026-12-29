@@ -4,14 +4,14 @@
 #include <QTimer>
 #include <memory>
 
-class QOpenGLWidget;
+class VideoWidget;
 class QWidget;
 
 // Present the owner's live contents and native bounds in a single desktop update.
 class ResizePreview final : public QObject
 {
 public:
-    ResizePreview(QWidget &window, QOpenGLWidget &video);
+    ResizePreview(QWidget &window, VideoWidget &video);
     ~ResizePreview() override;
     void setActive(bool active);
 
@@ -25,7 +25,7 @@ private:
     void restore();
 
     QWidget &window_;
-    QOpenGLWidget &video_;
+    VideoWidget &video_;
     std::shared_ptr<Layer> layer_;
     QTimer restoreTimer_;
     bool dirty_ = false;

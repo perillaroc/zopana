@@ -44,7 +44,7 @@ CaptureService::CaptureService(Player &player, VideoWidget &video, QObject *pare
     connect(&video_, &VideoWidget::zoomSelectionChanged, this, [this] {
         if (comparing() && video_.selectingZoom()) showLiveViewport();
     });
-    connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
+    connect(&video_, &VideoWidget::frameSwapped, this, [this] {
         if (reference_ && video_.renderedBufferSize() != reference_->texture) updateReferenceFraming();
     });
     connect(&video_, &VideoWidget::viewChanged, this, &CaptureService::updateReferenceFraming);

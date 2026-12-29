@@ -227,7 +227,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     connect(&player_, &Player::videoTransformChanged, this, &ControlWindow::updateView);
     connect(&video_, &VideoWidget::fitOnlyChanged, this, &ControlWindow::updateView);
     connect(&video_, &VideoWidget::viewChanged, this, &ControlWindow::updateView);
-    connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
+    connect(&video_, &VideoWidget::frameSwapped, this, [this] {
         if (viewAvailable() != viewReady_) updateView();
     });
     updatePlayback();

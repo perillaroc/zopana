@@ -6,6 +6,8 @@
 
 [换片、卡顿和解码对照](gui/benchmarks/README.md)单独运行。先用 `headless.reports.playback` 检查记录和判定逻辑，再在独立桌面运行相应测量。保留普通软件解码回归及原有资源上限。单独运行的探针和注入复测不额外计入 CTest 通过数。
 
+[主窗口呈现对照](gui/presentation/README.md)另用独立目录比较 WGL 和 D3D11。两个构建均用软件解码，不改正常播放器的呈现方式。
+
 ## 多语言回归
 
 `headless.i18n.language` 和 `headless.i18n.catalogs` 检查偏好、回退、嵌入资源、单复数和空译文。`gui.i18n.language` 在 100%、125%、150%、200% 下分别执行英文 → 简中 → 英文，逐次启动新进程，在 `reports/i18n.language-*/` 保存窗口截图。既有中文文案断言使用显式简中译表。`gui.packaging.languages` 用独立配置验证便携 ZIP 中实际播放器的两种界面语言。

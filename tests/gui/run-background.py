@@ -40,6 +40,7 @@ def main():
     scripts = {'framing': 'benchmarks/run-framing.ps1', 'compare': 'benchmarks/compare-framing.ps1',
                'navigation': 'benchmarks/run-navigation.ps1', 'stalls': 'benchmarks/run-stalls.ps1',
                'inspection': 'benchmarks/run-inspection.ps1', 'trace': 'benchmarks/run-trace.ps1',
+               'presentation': 'presentation/run-presentation.ps1',
                'stress': 'playback/run-integration.ps1', 'steps': 'playback/run-frame-step.ps1'}
     for name in scripts:
         bench = modes.add_parser(name, help=f'run {name} benchmark with its PowerShell arguments')

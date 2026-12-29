@@ -44,7 +44,7 @@ std::unique_ptr<QOpenGLFramebufferObject> createVideoBuffer(QSize pixels)
 } // namespace
 
 VideoWidget::VideoWidget(mpv_handle *handle, QWidget *parent)
-    : QOpenGLWidget(parent), navigationAllocator_(createVideoBuffer), player_(handle)
+    : VideoWidgetBase(parent), navigationAllocator_(createVideoBuffer), player_(handle)
 {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
@@ -293,7 +293,7 @@ bool VideoWidget::event(QEvent *event)
     default:
         break;
     }
-    return QOpenGLWidget::event(event);
+    return VideoWidgetBase::event(event);
 }
 
 void VideoWidget::resizeEvent(QResizeEvent *event)
@@ -305,7 +305,7 @@ void VideoWidget::resizeEvent(QResizeEvent *event)
         if (view_.valid())
             update();
     }
-    QOpenGLWidget::resizeEvent(event);
+    VideoWidgetBase::resizeEvent(event);
 }
 
 bool VideoWidget::usesPictureControls(Qt::KeyboardModifiers modifiers) const
@@ -420,7 +420,7 @@ void VideoWidget::mousePressEvent(QMouseEvent *event)
     }
     const bool pan = usesPictureControls(event->modifiers());
     if (event->button() != Qt::LeftButton || (pan && !canAdjustView())) {
-        QOpenGLWidget::mousePressEvent(event);
+        VideoWidgetBase::mousePressEvent(event);
         return;
     }
     if (pan) {
@@ -443,7 +443,7 @@ void VideoWidget::mouseMoveEvent(QMouseEvent *event)
             dragTarget_ = DragTarget::None;
             emit viewInteractionChanged();
         }
-        QOpenGLWidget::mouseMoveEvent(event);
+        VideoWidgetBase::mouseMoveEvent(event);
         return;
     }
     if (dragTarget_ == DragTarget::Selection)
@@ -553,12 +553,12 @@ void VideoWidget::mouseReleaseEvent(QMouseEvent *event)
         emit viewInteractionChanged();
         return;
     }
-    QOpenGLWidget::mouseReleaseEvent(event);
+    VideoWidgetBase::mouseReleaseEvent(event);
 }
 
 void VideoWidget::mouseDoubleClickEvent(QMouseEvent *event)
 {
-    if (event->button() != Qt::LeftButton) { QOpenGLWidget::mouseDoubleClickEvent(event); return; }
+    if (event->button() != Qt::LeftButton) { VideoWidgetBase::mouseDoubleClickEvent(event); return; }
     // Qt delivers a double-click in place of the second press, after the
     // first release has already consumed the one-shot selection.
     const bool selecting = selectingZoom_ || selectionPress_;
@@ -606,7 +606,7 @@ void VideoWidget::initializeGL()
 void VideoWidget::customEvent(QEvent *event)
 {
     if (event->type() != frameUpdateEvent) {
-        QOpenGLWidget::customEvent(event);
+        VideoWidgetBase::customEvent(event);
         return;
     }
     // If rendering timed out before this event was delivered, libmpv may

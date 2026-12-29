@@ -71,7 +71,7 @@ void PlaybackSession::watchPlayback()
     connect(&player_, &Player::durationChanged, this, mediaBoundsChanged);
     connect(&player_, &Player::seekableChanged, this, mediaBoundsChanged);
     connect(&player_, &Player::audioAvailableChanged, this, &PlaybackSession::tryStart);
-    connect(&video_, &QOpenGLWidget::frameSwapped, this, &PlaybackSession::tryStart);
+    connect(&video_, &VideoWidget::frameSwapped, this, &PlaybackSession::tryStart);
     connect(&player_, &Player::pausedChanged, this, [this](bool paused) {
         if (paused) flushProgress();
     });

@@ -10,6 +10,9 @@
 #include "app/sessioncontroller.h"
 #include "video/videowidget.h"
 #include "navigationprobe.h"
+#ifdef ZOPANA_TEST_PRESENTATION
+#include "presentation.h"
+#endif
 
 #include <QAction>
 #include <QApplication>
@@ -65,6 +68,9 @@ using State = Player::State;
 constexpr PlaylistSort durationAscending{SortField::Duration, SortDirection::Ascending};
 
 struct Report {
+#ifdef ZOPANA_TEST_PRESENTATION
+    PresentationStudy presentation;
+#endif
     QJsonArray checks;
     QJsonObject details;
     void require(bool passed, const QString &name)
@@ -113,6 +119,9 @@ public:
           queue(*window.findChild<PlaylistController *>()), actions(*window.findChild<Actions *>()),
           host(*window.findChild<PlaylistHost *>()), video(*window.findChild<VideoWidget *>())
     {
+#ifdef ZOPANA_TEST_PRESENTATION
+        report.presentation.prepare(video, output);
+#endif
         window.show();
         report.wait([&] { return video.rendererReady(); }, "OpenGL initialized");
         report.details["dpr"] = video.devicePixelRatioF();
@@ -129,6 +138,14 @@ public:
         window.close();
         player.shutdown();
     }
+
+#ifdef ZOPANA_TEST_PRESENTATION
+    void presentation()
+    {
+        report.require(report.presentation.exercise(player, window, video, fixtures, report.details),
+                       "first submitted OpenGL frame agrees with the widget texture");
+    }
+#endif
 
     void dialog(bool merged)
     {
@@ -342,6 +359,9 @@ public:
         const auto ids = queue.addFiles({file("长片 A.mp4"), file("长片 B.mp4")}, true);
         report.require(ids.size() == 2, "two long media for mixed stress");
         player.setVolume(5);
+#ifdef ZOPANA_TEST_PRESENTATION
+        player.setMuted(true);
+#endif
         waitMedia(ids[0], player.generation());
         const auto checkThreads = [&](bool smallReplay) {
             int64_t threads = -1;
@@ -551,7 +571,7 @@ private:
     void exerciseFraming()
     {
         const auto initial = video.framing();
-        QSignalSpy swaps(&video, &QOpenGLWidget::frameSwapped);
+        QSignalSpy swaps(&video, &VideoWidget::frameSwapped);
         auto *const outline = window.findChild<QWidget *>("viewOutline");
         auto *const reference = window.findChild<QWidget *>("referenceFrameImage");
         report.require(outline && reference, "framing layers exist");
@@ -700,6 +720,9 @@ int main(int argc, char **argv)
         const auto profile = mode == "write" || mode == "read" ? "restart" : mode;
         Suite suite(QDir(args[2]), output, output.absoluteFilePath(profile), report);
         if (mode == "integration") suite.combination();
+#ifdef ZOPANA_TEST_PRESENTATION
+        else if (mode == "presentation") suite.presentation();
+#endif
         else if (mode == "write") suite.write();
         else if (mode == "read") suite.read();
         else if (mode == "stress") suite.stress();
@@ -711,6 +734,10 @@ int main(int argc, char **argv)
     } catch (const std::exception &error) {
         report.details["error"] = QString::fromUtf8(error.what());
     }
+#ifdef ZOPANA_TEST_PRESENTATION
+    const bool complete = report.presentation.finish(report.details);
+    passed = passed && complete;
+#endif
     QFile result(output.filePath(mode + ".json"));
     if (!result.open(QIODevice::WriteOnly)) return 2;
     result.write(QJsonDocument(QJsonObject{{"passed", passed}, {"qt", qVersion()}, {"checks", report.checks},

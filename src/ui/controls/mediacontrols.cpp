@@ -240,7 +240,7 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     connect(&player_, &Player::mediaChanged, this, &MediaControls::updateVideoActions);
     connect(&player_, &Player::videoTransformChanged, this, &MediaControls::updateVideoActions);
     connect(&video_, &VideoWidget::viewChanged, this, &MediaControls::updateFramingActions);
-    connect(&video_, &QOpenGLWidget::frameSwapped, this, [this] {
+    connect(&video_, &VideoWidget::frameSwapped, this, [this] {
         if (captures_->canCaptureViewport() != captureReady_) updateVideoActions();
         else if ((captures_->hasReference() && player_.paused())
                  || (captureReady_ && !actions_.get(PlayerActions::PinReferenceFrame)->isEnabled()))

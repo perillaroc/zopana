@@ -4,18 +4,25 @@
 
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
-#include <QOpenGLWidget>
 #include <QTimer>
 #include <array>
 #include <functional>
 #include <memory>
 #include <optional>
 
+#ifdef ZOPANA_TEST_D3D11
+#include "d3d11widget.h"
+using VideoWidgetBase = D3D11Widget;
+#else
+#include <QOpenGLWidget>
+using VideoWidgetBase = QOpenGLWidget;
+#endif
+
 class QOpenGLFramebufferObject;
 struct mpv_handle;
 struct mpv_render_context;
 
-class VideoWidget final : public QOpenGLWidget
+class VideoWidget final : public VideoWidgetBase
 {
     Q_OBJECT
 
