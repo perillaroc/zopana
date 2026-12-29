@@ -43,6 +43,22 @@ foreach ($fault in 'unavailable','register','transfer') {
 
 固定片源组每轮定位到 5 秒，固定一帧，向前步进，按模式拖动分隔线，最后清空参考帧。换片组保留参考帧至换片，由换片触发清空。`idle-switch` 只换片。每轮在换片前为参考帧操作预留至少 350 ms，换片本身另计时。核对 96 轮操作、24 次资源采样、停止操作后 3 秒的资源、实际提交和就绪的片号，参见 [96 轮报告校验](../benchmarks/compare-stress.py) 的 `summary`。这些组单独检查步进后时间前移、拖线列和引用释放，不覆盖向后步进或逐像素画质。
 
+## 连续播放
+
+另构建同一目录的 `zopana_rendering` 目标，用 `-Mode production-perf` 和 [GUI 基础素材](../../README.md)目录运行原有的主窗口基准。每个进程播放 1080p30、4K30 各一段。使用和上面一致的 `$build` 和 `$arm`，将 `$media` 指向包含 `网格 multi.mkv` 的目录。
+
+```powershell
+cmake --build $build --target zopana_rendering
+if ($LASTEXITCODE) { throw 'Build failed' }
+python tests/gui/run-background.py presentation -- -BuildDir $build -QtRoot $qt -Presenter $arm `
+    -FixtureDir $media -ReportDir "$root/reports/$arm-video" -Mode production-perf
+if ($LASTEXITCODE) { throw 'Playback failed' }
+```
+
+- 只在这个独立构建下静音，沿用原窗口的 `production-perf` 首帧判据，24 次取样各等待 250 ms。记录 CPU、私有提交、工作集、播放位置、丢帧、视频区域和提交时间。退出后核对实验资源，排除回退。
+- 窗口信号中的缓冲版本前进时记入 `submissionsUs`。同一帧可能重绘，不能用提交次数代替解码帧数。首帧用时从打开到首次已加载并能查询播放时间的窗口信号，和固定窗口的暂停首帧分列。
+- 本项只比较呈现路径，两侧仍要求软件解码。报告位于每个输出目录的 `results.json`。不改变正常 CTest 的播放方式。
+
 ## 固定窗口长测
 
 先在两条路径分别跑 32 和 96 轮逐像素组。为固定窗口选择同片重开 `reopen`、两片交替 `alternate`，并在 `idle` 中只加载首片。后续用同一份程序去掉 `-Readback` 跑 256、512 轮。例子中的 `$build` 和 `$arm` 是上面的同一组构建目录和路径名。

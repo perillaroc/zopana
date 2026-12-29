@@ -6,6 +6,10 @@
 #include "app/sessioncontroller.h"
 #include "settings/settingsstore.h"
 
+#ifdef ZOPANA_TEST_PRESENTATION
+#include "presentation.h"
+#endif
+
 #include <QApplication>
 #include <QAction>
 #include <QDir>
@@ -200,14 +204,19 @@ public:
         command({"set", "osd-level", "0"});
     }
 
-    ~Probe() override
+    ~Probe() override { shutdown(); }
+
+    void shutdown()
     {
+        if (!client) return;
         pump.stop();
+        drain();
         if (session) window->close();
         session.reset();
         player.shutdown();
         window.reset();
-        if (client) mpv_destroy(client);
+        mpv_destroy(client);
+        client = nullptr;
     }
 
     void makeVideo()
@@ -363,7 +372,8 @@ public:
         for (const auto &media : {QString("motion-1080.mp4"), QString("motion-4k.mp4")}) {
             double firstFrameMs = -1;
             QElapsedTimer firstFrame;
-            auto connection = connect(video, &QOpenGLWidget::frameSwapped, this, [&] {
+            QObject firstObserver;
+            auto connection = connect(video, &VideoWidget::frameSwapped, &firstObserver, [&] {
                 if (firstFrameMs < 0 && state == Player::State::Loaded && property("time-pos").isDouble())
                     firstFrameMs = double(firstFrame.elapsed());
             });
@@ -374,8 +384,24 @@ public:
             QTest::qWait(1000);
             const auto droppedBefore = property("frame-drop-count");
             const auto decoderBefore = property("decoder-frame-drop-count");
+#ifdef ZOPANA_TEST_PRESENTATION
+            const auto startPosition = property("time-pos");
+            const auto decoder = property("hwdec-current");
+            const auto viewport = video->framing().viewportPixels;
+            auto revision = video->bufferRevision();
+            QList<qint64> swaps;
+            swaps.reserve(240);
+#endif
             const double cpuStart = cpuMilliseconds();
             QElapsedTimer elapsed; elapsed.start();
+#ifdef ZOPANA_TEST_PRESENTATION
+            QObject playback;
+            connect(video, &VideoWidget::frameSwapped, &playback, [&] {
+                if (revision == video->bufferRevision()) return;
+                revision = video->bufferRevision();
+                swaps.append(elapsed.nsecsElapsed() / 1000);
+            });
+#endif
             QJsonArray samples;
             for (int i = 0; i < 24; ++i) { QTest::qWait(250); samples.append(memory()); }
             SYSTEM_INFO info{}; GetSystemInfo(&info);
@@ -386,6 +412,23 @@ public:
                 {"frameDropBefore", droppedBefore}, {"frameDropAfter", property("frame-drop-count")},
                 {"decoderDropBefore", decoderBefore}, {"decoderDropAfter", property("decoder-frame-drop-count")},
                 {"videoParams", property("video-params")}, {"hwdec", property("hwdec-current")}};
+#ifdef ZOPANA_TEST_PRESENTATION
+            const auto endPosition = property("time-pos");
+            QJsonArray times;
+            for (auto us : swaps) times.append(us);
+            metric["submissionsUs"] = times;
+            metric["startPosition"] = startPosition;
+            metric["endPosition"] = endPosition;
+            metric["width"] = viewport.width();
+            metric["height"] = viewport.height();
+            metric["fps"] = property("container-fps");
+            metric["refreshHz"] = window->screen()->refreshRate();
+            check("muted software playback with an advancing video buffer",
+                  startPosition.isDouble() && endPosition.toDouble() > startPosition.toDouble()
+                  && decoder.toString() == "no" && metric["hwdec"].toString() == "no" && !viewport.isEmpty()
+                  && viewport == video->framing().viewportPixels && swaps.size() >= 2
+                  && property("mute").toBool() && property("speed").toDouble() == 1);
+#endif
             metrics.append(metric);
             check("baseline performance collected: " + media, firstFrameMs >= 0 && droppedBefore.isDouble());
         }
@@ -611,14 +654,15 @@ public:
 
     bool save()
     {
-        drain();
+        // Presentation runs release the renderer before checking its counters.
+        if (client) drain();
         bool passed = true;
         for (const auto &entry : checks) passed &= entry.toObject()["passed"].toBool();
         QJsonObject report{{"passed", passed}, {"details", details}, {"checks", checks}, {"replies", replies}, {"events", events}};
         QFile file(output + "/results.json");
         if (!file.open(QIODevice::WriteOnly)) return false;
-        file.write(QJsonDocument(report).toJson());
-        return passed;
+        const auto bytes = QJsonDocument(report).toJson();
+        return file.write(bytes) == bytes.size() && file.flush() && passed;
     }
 };
 } // namespace
@@ -641,6 +685,12 @@ int main(int argc, char **argv)
         const bool production = mode == "production-perf";
         Probe probe(app.arguments()[2], app.arguments()[3], production || mode.startsWith("baseline"), production);
         if (production) probe.details["startupToRendererMs"] = double(startup.elapsed());
+#ifdef ZOPANA_TEST_PRESENTATION
+        if (!production) throw std::runtime_error("presentation comparison requires production-perf");
+        PresentationStudy study;
+        study.prepare(*probe.video, QDir(probe.output));
+        probe.player.setMuted(true);
+#endif
         try {
             if (mode == "info") { /* Environment-only run for effective DPI calibration. */ }
             else if (production || mode.startsWith("baseline")) probe.baseline(production || mode == "baseline-perf");
@@ -648,6 +698,10 @@ int main(int argc, char **argv)
         } catch (const std::exception &error) {
             probe.check("aborted", false, {{"reason", error.what()}});
         }
+#ifdef ZOPANA_TEST_PRESENTATION
+        probe.shutdown();
+        probe.check("presentation resources released", study.finish(probe.details));
+#endif
         return probe.save() ? 0 : 1;
     } catch (const std::exception &error) { std::fprintf(stderr, "%s\n", error.what()); return 2; }
 }

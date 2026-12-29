@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('wgl','d3d11')][string]$Presenter,
     [Parameter(Mandatory)][string]$FixtureDir,
     [Parameter(Mandatory)][string]$ReportDir,
-    [ValidateSet('presentation','stress','compare-fixed','pin-fixed','compare-switch','pin-switch','idle-switch')]
+    [ValidateSet('presentation','stress','compare-fixed','pin-fixed','compare-switch','pin-switch','idle-switch','production-perf')]
     [string]$Mode = 'presentation',
     [ValidateSet('none','unavailable','register','transfer')][string]$Fault = 'none',
     [ValidateSet(0,32,96,256,512)][int]$Rounds = 0,
@@ -29,7 +29,8 @@ $build = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
 $reports = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportDir)
 if (Test-Path -LiteralPath $reports) { throw 'Choose a fresh report directory.' }
-$exe = "$build/zopana_playback_release.exe"
+$performance = $Mode -eq 'production-perf'
+$exe = if ($performance) { "$build/zopana_rendering.exe" } else { "$build/zopana_playback_release.exe" }
 $inputs = @($exe, "$build/libmpv-2.dll", "$QtRoot/plugins/platforms/qwindows.dll")
 foreach ($qt in 'Core','Gui','Widgets','OpenGL','OpenGLWidgets','Svg','Test') {
     $inputs += "$QtRoot/bin/Qt6$qt.dll"
@@ -42,6 +43,8 @@ if ($Mode -eq 'presentation') {
         }
         $inputs += "$fixtures/$clip.mp4","$fixtures/$clip.json"
     }
+} elseif ($performance) {
+    $inputs += "$fixtures/网格 multi.mkv","$fixtures/motion-1080.mp4","$fixtures/motion-4k.mp4"
 } else {
     $inputs += "$fixtures/长片 A.mp4","$fixtures/长片 B.mp4","$fixtures/motion-4k.mp4"
 }
@@ -79,10 +82,12 @@ try {
     $case = $Mode.ToLowerInvariant()
     & $exe $case $fixtures $reports 2>&1 | Out-File -LiteralPath "$reports/$case.log" -Encoding utf8
     if ($LASTEXITCODE) { throw "Presentation probe failed ($LASTEXITCODE). See $reports/$case.log." }
-    $result = Get-Content -LiteralPath "$reports/$case.json" -Raw | ConvertFrom-Json
+    $record = if ($performance) { 'results' } else { $case }
+    $result = Get-Content -LiteralPath "$reports/$record.json" -Raw | ConvertFrom-Json
     $details = $result.details
+    $dpr = if ($performance) { $details.devicePixelRatio } else { $details.dpr }
     if (!$result.passed -or !$result.checks.Count -or @($result.checks | Where-Object { !$_.passed }).Count -or
-        $details.presenter -ne $Presenter -or $details.fault -ne $Fault -or $details.dpr -ne $Scale / 100) {
+        $details.presenter -ne $Presenter -or $details.fault -ne $Fault -or $dpr -ne $Scale / 100) {
         throw 'Missing, failed or mismatched presentation checks.'
     }
     if ($Rounds) {
@@ -93,7 +98,18 @@ try {
         if ($LASTEXITCODE) { throw 'Presentation record review failed.' }
     } elseif ($Mode -eq 'presentation' -and $details.frames.Count -ne 3) { throw 'Incomplete picture checks.' }
     if ($Mode -eq 'stress' -and $details.checkpointResources.Count -ne 8) { throw 'Incomplete stress run.' }
-    if ($case -notin 'presentation','stress' -and
+    if ($performance) {
+        $metrics = $details.performance
+        if (($metrics.media -join ',') -ne 'motion-1080.mp4,motion-4k.mp4') { throw 'Missing playback.' }
+        foreach ($entry in $metrics) {
+            if ($entry.hwdec -ne 'no' -or $entry.memorySamples.Count -ne 24 -or $entry.submissionsUs.Count -lt 2 -or
+                $null -eq $entry.firstFrameMs -or $entry.firstFrameMs -lt 0 -or $entry.sampleMs -lt 6000 -or
+                $entry.fps -ne 30 -or $entry.frameDropAfter -lt $entry.frameDropBefore -or
+                $entry.decoderDropAfter -lt $entry.decoderDropBefore) {
+                throw 'Incomplete software playback.'
+            }
+        }
+    } elseif ($case -notin 'presentation','stress' -and
         ($details.group -ne $case -or $details.automatic -or $details.hwdec -ne 'no' -or
          $details.checkpointResources.Count -ne 24 -or $details.roundTimes.Count -ne 96)) {
         throw 'Incomplete 96-round inspection or unexpected decoder.'

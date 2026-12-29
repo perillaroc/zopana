@@ -17,13 +17,17 @@ if(ZOPANA_TEST_D3D11)
     target_link_libraries(zopana_core PRIVATE Qt6::GuiPrivate D3d11 Dxgi Opengl32)
 endif()
 
-add_executable(zopana_playback_release ../playback/integration.cpp
-    presentation.cpp presentation.h measurements.cpp measurements.h)
-target_link_libraries(zopana_playback_release PRIVATE zopana_core Qt6::Test Dxgi Psapi)
-target_include_directories(zopana_playback_release PRIVATE ../../support "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_options(zopana_playback_release PRIVATE /utf-8)
-target_compile_definitions(zopana_playback_release PRIVATE ZOPANA_TEST_PRESENTATION NOMINMAX WIN32_LEAN_AND_MEAN)
-add_custom_command(TARGET zopana_playback_release POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:mpv::mpv>" "$<TARGET_FILE_DIR:zopana_playback_release>"
-    VERBATIM
-)
+function(presentation_target name source)
+    add_executable(${name} ${source} presentation.cpp presentation.h measurements.cpp measurements.h)
+    target_link_libraries(${name} PRIVATE zopana_core Qt6::Test Dxgi Psapi)
+    target_include_directories(${name} PRIVATE ../../support "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(${name} PRIVATE /utf-8)
+    target_compile_definitions(${name} PRIVATE ZOPANA_TEST_PRESENTATION NOMINMAX WIN32_LEAN_AND_MEAN)
+    add_custom_command(TARGET ${name} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:mpv::mpv>" "$<TARGET_FILE_DIR:${name}>"
+        VERBATIM
+    )
+endfunction()
+
+presentation_target(zopana_playback_release ../playback/integration.cpp)
+presentation_target(zopana_rendering ../playback/rendering.cpp)
