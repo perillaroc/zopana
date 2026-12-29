@@ -143,7 +143,7 @@ public:
     void presentation()
     {
         report.require(report.presentation.exercise(player, window, video, fixtures, report.details),
-                       "first submitted OpenGL frame agrees with the widget texture");
+                       "presentation plan completed with the requested frame checks");
     }
 #endif
 

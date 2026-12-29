@@ -6,6 +6,9 @@ param(
     [Parameter(Mandatory)][string]$ReportDir,
     [ValidateSet('presentation','stress')][string]$Mode = 'presentation',
     [ValidateSet('none','unavailable','register','transfer')][string]$Fault = 'none',
+    [ValidateSet(0,32,96,256,512)][int]$Rounds = 0,
+    [ValidateSet('alternate','reopen','idle')][string]$Scenario = 'alternate',
+    [switch]$Readback,
     [ValidateScript({ $_ -gt 0 })][double]$NativeDpr = 2,
     [ValidateSet(100,125,150,200)][int]$Scale = 100,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
@@ -14,6 +17,12 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Fault -ne 'none' -and ($Mode -ne 'presentation' -or $Presenter -ne 'd3d11')) {
     throw 'Only the D3D11 presentation check supports injection.'
+}
+if ($Rounds -and ($Mode -ne 'presentation' -or $Fault -ne 'none')) {
+    throw 'Measurements require presentation mode without injection.'
+}
+if (!$Rounds -and ($Readback -or $PSBoundParameters.ContainsKey('Scenario'))) {
+    throw 'Set -Rounds to select a measurement scenario.'
 }
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixtures = (Resolve-Path -LiteralPath $FixtureDir).Path
@@ -38,6 +47,11 @@ if ($Mode -eq 'presentation') {
 $hashes = Get-FileHash -LiteralPath $inputs
 $null = New-Item -ItemType Directory -Path $reports
 $plan = [ordered]@{ fault = $Fault.ToLowerInvariant() }
+if ($Rounds) {
+    $plan.rounds = $Rounds
+    $plan.scenario = $Scenario.ToLowerInvariant()
+    $plan.readback = $Readback.IsPresent
+}
 $plan | ConvertTo-Json | Set-Content -LiteralPath "$reports/plan.json" -Encoding utf8
 [ordered]@{
     testDesktop = $env:ZOPANA_TEST_DESKTOP
@@ -70,7 +84,13 @@ try {
         $details.presenter -ne $Presenter -or $details.fault -ne $Fault -or $details.dpr -ne $Scale / 100) {
         throw 'Missing, failed or mismatched presentation checks.'
     }
-    if ($Mode -eq 'presentation' -and $details.frames.Count -ne 3) { throw 'Incomplete picture checks.' }
+    if ($Rounds) {
+        $expected = if ($Scenario -eq 'idle') { 1 } else { $Rounds + 1 }
+        if ($details.rounds -ne $Rounds -or $details.scenario -ne $Scenario -or $details.loads -ne $expected -or
+            $details.readback -ne $Readback.IsPresent) { throw 'Incomplete presentation run.' }
+        & python -B "$PSScriptRoot/review.py" $reports
+        if ($LASTEXITCODE) { throw 'Presentation record review failed.' }
+    } elseif ($Mode -eq 'presentation' -and $details.frames.Count -ne 3) { throw 'Incomplete picture checks.' }
     if ($Mode -eq 'stress' -and $details.checkpointResources.Count -ne 8) { throw 'Incomplete stress run.' }
     foreach ($file in $hashes) {
         if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Changed input $($file.Path)." }

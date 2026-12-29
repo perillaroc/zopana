@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 tests = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(tests / 'gui/benchmarks'), str(tests / 'fixtures')]
+sys.path[:0] = [str(tests / 'gui/benchmarks'), str(tests / 'fixtures'), str(tests / 'gui')]
 from decoding import markers
 from trace_evidence import decoder, increment, paired, read_trace, validate_loads
 from benchmark_inputs import Inputs
@@ -41,6 +41,48 @@ class PlaybackReports(unittest.TestCase):
         for rows in ([a], [a, b, b], [b, a]):
             with self.assertRaises(ValueError):
                 validate_loads(rows, plan)
+
+    def test_presentation_evidence(self):
+        from presentation.review import summarize, validate
+
+        plan = dict(fault='none', rounds=32, scenario='alternate', readback=True)
+        gpu = dict(error='', fallback='', uploads=0, contexts=1, destroyed=1, allocations=1, registrations=1,
+                   unregistered=1, locks=34, unlocks=34, copies=33, submissions=33, adapter='test')
+        details = dict(plan, presenter='d3d11', interop=gpu, pid=100, periodMs=350, processors=16,
+                       loads=33, baselineRevision=2)
+        report = dict(passed=True, checks=[dict(passed=True)], details=details)
+        rows = []
+
+        def sample(i, elapsed, size):
+            rows.append(dict(sample=i, elapsedUs=elapsed, threads=4, handles=9, private=size << 20,
+                             working=12, peakCommit=64 << 20, cpuUs=elapsed // 10,
+                             gpu=dict(pid=100, adapters=[dict(luid='test', localBytes=1, nonLocalBytes=0)])))
+
+        for i in range(33):
+            clip = i % 2 + 1
+            marker = (21 << 15) | (clip << 12)
+            rows.append(dict(round=i, valid=True, open=True, clip=clip, paused=True, position=0, hwdec='no',
+                             vo='libmpv', threads=8, submitted=i+1, completed=i+1, generation=i+1, entry=i+1,
+                             revision=i*2+1, request=i+1, transform=i+1, epoch=1, drops=0, width=5, height=5,
+                             startUs=i*350000+1, submittedUs=10, activeUs=11, source=marker, target=marker, equal=True))
+            if not i % 4:
+                sample(i, i * 350000 + 20, i + 10)
+        for j in (1, 2, 3):
+            sample(-j, 32 * 350000 + 20 + j * 3000000, 42 - j)
+        result = summarize(*validate(plan, report, rows))
+        self.assertEqual((result['pairs'], result['changeMiB'], result['perRoundMiB']['12-32']), (33, 20, 1))
+        for changed in [dict(clip=1), dict(entry=1), dict(epoch=2), dict(revision=2), dict(target=0),
+                        dict(equal=False), dict(hwdec='d3d11-copy'), dict(submittedUs=-1), dict(completed=1)]:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                validate(plan, report, rows[:2] + [dict(rows[2], **changed)] + rows[3:])
+        for changed in [dict(uploads=1), dict(unlocks=33), dict(registrations=2), dict(destroyed=0),
+                        dict(error='lost'), dict(fallback='unavailable'), dict(adapter='other')]:
+            altered = dict(report, details=dict(details, interop=dict(gpu, **changed)))
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                validate(plan, altered, rows)
+        for sequence in (rows[:-1], rows + rows, rows[:-1] + [dict(rows[-1], elapsedUs=2)]):
+            with self.assertRaises(ValueError):
+                validate(plan, report, sequence)
 
     def test_trace_completion(self):
         rows = [dict(kind='begin', scenario='switch', seq=0, us=0),

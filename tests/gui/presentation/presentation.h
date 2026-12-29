@@ -1,5 +1,6 @@
 #pragma once
 
+#include "measurements.h"
 #include "video/videowidget.h"
 
 #include <QDir>
@@ -15,7 +16,11 @@ public:
     bool finish(QJsonObject &details) const;
 
 private:
-    QString fault_ = "none";
+    bool measure(Player &player, VideoWidget &video, const QDir &fixtures, QJsonObject &details);
+    std::unique_ptr<Measurements> measurements_;
+    QString fault_ = "none", scenario_;
+    int rounds_ = 0;
+    bool readback_ = false, finished_ = false;
 #ifdef ZOPANA_TEST_D3D11
     std::shared_ptr<const D3D11Widget::Counters> counters_;
 #endif

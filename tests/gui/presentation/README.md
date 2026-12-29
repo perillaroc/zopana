@@ -36,3 +36,22 @@ foreach ($fault in 'unavailable','register','transfer') {
 默认检查顺序为 A、B、A，暂停在各自第 0 帧，改变两次窗口大小。在首次匹配的提交信号中读出 OpenGL 帧，再取控件的颜色纹理。核对片号、帧号和完整 RGB 图像。注入分别模拟扩展不可用、注册失败，以及一次成功 GPU 复制后取锁失败。检查报告中的 `interop`，包括 GPU 复制、CPU 上传、锁、注册、上下文、回退原因和错误。强制失败只能验证分支，不能替代真实设备丢失、驱动或跨显卡试验。
 
 另可指定 `-Mode stress`，将 `-FixtureDir` 改为[原集成测试](../playback/run-integration.ps1)生成的 `media` 目录。该模式沿用 32 轮原断言，包括第 12→32 轮私有内存增长上限 32 MiB、旋转、全屏、取景、参考帧、两次窗口重建、4K 重开。后台呈现试验中关闭音量输出。每次以退出码、非空断言、实际路径和报告为准，保留失败目录。这些额外进程不计为注册用例通过。
+
+## 固定窗口长测
+
+先在两条路径分别跑 32 和 96 轮逐像素组。为固定窗口选择同片重开 `reopen`、两片交替 `alternate`，并在 `idle` 中只加载首片。后续用同一份程序去掉 `-Readback` 跑 256、512 轮。例子中的 `$build` 和 `$arm` 是上面的同一组构建目录和路径名。
+
+```powershell
+python tests/gui/run-background.py presentation -- -BuildDir $build -QtRoot $qt -Presenter $arm `
+    -FixtureDir "$root/clips" -ReportDir "$root/reports/$arm-check" -Rounds 96 -Scenario alternate -Readback
+if ($LASTEXITCODE) { throw 'Readback check failed' }
+python tests/gui/run-background.py presentation -- -BuildDir $build -QtRoot $qt -Presenter $arm `
+    -FixtureDir "$root/clips" -ReportDir "$root/reports/$arm-long" -Rounds 512 -Scenario alternate
+if ($LASTEXITCODE) { throw 'Measurement failed' }
+python tests/gui/presentation/review.py "$root/reports/$arm-long"
+```
+
+- 进程先打开 A，等 3.5 秒再取第 0 轮。每轮只提交一个加载请求，静置组在首开后不发命令。按首开后的经过时间每 350 ms 安排下一轮。上一轮超时也不省略任何轮次。给出已知尺寸以固定小片重播线程策略，记录请求和完成、条目、代次、渲染代次、变换、缓冲版本、实际解码、丢帧和线程设置。
+- 终点为画面缓冲前进、变换就绪且匹配本轮的窗口提交信号。读回组在信号中取 OpenGL 结果，随后读取控件纹理。启动时可能再绘制一次，静置期间从预热结束后开始核对缓冲版本。时间组不执行这两次读回。信号时间不含信号内的读回耗时，整体操作时间会包含。
+- `observations.jsonl` 逐行写入各轮和每四轮的进程样本，计数点为 0、4、8、…、末轮。−1、−2、−3 分别为静置、停止、窗口及播放器对象销毁再各等 3 秒。此时仍是原进程，DXGI 采样对象尚在。线程数为采样时的存活数。显存为 DXGI 按进程统计，和私有提交分开看。
+- `review.py` 拒绝提前结束、重复或缺失的记录、错帧、意外加载、切换解码或呈现路径、资源未配对和未完成释放观察。报告中 `peakMiB` 为采样点的最大私有提交，原始记录另含系统给出的进程峰值。CPU 为内核与用户时间之和，可超过墙钟时间。两段长期增速分别用第 256→384 和 384→512 轮净增除以 128，静置组按轮计。比较时用同一套样片和环境，成对随机安排先后，记录种子，保留同版重复组。固定窗口数据不替代混合压力的 32 MiB 门槛。
