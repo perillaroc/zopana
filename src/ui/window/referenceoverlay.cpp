@@ -87,13 +87,37 @@ void ReferenceOverlay::paintDivider()
     QPainter p(divider_);
     const auto ratio = devicePixelRatioF();
     const auto line = (std::clamp(column_, 0, pixmap().width() - 1) + .5) / ratio - (divider_->x() - x());
-    p.fillRect(QRectF(line - 1.5, 0, 3, height()), QColor(0, 0, 0, 150));
-    p.fillRect(QRectF(line - .5 / ratio, 0, 1 / ratio, height()), Qt::white);
+    const auto outline = divider_->hasFocus() ? palette().highlight().color() : Qt::white;
+    drawDivider(p, line, QSize(divider_->width(), height()), ratio, outline);
+}
+
+void ReferenceOverlay::drawDivider(QPainter &p, qreal line, QSize size, qreal ratio, QColor outline)
+{
+    // A tall translucent fill can start Qt raster workers for just a few pixels per row.
+    const int rows = qMax(1, int(64 / ratio));
+    for (int y = 0; y < size.height(); y += rows)
+        p.fillRect(QRectF(line - 1.5, y, 3, qMin(rows, size.height() - y)), QColor(0, 0, 0, 150));
+    p.fillRect(QRectF(line - .5 / ratio, 0, 1 / ratio, size.height()), Qt::white);
+
     p.setRenderHint(QPainter::Antialiasing);
-    p.translate(divider_->width() / 2., height() / 2.);
-    p.setPen(QPen(divider_->hasFocus() ? palette().highlight().color() : Qt::white, 1.5));
+    p.translate(size.width() / 2., size.height() / 2.);
+    p.setPen(QPen(outline, 1.5));
     p.setBrush(QColor(22, 26, 32, 230));
-    p.drawRoundedRect(QRectF(-11.5, -16, 23, 32), 8, 8);
+    const QRectF grip(-11.5, -16, 23, 32);
+    // Clip the original curves to preserve the antialiased edges. At high DPI
+    // retracing the curves for every band costs more than a single draw.
+    if (ratio <= 2.25) {
+        const auto area = grip.adjusted(-2, -2, 2, 2).toAlignedRect();
+        const int band = int(24 / ratio);
+        for (int y = area.top(); y <= area.bottom(); y += band) {
+            p.save();
+            p.setClipRect(QRect(area.left(), y, area.width(), band), Qt::IntersectClip);
+            p.drawRoundedRect(grip, 8, 8);
+            p.restore();
+        }
+    } else {
+        p.drawRoundedRect(grip, 8, 8);
+    }
     p.setPen(QPen(Qt::white, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     for (int sign : {-1, 1})
         p.drawPolyline(QPolygonF{{3. * sign, -3}, {6. * sign, 0}, {3. * sign, 3}});

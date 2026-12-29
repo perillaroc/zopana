@@ -28,6 +28,7 @@ private:
     std::function<void(const char *)> trace_;
     void positionDivider();
     void paintDivider();
+    static void drawDivider(QPainter &p, qreal line, QSize size, qreal ratio, QColor outline);
     void dragTo(double x);
     VideoWidget &video_;
     QWidget *divider_;
