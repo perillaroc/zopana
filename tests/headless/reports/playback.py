@@ -69,7 +69,10 @@ class PlaybackReports(unittest.TestCase):
                 sample(i, i * 350000 + 20, i + 10)
         for j in (1, 2, 3):
             sample(-j, 32 * 350000 + 20 + j * 3000000, 42 - j)
+        rows[0]['drops'] = 2
+        rows[2]['drops'] = 1
         result = summarize(*validate(plan, report, rows))
+        self.assertEqual((result['firstDrops'], result['drops']), (2, 1))
         self.assertEqual((result['pairs'], result['changeMiB'], result['perRoundMiB']['12-32']), (33, 20, 1))
         for changed in [dict(clip=1), dict(entry=1), dict(epoch=2), dict(revision=2), dict(target=0),
                         dict(equal=False), dict(hwdec='d3d11-copy'), dict(submittedUs=-1), dict(completed=1)]:

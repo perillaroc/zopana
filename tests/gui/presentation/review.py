@@ -123,7 +123,8 @@ def summarize(frames, samples):
                 elapsedMs=(samples[n]['elapsedUs'] - samples[0]['elapsedUs']) / 1000,
                 cpuMs=(samples[n]['cpuUs'] - samples[0]['cpuUs']) / 1000,
                 firstMs=frames[0]['submittedUs'] / 1000, submittedMs=times('submittedUs'),
-                activeMs=times('activeUs'), drops=sum(row['drops'] for row in frames[1:] if row['open']),
+                activeMs=times('activeUs'), firstDrops=frames[0]['drops'],
+                drops=sum(row['drops'] for row in frames[1:] if row['open']),
                 pairs=sum(row['equal'] for row in frames))
 
 

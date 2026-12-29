@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('wgl','d3d11')][string]$Presenter,
     [Parameter(Mandatory)][string]$FixtureDir,
     [Parameter(Mandatory)][string]$ReportDir,
-    [ValidateSet('presentation','stress')][string]$Mode = 'presentation',
+    [ValidateSet('presentation','stress','compare-fixed','pin-fixed','compare-switch','pin-switch','idle-switch')]
+    [string]$Mode = 'presentation',
     [ValidateSet('none','unavailable','register','transfer')][string]$Fault = 'none',
     [ValidateSet(0,32,96,256,512)][int]$Rounds = 0,
     [ValidateSet('alternate','reopen','idle')][string]$Scenario = 'alternate',
@@ -92,6 +93,11 @@ try {
         if ($LASTEXITCODE) { throw 'Presentation record review failed.' }
     } elseif ($Mode -eq 'presentation' -and $details.frames.Count -ne 3) { throw 'Incomplete picture checks.' }
     if ($Mode -eq 'stress' -and $details.checkpointResources.Count -ne 8) { throw 'Incomplete stress run.' }
+    if ($case -notin 'presentation','stress' -and
+        ($details.group -ne $case -or $details.automatic -or $details.hwdec -ne 'no' -or
+         $details.checkpointResources.Count -ne 24 -or $details.roundTimes.Count -ne 96)) {
+        throw 'Incomplete 96-round inspection or unexpected decoder.'
+    }
     foreach ($file in $hashes) {
         if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Changed input $($file.Path)." }
     }
