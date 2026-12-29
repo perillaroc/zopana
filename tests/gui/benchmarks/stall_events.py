@@ -186,6 +186,24 @@ def review_visit(rows, plan):
         raise ValueError('missing move or different motion plan')
     if [r['name'] for r in actions] != action_sequence(plan, rows[0]['name']):
         raise ValueError('missing or reordered actions')
+    detail = {}
+    if plan.get('phases'):
+        from interaction_timing import comparison as columns, opening
+        if nav:
+            detail['navigation'] = opening(events[actions[0]['serial']], paused and plan['mode'] == 'image')
+        elif comparison:
+            detail['divider'] = columns(moves, events)
+            # Additional window signals stay separate from the established
+            # column and input criteria. Never bridge an unmatched move.
+            signals = []
+            for item in detail['divider']:
+                for key, limit in (('swapGapUs', 25000), ('responseUs', 50000)):
+                    if item.get(key, 0) >= limit:
+                        signals.append(dict(kind=key, serial=item['serial'], fromUs=item['swapUs']-item[key],
+                                            toUs=item['swapUs'], stagesUs=item['stagesUs']))
+            detail['windowStalls'] = anomalies(signals)
+        else:
+            raise ValueError('unknown interaction phases')
     responses, merged, unchanged = [], [], []
     seen_wheel = False
     for action in actions:
@@ -228,7 +246,11 @@ def review_visit(rows, plan):
             if name in ('move', 'edge', 'recall') and (nav or comparison) and terminal['value'] != action['value']:
                 raise ValueError(f'wrong response at {serial}')
             stop = terminal['us']
-            phases = segments(stream, stop)
+            if tag == 'image' and 'navigation' in detail:
+                # Keep the old endpoint at paint entry. Paint duration is separate.
+                phases = {k: v for k, v in detail['navigation']['stagesUs'].items() if k != 'paint'}
+            else:
+                phases = segments(stream, stop)
             if sum(phases.values()) != stop - at or min(phases.values()) < 0:
                 raise ValueError('inconsistent response time')
             result = dict(serial=serial, action=name if name != 'open' else tag, dispatchUs=at, targetUs=stop,
@@ -269,7 +291,7 @@ def review_visit(rows, plan):
                 responses=responses, stalls=anomalies(hits), dispatch=timings(dispatch_intervals),
                 target=timings(target_intervals), response=timings([v['responseUs'] for v in matched]),
                 heartbeat=timings(intervals(times)), firstMoveUs=matched[0]['targetUs'] - moves[0]['us'],
-                slowest=max(responses, key=lambda r: r['responseUs']))
+                slowest=max(responses, key=lambda r: r['responseUs']), **detail)
 
 
 def review_events(rows, plan):
@@ -302,9 +324,9 @@ def event_gap(rows, start, end, observations=()):
     return dict(durationUs=duration, count=index, before=rows[index - 1], after=rows[index], samples=seen)
 
 
-def incident_context(rows, plan, visit, number, observations=()):
+def incident_context(rows, plan, visit, number, observations=(), *, window=False):
     visits = review_events(rows, plan)
-    hits = visits[visit]['stalls']
+    hits = visits[visit].get('windowStalls' if window else 'stalls', [])
     if not 1 <= number <= len(hits):
         raise ValueError('unknown episode')
     hit = hits[number - 1]
@@ -330,12 +352,13 @@ if __name__ == '__main__':
     parser.add_argument('visit', choices=('first', 'repeat', 'noExport'))
     parser.add_argument('number', type=int, help='1-based incident number within this visit')
     parser.add_argument('output', type=Path)
+    parser.add_argument('--window', action='store_true', help='use a divider window episode from --phases')
     args = parser.parse_args()
     config = json.loads((args.folder / 'plan.json').read_text(encoding='utf-8'))
     events = read_events(args.folder / 'trial/progress.bin')
     progress_path = args.folder / 'progress.json'
     observations = json.loads(progress_path.read_text(encoding='utf-8')) if progress_path.is_file() else []
-    data = incident_context(events, config, args.visit, args.number, observations)
+    data = incident_context(events, config, args.visit, args.number, observations, window=args.window)
     with args.output.open('x', encoding='utf-8') as stream:
         json.dump(data, stream, ensure_ascii=False, indent=2)
     print(len(data['events']), 'events', data['beforeUs'], 'us before,', data['afterUs'], 'us after')

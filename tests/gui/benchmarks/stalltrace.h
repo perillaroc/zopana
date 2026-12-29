@@ -60,7 +60,8 @@ public:
     }
 
     StallTrace(const QDir &out, const QJsonObject &plan, Player &player, VideoWidget &video, QElapsedTimer clock)
-        : file_(out.filePath("progress.bin")), delay_(plan["inject"].toString().toLatin1())
+        : file_(out.filePath("progress.bin")), delay_(plan["inject"].toString().toLatin1()),
+          phases_(plan["phases"].toBool())
     {
         using FramingMetrics::require;
         require(file_.open(QFile::NewOnly | QFile::ReadWrite) && file_.resize(sizeof(Buffer)), "cannot size event log");
@@ -108,6 +109,7 @@ public:
         file_.unmap(reinterpret_cast<uchar *>(buffer_));
     }
 
+    bool phases() const { return phases_; }
     const QElapsedTimer &clock() const { return clock_; }
     qint64 us() const { return clock_.nsecsElapsed() / 1000; }
 
@@ -128,8 +130,13 @@ public:
 
     void render(const char *stage)
     {
+        if (!phases_ && QByteArrayView(stage).startsWith("nav")) return;
         mark(stage);
         if (QByteArrayView(stage) == "copyBegin") inject("copy");
+        if (QByteArrayView(stage) == "navRead" && delay_ == "readback") {
+            armed_ = true;
+            inject("readback");
+        }
     }
 
     void input(const char *name, qint64 planned, int target = -1)
@@ -207,7 +214,7 @@ private:
     QWidget *osd_ = nullptr, *outline_ = nullptr;
     Buffer *buffer_ = nullptr;
     int count_ = 0, serial_ = 0, moves_ = 0;
-    bool armed_ = false, injected_ = false;
+    bool phases_ = false, armed_ = false, injected_ = false;
 };
 
 // A paint filter sees the start of delivery. The reference image also

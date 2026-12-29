@@ -4,7 +4,7 @@
 #include "ui/actions/playeractions.h"
 #include "ui/window/referenceoverlay.h"
 #include "framingmetrics.h"
-#include "stalltrace.h"
+#include "interactionsetup.h"
 #include "navigationprobe.h"
 
 #include <QAction>
@@ -29,26 +29,6 @@ public:
     {
         captures.trace_ = trace;
         overlay.trace_ = trace;
-    }
-};
-
-class VideoBufferProbe
-{
-public:
-    static void watch(VideoWidget &video, std::function<void(const char *)> trace) { video.renderTrace_ = trace; }
-
-    static void allocate(VideoWidget &video, bool reduced)
-    {
-        video.makeCurrent();
-        video.bufferForSize_ = {};
-        static bool first;
-        first = reduced;
-        video.prepareVideoBuffer([](QSize size) -> std::unique_ptr<QOpenGLFramebufferObject> {
-            if (std::exchange(first, false)) return {};
-            return std::make_unique<QOpenGLFramebufferObject>(size);
-        });
-        video.doneCurrent();
-        video.update();
     }
 };
 
@@ -335,7 +315,10 @@ void run(const QString &path, const QDir &out)
     window.resize(960, 640);
     window.show();
     require(QTest::qWaitFor([&] { return video.rendererReady(); }, 8000), "renderer unavailable");
-    window.ingestPaths({path}, true);
+    const auto plan = StallTrace::plan();
+    std::unique_ptr<StallTrace> log;
+    if (plan.contains("rounds")) log = beforeInteraction(player, window, QDir::fromNativeSeparators(path), out, plan);
+    else window.ingestPaths({path}, true);
     require(QTest::qWaitFor([&] {
         return player.videoTransformReady() && video.canCaptureTransform(player.videoTransformVersion())
             && player.position() > 0;
@@ -348,8 +331,7 @@ void run(const QString &path, const QDir &out)
     result["displayWidth"] = video.framing().displaySize.width();
     result["displayHeight"] = video.framing().displaySize.height();
     require(result["hwdec"] == "no", "unexpected decoder");
-    const auto plan = StallTrace::plan();
-    auto log = StallTrace::open(out, plan, player, video);
+    if (!plan.contains("rounds")) log = StallTrace::open(out, plan, player, video);
     static_cast<OverlayApplication *>(qApp)->observeOverlays(window, log.get());
     if (!plan.isEmpty()) {
         result["plan"] = plan;

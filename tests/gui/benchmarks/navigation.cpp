@@ -3,9 +3,7 @@
 #include "ui/actions/playeractions.h"
 #include "framingmetrics.h"
 #include "navigationprobe.h"
-#include "playbacktrace.h"
-#include "playlist/playlistcontroller.h"
-#include "stalltrace.h"
+#include "interactionsetup.h"
 
 #include <QAction>
 #include <QApplication>
@@ -22,89 +20,10 @@
 #include <QToolButton>
 #include <clocale>
 #include <cstdio>
-
-class VideoBufferProbe
-{
-public:
-    static void watch(VideoWidget &video, StallTrace *trace)
-    {
-        // A load's FramingProbe owns its callback until the matched swap
-        // and clears it on destruction. Only the final interaction needs
-        // a cleanup connection of its own.
-        if (!video.renderTrace_)
-            QObject::connect(trace, &QObject::destroyed, &video, [&video] { video.renderTrace_ = {}; });
-        video.renderTrace_ = [trace, previous = video.renderTrace_](const char *stage) {
-            if (previous) previous(stage);
-            trace->render(stage);
-        };
-    }
-};
+#include <stdexcept>
 
 namespace {
 using namespace FramingMetrics;
-
-// Use a single initial clip and the same final destination even for the timed
-// wait control. Each preconditioning load has its own entry and matching swap.
-std::unique_ptr<StallTrace> beforeNavigation(Player &player, MainWindow &window, const QString &path,
-                                             const QDir &out, const QJsonObject &plan)
-{
-    auto &queue = window.sessionUi().playlist;
-    auto &video = window.sessionUi().video;
-    PlaybackTrace trace(out.filePath("events.jsonl"), plan);
-    const auto source = QDir::fromNativeSeparators(plan["source"].toString());
-    const int count = plan["rounds"].toInt(-1), dwell = plan["dwellMs"].toInt(-1);
-    const bool reload = plan["reload"].toBool();
-    trace.check(QList<int>{0, 12, 96, 256}.contains(count) && dwell >= 100 && dwell <= 2000
-                && QFileInfo::exists(source), "bad preconditioning plan");
-    QList<quint64> ids;
-    QObject controls;
-    QObject::connect(&player, &Player::mediaChanged, &controls, [&](Player::State state, const QString &opened) {
-        if (state == Player::State::Loading) player.setInitialPaused(QDir::fromNativeSeparators(opened) == source);
-    });
-    auto log = StallTrace::open(out, plan, player, video, trace.clock());
-    // A long heartbeat gap can include the synchronous diagnostic queries
-    // themselves, even during a paused control with no files to open.
-    const auto checkpoint = [&](int round) {
-        const auto mark = [&](const char *name) { if (log) log->mark(name, round); };
-        mark("sampleBegin");
-        auto sample = resources(player, mark);
-        if (round >= 0) {
-            sample["round"] = round;
-            sample["position"] = player.position();
-        }
-        if (log) sample["timed"] = true;
-        trace.write(round >= 0 ? "checkpoint" : "settle", sample);
-        mark("sampleEnd");
-    };
-    QTest::qWait(2100);
-    for (int i = 0; i <= count; ++i) {
-        const auto start = trace.us();
-        if (!i || reload) {
-            FramingProbe load(trace, player, video);
-            if (log) VideoBufferProbe::watch(video, log.get());
-            if (!i) ids = queue.addFiles({source, path}, true);
-            else queue.play(ids[0]);
-            trace.check(ids.size() == 2, "missing preconditioning clip");
-            load.finish(ids[0], source, 1);
-        }
-        trace.check(QTest::qWaitFor([&] { return player.paused() && !player.seekInProgress(); }, 5000),
-                    "preconditioning clip not paused");
-        const auto active = trace.us() - start;
-        if (i && active < 1000 * dwell) QTest::qWait(dwell - active / 1000);
-        if (i % 4 == 0) {
-            QTest::qWait(150);
-            checkpoint(i);
-        }
-    }
-    QTest::qWait(3000);
-    checkpoint(-1);
-    FramingProbe target(trace, player, video);
-    if (log) VideoBufferProbe::watch(video, log.get());
-    queue.play(ids[1]);
-    target.finish(ids[1], path, 1);
-    trace.complete();
-    return log;
-}
 
 void dispatchFor(int ms)
 {
@@ -136,8 +55,18 @@ public:
         else clock_.start();
     }
 
+    ~Trace() override
+    {
+        if (log_ && log_->phases()) probe_.observe({});
+    }
+
     QJsonObject measure()
     {
+        if (log_ && log_->phases()) {
+            probe_.observe([this](const char *stage, quint64 request) {
+                log_->mark(stage, int(request));
+            });
+        }
         prepare();
         waitForView();
         QTest::qWait(250);
@@ -156,7 +85,18 @@ public:
         click("controlNavigationMode");
         if (log_) log_->mark("returned");
         dispatchFor(350);
-        require(pad_.navigation() && firstPaint_ >= open && (imagePaint_ >= open) == images_, "map did not paint");
+        if (!pad_.navigation() || firstPaint_ < open || (imagePaint_ >= open) != images_) {
+            // Retain the failing state even with the optional trace disabled.
+            QJsonArray beats;
+            for (auto tick : beats_) beats.append(tick);
+            const QJsonObject failure{{"openUs", open}, {"checkedUs", us()}, {"firstPaintUs", firstPaint_},
+                {"imagePaintUs", imagePaint_}, {"expectImage", images_}, {"active", pad_.navigation()},
+                {"visible", pad_.isVisible()}, {"enabled", pad_.isEnabled()}, {"paused", player_.paused()},
+                {"seeking", player_.seekInProgress()}, {"navigation", probe_.counters()}, {"heartbeatUs", beats}};
+            const auto json = QJsonDocument(failure).toJson(QJsonDocument::Compact);
+            std::fprintf(stderr, "Navigation at failure %s\n", json.constData());
+            throw std::runtime_error("map did not paint");
+        }
         checkCache(images_);
         const auto key = pad_.preview().cacheKey();
         checkpoints["ready"] = snapshot();
@@ -396,7 +336,7 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
     const auto plan = StallTrace::plan();
     require(!stress || plan.isEmpty(), "stress and stall modes are separate");
     std::unique_ptr<StallTrace> log;
-    if (plan.contains("rounds")) log = beforeNavigation(player, window, QDir::fromNativeSeparators(path), out, plan);
+    if (plan.contains("rounds")) log = beforeInteraction(player, window, QDir::fromNativeSeparators(path), out, plan);
     else window.ingestPaths({path}, true);
     require(QTest::qWaitFor([&] {
         return player.videoTransformReady() && video.canCaptureTransform(player.videoTransformVersion())
@@ -428,7 +368,7 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
     if (!plan.contains("rounds")) log = StallTrace::open(out, plan, player, video);
     if (log) {
         static_cast<OverlayApplication *>(qApp)->observeOverlays(window, log.get());
-        VideoBufferProbe::watch(video, log.get());
+        VideoBufferProbe::observe(video, log.get());
     }
     if (!plan.isEmpty()) dispatchFor(2050);
     const auto visit = [&](bool repeat) {

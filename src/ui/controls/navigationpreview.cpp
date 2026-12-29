@@ -77,11 +77,13 @@ void NavigationPreview::refresh()
         ++counts_.requests;
         peakPending_ = qMax(peakPending_, queuedReplies_ + 1);
         settle_.start();
+        if (trace_) trace_("navArm", request_);
     }
 }
 
 void NavigationPreview::capture()
 {
+    if (trace_) trace_("navFire", request_);
     if (!pending_ || frame_ != currentFrame()) {
         if (pending_) ++counts_.canceled;
         refresh();
@@ -89,11 +91,14 @@ void NavigationPreview::capture()
     }
     const auto request = request_;
     ++queuedReplies_;
-    emit imageReady(request, video_.navigationImage());
+    auto image = video_.navigationImage();
+    if (trace_) trace_("navReady", request);
+    emit imageReady(request, std::move(image));
 }
 
 void NavigationPreview::publish(quint64 request, QImage image)
 {
+    if (trace_) trace_("navPublish", request);
     --queuedReplies_;
     if (!pending_ || request != request_ || frame_ != currentFrame()) {
         ++counts_.stale;
@@ -108,4 +113,5 @@ void NavigationPreview::publish(quint64 request, QImage image)
     }
     ++counts_.published;
     pad_.setPreview(std::move(image));
+    if (trace_) trace_("navPublished", request);
 }

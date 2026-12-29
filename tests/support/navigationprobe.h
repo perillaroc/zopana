@@ -5,6 +5,8 @@
 #include "video/videowidget.h"
 
 #include <QJsonObject>
+#include <functional>
+#include <utility>
 
 // Observe production scheduling and readback sites without enabling a second
 // rendering path. A metadata-only reader has vid=no and is not a Player.
@@ -20,6 +22,8 @@ public:
         return !preview_.observations_ && QObject::disconnect(&preview_.pad_, &FramingPad::mapActivityChanged,
                                                               &preview_, &NavigationPreview::setActive);
     }
+
+    void observe(std::function<void(const char *, quint64)> trace) { preview_.trace_ = std::move(trace); }
 
     // Hold a real, completed readback outside the normal queued connection, then
     // submit that same result through the production gate after a newer reply.

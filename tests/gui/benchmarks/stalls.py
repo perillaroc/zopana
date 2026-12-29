@@ -32,19 +32,25 @@ CASES = {
     'compare': ('inspection', 'grid', 'image'),
     'compare-4k': ('inspection', '4k', 'image'),
 }
-SITES = ('dispatch', 'handler', 'wait', 'copy', 'compose')
+SITES = ('dispatch', 'handler', 'wait', 'copy', 'compose', 'readback')
 
 
-def make_plan(fixtures, case, record=True, inject='', source=None, rounds=None, reload=False, dwell=350):
+def make_plan(fixtures, case, record=True, inject='', source=None, rounds=None, reload=False,
+              dwell=350, phases=False):
     probe, scenario, mode = CASES[case]
     path = fixtures / ('grid.mp4' if scenario.startswith('grid') else 'motion-4k.mp4')
     plan = dict(probe=probe, scenario=scenario, mode=mode, path=path.resolve(strict=True).as_posix(),
                 record=record, inject=inject, selection=case in ('selection', 'select-playing'))
     if inject and (not record or case != 'map' or inject not in SITES):
         raise ValueError('injection requires an instrumented paused map')
+    if phases or inject == 'readback':
+        if not record or probe not in ('navigation', 'inspection'):
+            raise ValueError('phases require a recorded navigation or inspection visit')
+        plan['phases'] = True
     if rounds is not None:
-        if source is None or case != 'map' or rounds not in (0, 12, 96, 256) or not 100 <= dwell <= 2000:
-            raise ValueError('preconditioning requires a source, map, fixed rounds and dwell')
+        if (source is None or probe not in ('navigation', 'inspection') or source.resolve() == path.resolve()
+                or rounds not in (0, 12, 96, 256) or not 100 <= dwell <= 2000):
+            raise ValueError('preconditioning requires a distinct source, map or comparison, fixed rounds and dwell')
         plan.update(source=source.resolve(strict=True).as_posix(), rounds=rounds, reload=reload, dwellMs=dwell)
     elif source or reload:
         raise ValueError('preconditioning requires --rounds')
@@ -187,8 +193,9 @@ def validate(folder, plan, revision, inputs, role=''):
         result['events'] = len(rows)
         for visit, measurements in result['visits'].items():
             span = result['boundaries'][visit]
+            incidents = measurements['stalls'] + measurements.get('windowStalls', [])
             if any(not span['before']['us'] <= hit['fromUs'] <= hit['toUs'] <= span['after']['us']
-                   for hit in measurements['stalls']):
+                   for hit in incidents):
                 raise ValueError('stall outside action boundaries')
             if any(not span['before']['us'] <= item['dispatchUs'] <= item['targetUs'] <= span['after']['us']
                    for item in measurements['responses']):
@@ -202,10 +209,16 @@ def validate(folder, plan, revision, inputs, role=''):
             if costs:
                 result['preload']['resourceQueries'] = costs
             times = [r for r in before if r['name'] == 'time' and r['us'] >= final['loadedUs']]
-            if not times or times[-1]['value'] != 1000:
-                raise ValueError('missing application time on the final paused picture')
+            if not times:
+                raise ValueError('missing application position after preconditioning')
             result['preload']['firstTimeUs'] = times[0]['us']
-            result['preload']['pausedTimeUs'] = times[-1]['us']
+            if playing(plan):
+                if times[-1]['value'] <= times[0]['value']:
+                    raise ValueError('preconditioned video failed to advance')
+            else:
+                if times[-1]['value'] != 1000:
+                    raise ValueError('missing application time on the final paused picture')
+                result['preload']['pausedTimeUs'] = times[-1]['us']
         progress_samples = read(folder / 'progress.json')
         validate_progress(rows, progress_samples)
         result['progressSamples'] = len(progress_samples)
@@ -272,13 +285,14 @@ def main():
     parser.add_argument('--case', choices=CASES, required=True)
     parser.add_argument('--no-record', action='store_true')
     parser.add_argument('--inject', choices=SITES, default='')
+    parser.add_argument('--phases', action='store_true')
     parser.add_argument('--source', type=Path)
     parser.add_argument('--rounds', type=int, choices=(0, 12, 96, 256))
     parser.add_argument('--reload', action='store_true')
     parser.add_argument('--dwell-ms', type=int, default=350)
     args = parser.parse_args()
     plan = make_plan(args.media, args.case, not args.no_record, args.inject, args.source,
-                     args.rounds, args.reload, args.dwell_ms)
+                     args.rounds, args.reload, args.dwell_ms, args.phases)
     run(args.build, args.output, plan, args.revision, Inputs(), qt=args.qt)
     print(args.output / 'summary.json')
 

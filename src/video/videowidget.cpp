@@ -773,6 +773,7 @@ QImage VideoWidget::navigationImage()
 
     // Only the small framebuffer crosses back to the CPU. Do not paint, seek or
     // render a second frame here. The source already has the display orientation.
+    if (renderTrace_) renderTrace_("navBegin");
     auto *previous = QOpenGLContext::currentContext();
     auto *surface = previous ? previous->surface() : nullptr;
     makeCurrent();
@@ -781,6 +782,7 @@ QImage VideoWidget::navigationImage()
         if (previous && surface) previous->makeCurrent(surface);
         else doneCurrent();
     });
+    if (renderTrace_) renderTrace_("navCurrent");
     const auto source = videoBuffer_->size();
     const auto size = source.scaled(source.boundedTo({384, 256}), Qt::KeepAspectRatio);
     if (size.isEmpty()) return {};
@@ -790,11 +792,14 @@ QImage VideoWidget::navigationImage()
     const auto restoreScissor = qScopeGuard([&] { if (scissor) gl->glEnable(GL_SCISSOR_TEST); });
     auto small = navigationAllocator_(size);
     if (!small || !small->isValid()) return {};
+    if (renderTrace_) renderTrace_("navBlit");
     QOpenGLFramebufferObject::blitFramebuffer(small.get(), QRect({}, size), videoBuffer_.get(), QRect({}, source),
         GL_COLOR_BUFFER_BIT, GL_LINEAR, 0, 0, QOpenGLFramebufferObject::RestoreFrameBufferBinding);
     if (gl->glGetError() != GL_NO_ERROR) return {};
     ++navigationReadbacks_;
+    if (renderTrace_) renderTrace_("navRead");
     auto image = small->toImage();
+    if (renderTrace_) renderTrace_("navReadDone");
     if (image.size() != size || gl->glGetError() != GL_NO_ERROR) return {};
     return image;
 }

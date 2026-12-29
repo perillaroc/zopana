@@ -483,6 +483,75 @@ class PlaybackReports(unittest.TestCase):
         with self.assertRaises(ValueError):
             divider_timing(moves[1:], 100)
 
+    def test_navigation_phases(self):
+        from interaction_timing import opening
+
+        events = [('open', 0), ('navArm', 200), ('returned', 230), ('padPaint', 240), ('map', 250),
+                  ('padDone', 750), ('navFire', 45200), ('navBegin', 45210), ('navCurrent', 45250),
+                  ('navBlit', 45300), ('navRead', 45500), ('navReadDone', 130500), ('navReady', 130600),
+                  ('navPublish', 130670), ('navPublished', 130700), ('padPaint', 130780),
+                  ('image', 130800), ('padDone', 131000)]
+        rows = [dict(name=tag, us=stamp, value=5, serial=1) for tag, stamp in events]
+        detail = opening(rows, True)
+        self.assertEqual(detail['mapDoneUs'], 750)
+        self.assertEqual(detail['stagesUs']['timer'], 45000)
+        self.assertEqual(detail['stagesUs']['readback'], 85000)
+        self.assertEqual(detail['stagesUs']['queue'], 70)
+        self.assertEqual(sum(detail['stagesUs'].values()), detail['imageDoneUs'])
+        self.assertNotIn('imageUs', opening(rows[:1] + rows[2:6], False))
+        for i, changed in ((8, dict(us=1)), (11, dict(name='navRead')), (13, dict(value=4)),
+                           (14, dict(serial=2)), (17, dict(name='tick'))):
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                opening(rows[:i] + [dict(rows[i], **changed)] + rows[i+1:], True)
+        with self.assertRaises(ValueError):
+            opening(rows, False)
+
+    def test_divider_composition(self):
+        from interaction_timing import comparison
+
+        tags = ('move', 'returned', 'referencePaint', 'column', 'referenceDone',
+                'dividerPaint', 'dividerDone', 'compose', 'swap')
+        groups = {i: [dict(name=k, us=1000*i+j, value=100*i, serial=i) for j, k in enumerate(tags)]
+                  for i in (1, 2, 3)}
+        moves = [x[0] for x in groups.values()]
+        groups[3][-1]['us'] += 25000
+        result = comparison(moves, groups)
+        self.assertEqual(result[-1]['columnUs'], 3003)
+        self.assertEqual(result[-1]['swapGapUs'], 26000)
+        self.assertEqual(result[-1]['afterSwapUs'], 992)
+        self.assertEqual(result[-1]['responseUs'], 25008)
+        reversed_clock = dict(groups)
+        reversed_clock[1] = groups[1][:-1] + [dict(groups[1][-1], us=2001)]
+        with self.assertRaises(ValueError):
+            comparison(moves, reversed_clock)
+        self.assertEqual(result[-1]['stagesUs']['compose'], 25001)
+        self.assertEqual(sum(result[-1]['stagesUs'].values()), result[-1]['swapUs'] - moves[-1]['us'])
+        groups[1].pop()
+        self.assertEqual(comparison(moves, groups)[0]['missing'], 'swap')
+        self.assertNotIn('swapGapUs', comparison(moves, groups)[1])
+        groups[1] = groups[1][:2]
+        self.assertEqual(comparison(moves, groups)[0]['missing'], 'column')
+        groups[2][3]['value'] = 999
+        with self.assertRaises(ValueError):
+            comparison(moves, groups)
+
+    def test_interaction_plans(self):
+        from stalls import make_plan
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            clip = root / 'source.mp4'
+            for path in (clip, root / 'grid.mp4', root / 'motion-4k.mp4'):
+                path.touch()
+            for case in ('compare-4k', 'map-4k', 'map-playing'):
+                plan = make_plan(root, case, source=clip, rounds=96, reload=True, phases=True)
+                self.assertEqual((plan['rounds'], plan['phases'], plan['reload']), (96, True, True))
+            self.assertTrue(make_plan(root, 'map', inject='readback')['phases'])
+            for case, args in [('map', dict(record=False)), ('wheel', {}), ('compare', dict(rounds=12)),
+                               ('map-playing', dict(rounds=0, source=root / 'motion-4k.mp4'))]:
+                with self.subTest(case=case), self.assertRaises(ValueError):
+                    make_plan(root, case, phases=True, **args)
+
     def test_stall_preconditioning(self):
         from stalls import preload_events
 

@@ -3,6 +3,7 @@
 #include "playback/player.h"
 
 #include <QTimer>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -22,6 +23,7 @@ signals:
 
 private:
     friend class NavigationProbe;
+    std::function<void(const char *, quint64)> trace_;
     struct Frame {
         Player::PlaybackIdentity playback;
         quint64 transform;
