@@ -466,6 +466,35 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assess(bad, samples)
 
+    def test_comparison_swap_intervals(self):
+        from comparison_events import drag_intervals
+
+        def move(t, column, plan, swap):
+            return [[t, 'move', column, plan], [t + 70, 'returned', column], [t + 100, 'splitPaint', column],
+                    [t + 200, 'compose'], [t + swap, 'swap']]
+
+        left = move(10, 1, 0, 3000)
+        right = move(21010, 2, 16000, 8000)
+        last = move(37010, 3, 32000, 2000)
+
+        def review(events):
+            return drag_intervals([[0, 'drag'], *events, [60000, 'released']])
+
+        first, second, third = review(left + right + last)
+        self.assertNotIn('swapGapUs', first)
+        self.assertEqual(second['swapGapUs'], 26000)
+        self.assertEqual(second['excessUs'], dict(dispatch=5000, toColumn=0, toCompose=0, compose=5000))
+        self.assertEqual(third['swapGapUs'], 10000)
+        self.assertEqual(third['excessUs']['compose'], -6000)
+        for middle in (right[:2], right[:-1], right + [right[-1]]):
+            one, two, three = review(left + middle + last)
+            self.assertIn('incomplete', two)
+            self.assertFalse(any('swapGapUs' in row for row in (one, two, three)))
+        for invalid in (left + last, left + right[1:], left + right + right, left,
+                        left + [right[0], *right[2:]], left + right[:2] + [[21110, 'splitPaint', 0], *right[3:]]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                review(invalid)
+
     def test_comparison_control_submission(self):
         from comparison_events import controls, presentation
 

@@ -168,6 +168,8 @@ foreach ($fault in 'reject','unsupported','change') {
 
 对启用 `--phases` 且已完成的独立参考帧对照，另可运行 `python -B tests/gui/benchmarks/comparison_events.py <单次记录目录>`。复核器读取计划、退出码、原始事件、外部进度、窗口尺寸和各次访问的结果。它不启动播放器。它将显示整张参考图、打开对照与四次边界操作分别跟踪到同一输入的首次窗口提交，单列原目标耗时 `responseUs`、该目标之后的等待 `afterTargetUs`、总耗时 `totalUs` 和绘制分段。目标列正确时，分界手柄仍可能尚未绘制。返回时记录的 GUI 线程时间为粗粒度计数，不能单凭它判断具体阻塞原因。缺少交换、错列、事件次序不符或跨输入的操作均拒收。既有 80 步拖动指标和异常计数保持原样。
 
+用 `python -B tests/gui/benchmarks/comparison_events.py --drag <单次记录目录>` 从独立对照的基本时间线复核拖动，不要求启用 `--record` 或 `--phases`。单步从事件派发跟到目标列、合成和交换。相邻交换间隔 `swapGapUs` 等于相邻派发间隔 `dispatchGapUs` 加上本步响应时间减上一步响应时间。`excessUs` 分别列出相对计划 16 ms 多等或少等的时间，以及三个响应阶段相对上一步的有符号变化。四项之和加 16,000 μs 等于本次交换间隔。没有完整且唯一的匹配时列出 `incomplete`，两侧不跨过该步计算间隔。这里测量 Qt 交换信号，无法据此确定显示器的实际刷新时间。
+
 使用与取景对照相同的窗口和实际手势。只在设置计划的试验进程中开启事件记录。准备好原测试片目录 `$fixtures`，待构建结束后逐项执行。这里按 Windows 原生缩放 200% 运行，探针要求有效 DPR 2。
 
 ```powershell

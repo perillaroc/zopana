@@ -62,6 +62,64 @@ def controls(visit, streams, width):
     return output
 
 
+def drag_intervals(events):
+    """Measure adjacent swaps without crossing skipped or ambiguous inputs."""
+    times = [r[0] for r in events]
+    start, = [i for i, r in enumerate(events) if r[1] == 'drag']
+    end, = [i for i, r in enumerate(events) if r[1] == 'released']
+    if start >= end or times != sorted(times):
+        raise ValueError('invalid drag interval or clock')
+    drag = events[start:end]
+    moves = [i for i, r in enumerate(drag) if r[1] == 'move']
+    if len(moves) < 2:
+        raise ValueError('expected adjacent drag inputs')
+    markers = ['move', 'returned', 'splitPaint', 'compose', 'swap']
+    result = []
+    for number, (a, b) in enumerate(zip(moves, [*moves[1:], len(drag)], strict=True), 1):
+        group = [r for r in drag[a:b] if r[1] in markers]
+        names = [r[1] for r in group]
+        dispatch, _, column, planned = group[0]
+        if names[:2] != markers[:2] or names.count('returned') != 1 or group[1][2] != column:
+            raise ValueError('missing or mismatched drag return')
+        if result and planned - result[-1]['plannedUs'] != 16000:
+            raise ValueError('unexpected drag cadence')
+        prev = result[-1] if result else None
+        row = dict(step=number, column=column, plannedUs=planned, dispatchUs=dispatch)
+        result.append(row)
+        if names != markers:
+            row['incomplete'] = names
+            continue
+        if group[2][2] != column:
+            raise ValueError('wrong painted column')
+        points = [dispatch, *(r[0] for r in group[2:])]
+        parts = span(points, ('toColumn', 'toCompose', 'compose'))
+        row.update(swapUs=points[-1], responseUs=points[-1] - dispatch, stagesUs=parts)
+        if prev and 'swapUs' in prev:
+            # The planned timer delay overlaps the previous frame. Only its excess
+            # and the changes in response times add to the nominal interval.
+            period = planned - prev['plannedUs']
+            gap = dispatch - prev['dispatchUs']
+            changes = {k: value - prev['stagesUs'][k] for k, value in parts.items()}
+            row.update(dispatchGapUs=gap, swapGapUs=row['swapUs'] - prev['swapUs'],
+                       excessUs=dict(dispatch=gap - period, **changes))
+    return result
+
+
+def review_drag(folder):
+    from benchmark_inputs import Inputs
+    from stalls import read, validate
+
+    plan = read(folder / 'plan.json')
+    if plan['probe'] != 'inspection':
+        raise ValueError('requires a comparison inspection')
+    revision = read(folder / 'environment.json')['revision']
+    summary = validate(folder, plan, revision, Inputs())
+    if json.loads(json.dumps(summary)) != read(folder / 'summary.json'):
+        raise ValueError('stored measurements differ from the inspection')
+    data = read(folder / 'trial/results.json')
+    return {name: drag_intervals(data[name]['events']) for name in ('first', 'repeat', 'noExport')}
+
+
 def review(folder):
     def read(name):
         return json.loads((folder / name).read_text(encoding='utf-8-sig'))
@@ -96,6 +154,8 @@ def review(folder):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('folder', type=Path, help='one completed inspection with --phases')
+    parser.add_argument('folder', type=Path, help='one completed inspection')
+    parser.add_argument('--drag', action='store_true',
+                        help='review drag intervals with or without optional paint phases')
     args = parser.parse_args()
-    print(json.dumps(review(args.folder), indent=2))
+    print(json.dumps(review_drag(args.folder) if args.drag else review(args.folder), indent=2))
