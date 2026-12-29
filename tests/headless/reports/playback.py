@@ -466,6 +466,56 @@ class PlaybackReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assess(bad, samples)
 
+    def test_comparison_control_submission(self):
+        from comparison_events import controls, presentation
+
+        # The split first reaches its column, then spends 151 ms painting the handle.
+        def sample(serial, action, column):
+            whole = action == 'whole'
+            names = [action, 'returned', 'referencePaint', 'wholePaint' if whole else 'column', 'referenceDone']
+            times = [0, 2100, 3400, 4000, 4010]
+            values = [column if action == 'edge' else -1, -1, -1, column, 0]
+            if not whole:
+                names.extend(['dividerPaint', 'tick', 'dividerDone'])
+                times.extend([4020, 4021, 155020])
+                values.extend([-1, -1, 15625])
+            names.extend(['compose', 'swap'])
+            times.extend([156000, 159000])
+            values.extend([-1, 7])
+            return [dict(serial=serial, name=k, us=t + serial * 200000, value=v, plan=-1 if t else 0)
+                    for k, t, v in zip(names, times, values, strict=True)]
+
+        rows = {n: sample(n, name, col) for n, (name, col) in enumerate(
+            [('whole', -1), ('split', 51), ('edge', 0), ('edge', 101), ('edge', 0), ('edge', 51)], 1)}
+        responses = [dict(serial=n, action=seq[0]['name'], dispatchUs=seq[0]['us'],
+                          targetUs=seq[3]['us'], responseUs=4000) for n, seq in rows.items()]
+        visit = dict(responses=responses)
+        whole, split, *edges = controls(visit, rows, 101)
+        self.assertNotIn('divider', whole['stagesUs'])
+        self.assertEqual((split['responseUs'], split['afterTargetUs'], split['totalUs']), (4000, 155000, 159000))
+        self.assertEqual(split['stagesUs']['divider'], 151000)
+        self.assertEqual(split['threadUs']['dividerDone'], 15625)
+        self.assertEqual(sum(split['stagesUs'].values()), split['totalUs'])
+        self.assertEqual([r['column'] for r in edges], [0, 101, 0, 51])
+        for change in [dict(serial=100), dict(name='compose'), dict(us=10), dict(value=-5), dict(plan=0)]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                presentation([*rows[2][:7], dict(rows[2][7], **change), *rows[2][8:]], 51)
+        for stream in [rows[2][:-1], rows[2][:5] + rows[2][6:], rows[2][:5] + rows[2][3:],
+                       rows[2][:-1] + [dict(rows[2][-1], value=0)]]:
+            with self.assertRaises(ValueError):
+                presentation(stream, 51)
+        with self.assertRaises(ValueError):
+            controls(visit, {k: v for k, v in rows.items() if k != 1}, 101)
+        with self.assertRaises(ValueError):
+            controls(dict(responses=[*responses[:4], responses[2], responses[5]]), rows, 101)
+        for invalid in [100, 102, 0]:
+            with self.assertRaises(ValueError):
+                controls(visit, rows, invalid)
+        with self.assertRaises(ValueError):
+            controls(dict(responses=responses[:-1]), rows, 101)
+        with self.assertRaises(ValueError):
+            controls(dict(responses=[dict(responses[0], responseUs=10), *responses[1:]]), rows, 101)
+
     def test_presented_divider_steps(self):
         from presentation.review import divider_timing
 
