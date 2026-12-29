@@ -14,12 +14,20 @@ param(
     [switch]$EventLoop,
     [switch]$TraceEngine,
     [switch]$TraceDrags,
+    [ValidateSet(0,1)][int]$SwapInterval,
+    [ValidateRange(0,3)][int]$MaxFrameLatency,
     [ValidateScript({ $_ -gt 0 })][double]$NativeDpr = 2,
     [ValidateSet(100,125,150,200)][int]$Scale = 100,
     [string]$QtRoot = 'C:/lang/qt/6.11.3/msvc2022_64'
 )
 
 $ErrorActionPreference = 'Stop'
+$setInterval = $PSBoundParameters.ContainsKey('SwapInterval')
+$setLatency = $PSBoundParameters.ContainsKey('MaxFrameLatency')
+if (($setInterval -or $setLatency) -and ($Presenter -ne 'd3d11' -or $Fault -ne 'none')) {
+    throw 'Pacing controls require a D3D11 run without injection.'
+}
+if ($setInterval -and $setLatency) { throw 'Change only one presentation setting at a time.' }
 if ($Fault -ne 'none' -and ($Mode -ne 'presentation' -or $Presenter -ne 'd3d11')) {
     throw 'Only the D3D11 presentation check supports injection.'
 }
@@ -77,6 +85,8 @@ $plan | ConvertTo-Json | Set-Content -LiteralPath "$reports/plan.json" -Encoding
     mode = $Mode.ToLowerInvariant()
     scale = $Scale
     nativeDpr = $NativeDpr
+    swapInterval = if ($setInterval) { $SwapInterval }
+    maxFrameLatency = if ($setLatency) { $MaxFrameLatency }
     time = (Get-Date).ToString('o')
     processors = @(Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
     graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentRefreshRate)
@@ -86,6 +96,7 @@ $plan | ConvertTo-Json | Set-Content -LiteralPath "$reports/plan.json" -Encoding
 $mutex = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
 if (!$mutex.WaitOne(0)) { $mutex.Dispose(); throw 'Another UI validation run is active.' }
 $variables = 'PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_SCALE_FACTOR_ROUNDING_POLICY', 'QT_SCALE_FACTOR'
+$variables += 'QT_D3D_MAX_FRAME_LATENCY', 'ZOPANA_TEST_SWAP_INTERVAL'
 $saved = @{}
 foreach ($var in $variables) { $saved[$var] = [Environment]::GetEnvironmentVariable($var) }
 try {
@@ -93,6 +104,11 @@ try {
     $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$QtRoot/plugins/platforms"
     $env:QT_SCALE_FACTOR_ROUNDING_POLICY = 'PassThrough'
     $env:QT_SCALE_FACTOR = ($Scale / 100 / $NativeDpr).ToString('G17', [Globalization.CultureInfo]::InvariantCulture)
+    # Distinguish a missing variable from an empty string, which Qt may read as zero.
+    $env:QT_D3D_MAX_FRAME_LATENCY = $null
+    $env:ZOPANA_TEST_SWAP_INTERVAL = $null
+    if ($setLatency) { $env:QT_D3D_MAX_FRAME_LATENCY = [string]$MaxFrameLatency }
+    if ($setInterval) { $env:ZOPANA_TEST_SWAP_INTERVAL = [string]$SwapInterval }
     $case = $Mode.ToLowerInvariant()
     & $exe $case $fixtures $reports 2>&1 | Out-File -LiteralPath "$reports/$case.log" -Encoding utf8
     if ($LASTEXITCODE) { throw "Presentation probe failed ($LASTEXITCODE). See $reports/$case.log." }
@@ -103,6 +119,15 @@ try {
     if (!$result.passed -or !$result.checks.Count -or @($result.checks | Where-Object { !$_.passed }).Count -or
         $details.presenter -ne $Presenter -or $details.fault -ne $Fault -or $dpr -ne $Scale / 100) {
         throw 'Missing, failed or mismatched presentation checks.'
+    }
+    if ($Presenter -eq 'd3d11') {
+        $interop = $details.interop
+        if ($null -eq $interop.requestedInterval -or $null -eq $interop.frameLatencySetting -or
+            ($setInterval -and $interop.requestedInterval -ne $SwapInterval) -or
+            (!$setInterval -and $interop.requestedInterval -ne 1) -or
+            $interop.frameLatencySetting -ne [string]$env:QT_D3D_MAX_FRAME_LATENCY) {
+            throw 'Unexpected D3D11 presentation settings.'
+        }
     }
     if ($Rounds) {
         $expected = if ($Scenario -eq 'idle') { 1 } else { $Rounds + 1 }
@@ -141,5 +166,11 @@ try {
 } finally {
     $mutex.ReleaseMutex()
     $mutex.Dispose()
-    foreach ($var in $variables) { [Environment]::SetEnvironmentVariable($var, $saved[$var], 'Process') }
+    foreach ($var in $variables) {
+        if ($null -eq $saved[$var]) {
+            if (Test-Path -LiteralPath "Env:$var") { Remove-Item -LiteralPath "Env:$var" }
+        } else {
+            [Environment]::SetEnvironmentVariable($var, $saved[$var], 'Process')
+        }
+    }
 }

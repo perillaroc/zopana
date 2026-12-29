@@ -671,6 +671,9 @@ int main(int argc, char **argv)
 {
     QElapsedTimer startup;
     startup.start();
+#ifdef ZOPANA_TEST_D3D11
+    D3D11Widget::configurePresentation();
+#endif
     QApplication app(argc, argv);
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     if (app.arguments().value(1) == "--native-dpr") {

@@ -5,6 +5,8 @@
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLFramebufferObject>
 #include <QScopeGuard>
+#include <QSurfaceFormat>
+#include <QWindow>
 #include <rhi/qrhi.h>
 #include <rhi/qrhi_platform.h>
 #include <d3d11.h>
@@ -15,6 +17,8 @@ QJsonObject D3D11Widget::Counters::report() const
     return {{"contexts", contexts}, {"destroyed", destroyed}, {"allocations", allocations},
             {"registrations", registrations}, {"unregistered", unregistered}, {"locks", locks},
             {"unlocks", unlocks}, {"copies", copies}, {"uploads", uploads}, {"submissions", submissions},
+            {"requestedInterval", requestedInterval},
+            {"frameLatencySetting", qEnvironmentVariable("QT_D3D_MAX_FRAME_LATENCY")},
             {"adapter", adapter}, {"fallback", fallback}, {"error", error}};
 }
 
@@ -164,6 +168,14 @@ struct D3D11Widget::State {
     }
 };
 
+void D3D11Widget::configurePresentation()
+{
+    if (!qEnvironmentVariableIsSet("ZOPANA_TEST_SWAP_INTERVAL")) return;
+    auto format = QSurfaceFormat::defaultFormat();
+    format.setSwapInterval(qEnvironmentVariableIntValue("ZOPANA_TEST_SWAP_INTERVAL"));
+    QSurfaceFormat::setDefaultFormat(format);
+}
+
 D3D11Widget::D3D11Widget(QWidget *parent) : QRhiWidget(parent), state_(std::make_unique<State>())
 {
     setApi(Api::Direct3D11);
@@ -207,6 +219,12 @@ void D3D11Widget::initialize(QRhiCommandBuffer *)
     auto &s = *state_;
     if (!rhi() || rhi()->backend() != QRhi::D3D11 || !colorTexture() || colorTexture()->pixelSize().isEmpty())
         return s.fail("D3D11 target unavailable");
+    const auto *top = window()->windowHandle();
+    if (!top) return s.fail("missing top-level window");
+    const auto interval = top->requestedFormat().swapInterval();
+    if (s.stats->requestedInterval != -1 && s.stats->requestedInterval != interval)
+        return s.fail("window swap interval changed");
+    s.stats->requestedInterval = interval;
     auto *handles = static_cast<const QRhiD3D11NativeHandles *>(rhi()->nativeHandles());
     auto *device = handles ? static_cast<ID3D11Device *>(handles->dev) : nullptr;
     if (!device || FAILED(device->GetDeviceRemovedReason())) return s.fail("invalid D3D11 device");

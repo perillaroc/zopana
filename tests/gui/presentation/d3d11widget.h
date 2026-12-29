@@ -18,10 +18,12 @@ public:
         int contexts = 0, destroyed = 0, allocations = 0;
         int registrations = 0, unregistered = 0, locks = 0, unlocks = 0;
         int copies = 0, uploads = 0, submissions = 0;
+        int requestedInterval = -1;
         QString adapter, fallback, error;
         QJsonObject report() const;
     };
 
+    static void configurePresentation();
     explicit D3D11Widget(QWidget *parent);
     ~D3D11Widget() override;
     std::shared_ptr<const Counters> counters() const;

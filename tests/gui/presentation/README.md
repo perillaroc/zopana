@@ -79,6 +79,14 @@ python tests/gui/presentation/review.py "$root/reports/$arm-long"
 - `review.py` 拒绝提前结束、重复或缺失的记录、错帧、意外加载、切换解码或呈现路径、资源未配对和未完成释放观察。报告中 `peakMiB` 为采样点的最大私有提交，原始记录另含系统给出的进程峰值。
 - `firstDrops` 是首开时的 `frame-drop-count`，`drops` 仅汇总后续真正打开文件时读取的值。静置时重复观察相同计数，不重复累加。两者都只观察到对应提交后的采样时刻。CPU 为内核与用户时间之和，可超过墙钟时间。两段长期增速分别用第 256→384 和 384→512 轮净增除以 128，静置组按轮计。比较时用同一套样片和环境，成对随机安排先后，记录种子，保留同版重复组。固定窗口数据不替代混合压力的 32 MiB 门槛。
 
+## 复查 D3D11 提交等待
+
+只在这里的独立 D3D11 测试进程中改变一项请求，保持相同的样片、窗口、操作、先后顺序对照和读回条件。默认两项都不传。不得配合失败注入。比较耗时用 `-TraceLoads -EventLoop` 或下方的 `-TraceDrags`。
+
+- `-MaxFrameLatency` 取 0 至 3，临时指定测试进程的 `QT_D3D_MAX_FRAME_LATENCY`。Qt 6.11.3 的 [D3D11 实现](https://github.com/qt/qtbase/blob/v6.11.3/src/gui/rhi/qrhid3d11.cpp#L5022-L5035)对值 0 不使用交换链等待对象。这个设置不要求关闭垂直同步。是否支持等待对象还取决于平台。
+- `-SwapInterval` 取 0 或 1，在创建应用前设置 [QSurfaceFormat](https://doc.qt.io/qt-6.11/qsurfaceformat.html#setSwapInterval)。Qt 的[窗口提交路径](https://github.com/qt/qtbase/blob/v6.11.3/src/gui/painting/qbackingstorerhisupport.cpp#L143-L164)会从顶层窗口的请求格式派生交换链选项。设为 0 可能导致画面撕裂，仅用于定位等待开销。
+- 在 `environment.json` 中记录传入的参数，并将 `interop.requestedInterval`、`interop.frameLatencySetting` 中的顶层窗口请求和进程变量与输入核对。请求不代表实际的物理刷新或驱动队列深度。脚本退出时恢复原环境变量。不要将这两项当作播放器配置。
+
 ## 定位慢加载
 
 在上面的长测命令中加 `-TraceLoads`，把结果写入独立目录。只在实际打开文件时启动 4 ms 精确定时器，收到匹配的窗口提交信号就停下。每个打开记录中的 `loadPhases` 以本轮发起时刻为起点，单位为微秒。

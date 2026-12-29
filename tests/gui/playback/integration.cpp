@@ -705,6 +705,9 @@ private:
 int main(int argc, char **argv)
 {
     if (argc == 2 && QByteArrayView(argv[1]) == MetadataProbe::workerArgument) return MetadataProbe::runWorker();
+#ifdef ZOPANA_TEST_D3D11
+    D3D11Widget::configurePresentation();
+#endif
     QApplication app(argc, argv);
     UiTranslations translations(UiLanguage::SimplifiedChinese);
     SettingsStore::setApplicationIdentity();
