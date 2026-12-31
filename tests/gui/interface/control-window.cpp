@@ -776,7 +776,11 @@ private:
         using Slot = VideoWidget::ViewSlot;
         showSmall();
         tabs()->setCurrentIndex(1);
-        require(until([&] { return player_.paused() && video_->canUseSavedViews(); })
+        // Settle the clock after the previous renderer recovery before a menu
+        // runs its nested event loop and delivers any delayed position changes.
+        player_.seek(4);
+        require(until([&] { return player_.paused() && !player_.seekInProgress()
+                && near(player_.position(), 4, .001) && video_->canUseSavedViews(); })
             && !video_->recallView(Slot::First) && !video_->recallView(Slot::Second),
             "both positions start empty on a paused video");
         auto *menu = window_.findChild<QMenu *>("pictureMenu");
@@ -835,8 +839,8 @@ private:
                 && label("controlZoomValue")->text() == QStringLiteral("8.00×") && video_->grabFramebuffer() == second,
                 "recall the second crop pixel for pixel and update the F7 readout");
         }
-        require(zoomChanges.size() == 6 && player_.paused() && player_.position() == time,
-                "each change emits one zoom update and leaves the playback clock alone");
+        require(zoomChanges.size() == 6, "each recall with a different scale emits a single zoom update");
+        require(player_.paused() && player_.position() == time, "switching positions leaves the playback clock alone");
         auto *captures = window_.findChild<CaptureService *>();
         QSignalSpy invalidations(captures, &CaptureService::referenceInvalidated);
         const auto geometry = window_.frameGeometry();
