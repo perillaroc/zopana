@@ -389,6 +389,9 @@ void VideoWidget::zoomAt(QPointF pointer, double steps)
     if (!zoomTimer_.isActive()) {
         sinceZoomFrame_.start();
         zoomTimer_.start();
+        // Queue the video before the controls request a repaint. Qt coalesces
+        // this with the first zoom step, so the navigator need not paint first.
+        update();
         emit viewInteractionChanged();
         // A pending video frame can hold the GUI thread until presentation.
         // Include one animation step in that frame, keeping the same deadline.
