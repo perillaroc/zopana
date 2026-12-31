@@ -30,7 +30,7 @@
 | 普通窗口几何和最大化 | `window/normalGeometry`、`window/maximized` | 空矩形（由应用放置）、`false` |
 | 主窗口置顶模式 | `window/topmostMode` | 默认 `off`，另有 `always`、`playing`、`fullscreen`。缺失或无效时读取旧键 `window/alwaysOnTop`，保存时仅 `always` 将旧键写为 `true`。 |
 | 列表布局与几何 | `playlist/detached`、`playlist/visible`、`playlist/dockWidth`、`playlist/normalGeometry` | `false`、`false`、320 逻辑像素、空矩形 |
-| 旋转和换片取景 | `video/userRotationDeg`、`video/resetViewOnOpen` | `0`、`false`，额外角度接受 0、90、180、270 |
+| 旋转和换片取景 | `video/userRotationDeg`、`video/autoRotateLandscape`、`video/resetViewOnOpen` | `0`、`false`、`false`，额外角度接受 0、90、180、270 |
 | 视频比例窗口 | `window/sizePolicy`、`window/lastVideoScale` | `lastGeometry`、`1`，另有 `videoScale` 和 `fitWorkArea` 策略，比例接受 0.5、1、1.5、2 |
 | 鼠标模式 | `input/standardMode` | `false`（缩放拖动） |
 | 快捷键 | `shortcuts/<动作 ID>` | 缺少覆盖时使用动作默认键 |

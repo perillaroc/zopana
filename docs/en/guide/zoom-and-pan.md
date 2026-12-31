@@ -15,7 +15,7 @@ The player starts in **Zoom and Pan** on first launch. The button in the top bar
 
 At 1× the whole picture fits the video area. Scroll down to shrink it to as little as 0.1×. Press **+** or **−** over the video to zoom around the center of the video area. The number pad keys work too. If the center falls on a black bar, zooming uses the nearest edge of the picture.
 
-To inspect fine detail, choose **Picture → Actual Pixels** or press **F7** and click **1:1** in the Zoom row. The window and point of interest stay in place. After accounting for rotation and pixel aspect ratio, each display pixel maps to one physical screen pixel. For a 3840 × 2160 picture in a 1440 × 810 physical video area, the zoom reads 2.67×.
+To inspect fine detail, choose **Picture → Actual Pixels** or press **F7** and click **1:1** on the **Picture** tab. The window and point of interest stay in place. After accounting for rotation and pixel aspect ratio, each display pixel maps to one physical screen pixel. For a 3840 × 2160 picture in a 1440 × 810 physical video area, the zoom reads 2.67×.
 
 Run the command again after resizing, docking the playlist or switching full screen. **Window Size → 100%** resizes the window. **R** fits and centers the picture. If the texture was reduced or the zoom reaches its 0.1×–8× limits, a message shows the resulting percentage. Actual Pixels is unavailable in fit-only mode. Assign an optional key under **Settings → Shortcuts**.
 
@@ -25,71 +25,66 @@ Switching modes ends the current gesture. Your framing, volume, and playback sta
 
 ## Frame the picture with the control window {#control-window-framing}
 
-Open the control window with **F7** and select **Zoom and Pan**. The tab works in both mouse modes. [Control window](./playback.md#control-window)
+Press **F7** to open the [control window](./playback.md#control-window) and choose **Picture**. The map shows the whole picture. The white box marks the part visible in the main window. The map works in both mouse modes.
 
-1. Pause on the frame you want to inspect. In the Zoom row, drag the slider to set the zoom between 0.1× and 8×. You can also use the zoom buttons for steps of about 15% or scroll over the drag area. The zoom is centered on the main video area.
-2. With **Pan** selected by default, hold the left button and drag to move the picture. Click an arrow for a small move or hold it for continuous movement. The arrows move the picture in screen directions. At a boundary, move in the opposite direction to pan back.
-3. Click **Center Picture** between the arrows to center the picture at the current zoom. Click **Fit to Window** to the right of the zoom control to return to a centered 1× view. Both commands retain the current paused frame and rotation.
-
-Zooming, dragging, or resizing in the main window updates the zoom and available directions in the control window. Releasing the button, changing focus, hiding the control window, or opening another file ends an active pan.
-
-### Switch between two details {#saved-views}
-
-To compare two parts of a video frame by frame, press **F7**, choose **Zoom and Pan**, and find the **Views** row.
-
-1. Pause the video, zoom in to 2× on a detail on the left, and click **Save 1**. The **1 empty** button changes to **Go to 1**.
-2. Move to a detail on the right, zoom to 8×, and click **Save 2**. To change either view, adjust the framing and click **Replace 1** or **Replace 2**.
-3. Step forward one frame in the **Reference Frame** row. Alternate between **Go to 1** and **Go to 2** to inspect both details in the new frame. You can also switch views while the video keeps playing.
-
-Each view stores the zoom and the point of interest. It adapts to the current window and rotation, within the picture boundaries. **R** keeps both views. Finish any selection, drag, zoom animation, or full-frame preview before saving or switching. Opening a file, stopping, or quitting clears both views, even if the next file inherits the current framing.
-
-Saving and switching preserve the A–B loop, Undo Last Seek, and Undo Selection Zoom. Pin a new reference if the framing changes. The **Picture** menu offers **Save to View 1**, **Go to View 1**, and the same commands for View 2. All four start without shortcuts. Search for “View” in **Settings → Shortcuts** to assign them. Use the shortcuts with focus in the video area.
+- **Zoom** by scrolling over the map or using the slider and its two buttons. The range is 0.1×–8×, centered on the main video area. The buttons change zoom by about 15% per step.
+- **Center** moves the picture back to the middle at the current zoom.
+- **Fit** centers the picture at 1× and keeps the rotation. Pressing **R** in the video area also fits the picture.
+- **1:1** shows actual pixels without resizing the window. The zoom reading depends on the video and window dimensions.
 
 ### Move the viewing area on the map {#map}
 
-Select **Map**. While paused, the map shows the full picture in its current orientation. A box marks the part visible in the main window. It disappears when the whole picture is visible. During playback, while viewing a reference, or when a thumbnail is unavailable, you can still navigate using the diagram.
+Pause on a frame, click **Zoom to area** and draw a box around a detail in the main video. Then use the map to move around.
 
-- Click a detail outside the box to center it in the main window. Clicking the black bars leaves the view unchanged.
-- Drag the box right to look farther right. The picture in the main window moves left. **Pan** and the arrow buttons move the picture in the direction of the gesture or arrow. Scroll to zoom in either mode.
-- Release the button, press **Esc**, switch tabs, change focus, or hide the control window to end a drag at its last position. Screenshots, clipboard images, and pinned references exclude the map and its outline.
+- Click outside the white box on the picture to center that point at the same zoom. Clicks in the margins have no effect. When the whole picture fits, you can still click to center a detail even though the box is hidden.
+- Drag the white box right to see more of the right side. Drag the video itself right and the picture follows your hand while the white box moves left. In Normal Playback mode, hold **Ctrl** to drag the video.
+- With the map focused, use the arrow keys to fine-tune the view. Hold a key to keep moving. You can reverse immediately at an edge. Releasing the button, pressing **Esc**, changing tabs, losing focus or hiding F7 ends a drag.
+- A thumbnail appears once a paused frame settles. During playback, seeks and frame updates, while viewing the reference alone, or when a thumbnail is unavailable, use the position guide. During a comparison, the map keeps an existing thumbnail only if it matches the current frame.
+
+### Switch between two details {#saved-views}
+
+**Saved views** remember zoom and position only. For example, you can follow a lighthouse and a sailboat on the same frame.
+
+1. Zoom to the lighthouse and click **+ Save current view**. The card shows a box, a location and a zoom level.
+2. Find the sailboat on the map and click the remaining **+ Save current view** button. The card that matches the current view has a highlighted border.
+3. Click **Next**, then alternate between the two cards. Both details now show the new frame. You can also switch views while playback continues.
+4. To update a card, frame the new detail and choose **••• → Replace with current view** beside the card. To free a slot, choose **Remove view**.
+
+The **Picture** menu offers **Save to View 1**, **Go to View 1** and the corresponding commands for View 2. Removing View 1 leaves the shortcut for View 2 intact. All four commands are unassigned by default. Search for “Saved views” in **F5 → Shortcuts** to assign keys.
+
+After rotation or resizing, the player restores the saved point within the current picture bounds. Saving and recalling are disabled during drags, selections, zoom animations and full-frame previews. **R** keeps both views. Changing files, stopping or exiting clears them. Saving and recalling preserve the A–B loop and both undo histories. If the framing changes, pin a new reference.
 
 ### Zoom to a selection and undo it {#zoom-to-selection}
 
-1. Pause on a detail. Choose **Picture → Zoom to Selection** or click the corners with a plus sign in **F7 → Zoom and Pan**.
-2. When the crosshair appears in the main video area, drag with the left button from any corner to the opposite corner. The dashed outline excludes black bars. Release to center the selection and enlarge it while keeping its proportions. At the 8× limit, selecting another detail still recenters the picture.
-3. Use **Hold for Full Frame** to check the detail's location. Release to return to the detail. Click the curved arrow next to the selection button or choose **Picture → Undo Selection Zoom** to restore the zoom and position from before the last effective selection. If you select twice, you can undo only the second selection.
+Choose **F7 → Picture → Zoom to area** or **Picture → Zoom to Selection**. When the crosshair appears, drag from one corner to the opposite corner in the video. The dashed outline excludes black bars. Release to center and enlarge the selection while keeping its proportions. Even at 8× you can select another detail to recenter it.
 
-Each command handles one selection, then the previous mouse mode resumes. Press **Esc** to cancel. Changing focus or resizing the video area also cancels. A click, a selection entirely on a black bar, or an unchanged view preserves your previous undo. Opening another file, stopping, or restarting clears it. **R** fits the picture to the window. You can use **Undo Last Seek** independently to return to a previous playback time.
+- Each command handles one selection, then the previous mouse mode resumes. Press **Esc** to cancel. Changing focus or resizing the video area also cancels.
+- After a valid selection, click **Undo zoom** or choose **Picture → Undo Selection Zoom** to restore the previous view. Only the last effective selection can be undone. A click, a selection on a black bar or an unchanged view preserves that history. Changing files, stopping or restarting clears it.
+- **Undo Last Seek** changes playback time independently. The two selection commands start without shortcuts. Canceling a selection keeps a pinned reference. Undoing a zoom leaves an invalidated reference cleared.
 
-Both selection commands start without shortcuts. Assign keys under **Settings → Shortcuts**. Drawing or canceling a rectangle preserves a pinned reference. When the framing changes, pin a new reference. Undoing the selection leaves the old reference cleared.
+### Preview the full frame {#hold-full-view}
 
-### Hold to see the full frame {#hold-full-view}
+Click **Preview full frame** to see the whole picture at its current rotation. A white outline shows the previously visible area. Click **Return to view** or press **Esc** to restore your zoom and position. For a quick look, hold the button and release it to return. With the button focused, you can also hold Space.
 
-On the **Zoom and Pan** tab, press and hold **Hold for Full Frame** below the drag area, or focus the button and hold **Space**. The full frame appears centered at 1× with the current rotation. A solid white outline marks the part of the picture you could see before the preview. It disappears if the whole picture was visible. Screenshots and copied images exclude both the solid and dashed outlines.
+The outline is hidden if the whole picture was already visible. Switching tabs, losing focus or hiding F7 ends the preview. A zoom or pan during preview starts from the original view. Playback and pause state stay unchanged.
 
-Release to return to the previous zoom and position. The video keeps playing if it was already playing. If paused, the preview shows the same frame.
+Search for “Preview full frame” under **F5 → Shortcuts** to assign a key to **Hold for Full Frame**. Hold it in the video area and release it to return. The command is unassigned by default.
 
-To use the command from the video area, search for **Hold for Full Frame** in **Settings → Shortcuts**. Record a key combination, click **Set Binding**, and apply the changes. The binding starts empty. With focus back in the video area, hold the assigned key to see the full frame and release it to return. Press **R** to fit the picture directly.
+### Pin a reference frame {#reference-frame}
 
-To check where a detail lies, pause the video, press **Alt+K** to rotate it 90° clockwise, zoom in to 8×, and pan the detail to one side. Hold the full-frame control to see where it is in the whole picture, then release to continue inspecting it. Changing focus, hiding the control window, or switching to its Playback tab ends the preview. A framing adjustment during the preview first restores the previous framing and then applies the adjustment. When opening another file, the player uses the framing from before the preview or starts at 1× if the fit-on-open setting is enabled.
+1. Pause at the start of a movement and frame the detail. Choose **F7 → Picture → Frame comparison → Pin current frame**. A thumbnail and timestamp identify the pinned frame.
+2. Click **Next** or **Previous**, then switch between **Reference** and **Current**. Clicking the selected display again keeps it selected. The **Picture → Reference Frame** menu also offers reference commands.
+3. **Replace** uses the player's current frame. **Clear** returns to the current frame and collapses the choices.
 
-### Compare a pinned reference frame {#reference-frame}
-
-1. Pause at the start of an action and frame the picture. Open **F7 → Zoom and Pan → Reference Frame** and click the pin icon, **Pin Current Frame**.
-2. Use the frame step icons on the left to move forward or backward one frame. Click the eye icon to switch between the reference and the current picture. The display shows the reference frame timestamp. **Picture → Reference Frame** also provides commands to pin, toggle, and clear the reference.
-3. Pin again to replace the reference with the current frame. Click the crossed-out pin, **Clear Reference Frame**, to return to the current picture. A reference belongs to the current session.
-
-Switching views works during playback or while paused and preserves undo seek. Frame stepping, seeking, or holding the full-frame control first returns to the current picture. If the original framing is restored after the preview, the reference is available again. Pin a new reference after changing the zoom, position, angle, or video area size.
-
-**Copy Current View** and **Current View Screenshot** capture the picture you are looking at. A screenshot of a reference uses that frame's timestamp in its filename. **Full Frame Screenshot** captures the full current video frame.
+Stepping, seeking and previewing the full frame switch to the current picture. You can select the reference again if the framing is unchanged. If zooming, panning, rotating or resizing changes the view, follow the prompt to pin a new reference. Changing files, stopping or exiting clears the reference.
 
 ### Slide to Compare {#slide-to-compare}
 
-Pin a frame, step forward once and wait for playback to settle on the new frame. Choose **Slide to Compare** under **Picture → Reference Frame** or in the Reference Frame row in F7. The reference appears on the left and the current frame on the right, with both times shown above. Drag the divider right to reveal more of the reference. You can grab it at either edge. The rest of the video area keeps its usual mouse controls.
+Pin a frame, step forward and wait for the paused picture to settle. Click **Slide to compare**. The reference appears on the left and the current frame on the right, with their timestamps above. Drag the divider right to reveal more of the reference. After clicking the handle, press **Left** or **Right** to move it by one physical pixel.
 
-Click the handle and use **←** or **→** to move one physical pixel at a time. During a drag, **Esc** stops at the current position. Press **Esc** again or choose **Slide to Compare** again to return to the current frame. The command starts unassigned. You can bind it under **Settings → Shortcuts**.
+Choose **Current** or **Reference** to leave the comparison. While dragging, press **Esc** to stop at the current position and press it again to return to the current frame. The menu command and a custom shortcut also toggle comparison off. Resuming playback exits comparison and keeps the reference if the framing stays the same.
 
-Playing, seeking, stepping or holding for the full frame ends the comparison. You can open it again if the framing stays the same. Pinning again takes the current frame alone. To keep both sides, [save or copy the current view](./settings.md#copy-viewport) first.
+[Save or copy the current view](./settings.md#copy-viewport) to join the frames at the divider, without timestamps, handles or outlines. **Ctrl+S** always saves the player's complete current frame.
 
 ### When zoom and pan are unavailable
 
@@ -97,7 +92,7 @@ If the graphics device cannot allocate a video texture, Zopana tries a lower res
 
 ## Rotate the picture {#video-rotation}
 
-In the control window, the **Zoom and Pan** tab lets you automatically rotate landscape videos 90° clockwise.
+In **F5 → Picture and Window → Rotation and Framing**, select **Automatically rotate landscape videos 90° clockwise** and click **Apply** or **OK**. The player uses the file’s orientation to identify landscape videos, then adds your manual angle. Portrait and square videos skip the automatic rotation.
 
 Open **Picture → Extra Rotation** or the video context menu to rotate clockwise, rotate counterclockwise, or reset the angle. Over the video, press **Alt+K** to rotate 90° clockwise, **Alt+Shift+K** for 90° counterclockwise, or **Alt+Ctrl+K** to reset extra rotation to 0°. The extra angle is relative to the file's own orientation. The menu and on-screen display show that angle.
 

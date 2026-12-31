@@ -13,7 +13,7 @@ Both screenshot types capture the picture before app notifications. PNG files ar
 
 ### Copy the current view {#copy-viewport}
 
-Choose **Picture → Screenshots and Copy → Copy Current View**. You can also open the control window with **F7**, select **Zoom and Pan**, and click the copy icon to the right of Reference Frame. Press **Ctrl+V** in Paint or another app that accepts images.
+Choose **Picture → Screenshots and Copy → Copy Current View**, then press **Ctrl+V** in Paint or another app that accepts images. To assign a key, search for “Copy Current View” under **F5 → Shortcuts**.
 
 The copied image has the same pixel dimensions as a current-view screenshot of the same frame. It includes visible subtitles, the current crop, and any black bars. Copying writes to the clipboard. Use **Current View Screenshot** to save a PNG.
 
@@ -50,7 +50,7 @@ Click **Apply** or **OK** to apply a reset.
 
 Under **Picture and Window → Window Size**, the default is **Keep window size**. The next video fits the existing window. You can also choose **Size to video scale** and set a scale, or choose **Fit to Work Area**. During playback, **1–5** resize the current window once.
 
-On **Picture and Window → Rotation and Framing**, set extra rotation and choose whether to fit the picture when opening a file. The default angle is 0°. During a session, later files inherit the current view. After a restart, the picture starts centered at 1×.
+Under **F5 → Picture and Window → Rotation and Framing**, set extra rotation, choose whether to rotate landscape videos 90° clockwise automatically, and choose whether opening a new file restores Fit. By default, the extra angle is 0°, automatic rotation is off and later files inherit the current view during a session. **Apply** or **OK** updates the current video’s orientation immediately. **Cancel** discards unapplied edits. **Reset This Page** followed by **Apply** turns automatic rotation off.
 
 Extra rotation is restored after a restart. Before you open media, the player uses the last regular window geometry. It applies the saved scale or fit policy when it learns the new video's effective size. [Rotation and framing](./zoom-and-pan.md#video-rotation) · [Window size and scale](./playback.md#window-and-fullscreen)
 

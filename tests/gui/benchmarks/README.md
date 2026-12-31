@@ -225,7 +225,7 @@ python tests/gui/benchmarks/stall_events.py "$root/test-handler" first 1 "$root/
 
 关闭详细记录后仍核对导航是否在原来的 350 ms 窗口内完成绘制。失败日志另写入请求时刻、检查时刻、位置框和底图绘制时刻、活动与可见状态、读回计数和心跳，缺失值保持 −1。没有记录或探针退出时不能把缺失的时刻补成零。
 
-`--phases` 用同一条时间线细分原操作。适用于启用记录的导航、纯位置框和滑动对照。在 4K 暂停、播放和分界列场景都可用同一段预热素材比较换片和等时静置。源片与最终测量片须不同，下面的命令都在隔离后台桌面运行。
+`--phases` 用同一条时间线细分原操作。适用于启用记录的导航、纯位置框和滑动对比。在 4K 暂停、播放和分界列场景都可用同一段预热素材比较换片和等时静置。源片与最终测量片须不同，下面的命令都在隔离后台桌面运行。
 
 ```powershell
 python $trace $build $fixtures "$root/verify-readback" @opts --case map --inject readback
@@ -301,7 +301,7 @@ cmake --build $build --target zopana_framing_trace
 & ./tests/gui/benchmarks/run-framing.ps1 -BuildDir $build -FixtureDir $fixtures -QtRoot $qt -Revision (git rev-parse HEAD) -ReportDir "$build/reports/framing-1"
 ```
 
-每次启动使用独立配置和静音的正式主窗，初始大小为 960 × 640 逻辑像素。分别暂停网格片、播放 4K 样片，并各测 F7 收起和显示「缩放与平移」页。保留 `environment.json` 中的构建标识、文件哈希与驱动信息，以及四个目录下的 `results.json`。比较前核对 Qt、libmpv、实际解码器、渲染器、刷新率、窗口 DPI、有效 DPR 和视频区物理尺寸。
+每次启动使用独立配置和静音的正式主窗，初始大小为 960 × 640 逻辑像素。分别暂停网格片、播放 4K 样片，并各测 F7 收起和显示「画面」页。保留 `environment.json` 中的构建标识、文件哈希与驱动信息，以及四个目录下的 `results.json`。比较前核对 Qt、libmpv、实际解码器、渲染器、刷新率、窗口 DPI、有效 DPR 和视频区物理尺寸。
 
 每份报告包含以下输入和交换记录，时间以微秒为单位。
 
@@ -366,7 +366,7 @@ git -C $oldSource apply "$benchmarks/721c64b-timing.patch"
 Copy-Item "$benchmarks/framing.cpp","$benchmarks/framingmetrics.h","$benchmarks/stalltrace.h" "$oldSource/tests/gui/benchmarks"
 ```
 
-执行上面的三对自比和三对旧新对照。再为两批都加上 `-Selection`，使用另外两个新目录做框选配对。候选进程结束前检查播放实例数为 1，原平移页和收起 F7 时请求、读回、缓存和待办均为 0。`comparison.json` 保存配对后的原值与同轮差。用下方命令检查是否需要复查，单独测量框选的 `--selection` 用法仍保留。
+执行上面的三对自比和三对旧新对照。再为两批都加上 `-Selection`，使用另外两个新目录做框选配对。候选进程结束前检查播放实例数为 1，收起 F7 或播放时导航请求、读回、缓存和待办均为 0。新版报告用 `picturePage` 标记画面页，暂停打开时共用一次请求和一次读回，保留一张缩略图，待办为 0。旧版不含该标记，默认平移页的计数仍按全零核对。`comparison.json` 保存配对后的原值与同轮差。用下方命令检查是否需要复查，单独测量框选的 `--selection` 用法仍保留。
 
 ```powershell
 python tests/gui/benchmarks/framing-evidence.py $pairedSelection --paired-selection
@@ -395,9 +395,9 @@ python $tool $build $fixtures "$build/reports/map-stress-1" --qt $qt --revision 
 ```
 
 - 暂停网格与 4K 都定位在 1 秒，另测正常播放的 4K。以 8× 存入横向焦点 0.35 和 0.65，纵向均为 0.5。打开导航，等待首次绘制，再静置一秒。实际派发 80 次鼠标移动，焦点从 0.5 到 0.7 再返回，目标间隔 16 ms。交替调用两处取景共 12 次。每次恢复都需恰好一次有效交换，播放时间和状态单独核对。
-- `results.json` 中 `openUs`、`mapPaintUs`、`imagePaintUs`、`inputs`、`swaps` 采用同一单调时钟。`comparison.json` 中的绘制响应已减去打开时刻。存入耗时计到按钮回调返回。拖动与调用取景计到目标画面首次交换，不计重复交换。4 ms 心跳记录事件循环最长间隔，含检查点采样。交换和绘制时刻均不能代表实际屏幕呈现。
-- `NavigationPreview` 安排一次定时器计为请求，未到期撤回计取消，已完成的无效回复计过期。命中是刷新时沿用当前底图的次数。`VideoWidget` 在小图缓冲执行 `toImage()` 前计实际读回。`Player` 统计成功初始化的播放实例。打开前、静止前后、拖动后、调用后与切回平移均保存计数和进程资源。脚本拒绝同帧重复取图、播放取图或关闭后仍持有图像。迟到回包与上下文重建另见 `gui.playback.reference_images` 的 `navigation-races.json`。
-- `--stress` 在固定窗口和同一暂停长片上分别运行两组 96 轮。每轮存入或覆盖两个位置、打开导航、往返拖动、调用两处、回到平移并适窗。每 4 轮采样，末轮后静置 3 秒，检查私有字节、句柄、USER、GDI、Qt 视频区帧缓冲和释放计数。长测结果写入 `stress.json`。可为原命令追加 `--summarize-only`，用已有原始数据重新核对与汇总。
+- `results.json` 中 `openUs`、`mapPaintUs`、`imagePaintUs`、`inputs`、`swaps` 采用同一单调时钟。`comparison.json` 中的绘制响应已减去打开时刻。保存耗时计到共享动作返回，调用位置通过卡片按钮。拖动与调用取景计到目标画面首次交换，不计重复交换。4 ms 心跳记录事件循环最长间隔，含检查点采样。交换和绘制时刻均不能代表实际屏幕呈现。
+- `NavigationPreview` 安排一次定时器计为请求，未到期撤回计取消，已完成的无效回复计过期。命中是刷新时沿用当前底图的次数。`VideoWidget` 在小图缓冲执行 `toImage()` 前计实际读回。`Player` 统计成功初始化的播放实例。打开前、静止前后、拖动后、调用后与切回播放页均保存计数和进程资源。脚本拒绝同帧重复取图、播放取图或关闭后仍持有图像。迟到回包与上下文重建另见 `gui.playback.reference_images` 的 `navigation-races.json`。
+- `--stress` 在固定窗口和同一暂停长片上分别运行两组 96 轮。每轮存入或覆盖两个位置、切到画面页、往返拖动、调用两处、回到播放页并适窗。每 4 轮采样，末轮后静置 3 秒，检查私有字节、句柄、USER、GDI、Qt 视频区帧缓冲和释放计数。长测结果写入 `stress.json`。可为原命令追加 `--summarize-only`，用已有原始数据重新核对与汇总。
 
 ### 单独测量框选
 
@@ -440,7 +440,7 @@ python tests/gui/benchmarks/compare-stress.py $baseline $build $fixtures "$build
 
 每 4 轮在暂停状态采样，`summary.json` 保留环境、输入校验值、第 12、32、64、96 轮、采样峰值和最后等待 3 秒的资源值，`12-32` 等字段表示后者减前者。`--groups switch mixed` 可在新目录复查指定组，`--summarize-only` 可重新核对已有数据。另跑 `gui.playback.integration`，按原 32 轮的第 12 至 32 轮判定私有内存、句柄、GDI 和 USER 增量。长测不替代它。
 
-### 固定参考与滑动对照的资源复查
+### 固定参考与滑动对比的资源复查
 
 使用包含原始 `switch` 组的基线和含新增组的候选。出现持续增长时，在新的目录按反序复测。两次命令的实际顺序均写入对应的 `summary.json`。
 

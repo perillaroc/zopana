@@ -30,7 +30,7 @@ The field names use the QSettings `group/key` format.
 | Regular window geometry and maximized state | `window/normalGeometry`, `window/maximized` | Empty rectangle (positioned by the app), `false`. |
 | Main window Always on Top mode | `window/topmostMode` | Defaults to `off`. Other values are `always`, `playing`, and `fullscreen`. A missing or invalid mode falls back to the legacy `window/alwaysOnTop` flag. Only `always` writes `true` to that flag. |
 | Playlist layout and geometry | `playlist/detached`, `playlist/visible`, `playlist/dockWidth`, `playlist/normalGeometry` | `false`, `false`, 320 logical pixels, empty rectangle. |
-| Rotation and fit-on-open | `video/userRotationDeg`, `video/resetViewOnOpen` | `0`, `false`. The extra angle accepts 0, 90, 180, or 270. |
+| Rotation and fit-on-open | `video/userRotationDeg`, `video/autoRotateLandscape`, `video/resetViewOnOpen` | `0`, `false`, `false`. The extra angle accepts 0, 90, 180, or 270. |
 | Window size based on video scale | `window/sizePolicy`, `window/lastVideoScale` | `lastGeometry`, `1`. Other policies are `videoScale` and `fitWorkArea`. Scale accepts 0.5, 1, 1.5, or 2. |
 | Mouse mode | `input/standardMode` | `false` (Zoom and Pan). |
 | Shortcuts | `shortcuts/<action ID>` | Use the action's default when no override exists. |

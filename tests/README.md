@@ -87,7 +87,7 @@ python tests/verify-ctest.py $run --build $build --retry-foreground "$run/opacit
 | 功能 | 无窗口用例 | 窗口用例 |
 | --- | --- | --- |
 | 播放 | 时间输入、片头片尾边界、画面缩放与平移几何 | 全屏与输入、逐帧及参考画面、跳转与章节、旋转、重复播放、音轨字幕、截图、渲染器恢复 |
-| 取景 | 物理像素倍率与裁切、奇偶宽分界、ARGB 列拼接及无效输入 | 实际像素、降采样、四向旋转、跨缩放截图、暂停滑动对照、失效与迟到回调、双语与按键焦点 |
+| 取景 | 物理像素倍率与裁切、奇偶宽分界、ARGB 列拼接及无效输入 | 实际像素、降采样、四向旋转、跨缩放截图、暂停滑动对比、失效与迟到回调、双语与按键焦点 |
 | 播放列表 | 模型与稳定 ID、当前项标识、11 个排序字段、随机队列、关联文件名、M3U8、元数据工作进程 | 筛选与列表行、片单导入导出、千项排序、取消与超时、独立列表与进程退出 |
 | 设置 | 旧配置迁移、偏好合并与重置、未知字段、原子保存、目录写保护、历史与断点 | 设置对话框、快捷键、偏好重启、跨 DPI 和强制退出后的恢复 |
 | 界面 | 图标来源与许可证 | 主窗口和主题对比度、拖边缩放、顶栏不透明度、控制小窗、剪贴板、关于对话框、渲染像素及压力检查 |
@@ -106,9 +106,11 @@ ctest --test-dir $build -R '^headless\.playback\.(view_geometry|frame_comparison
 python tests/gui/run-background.py ctest $build -R '^gui\.(playback\.(rotation|reference_images)|interface\.control_window|i18n\.language)$'
 ```
 
-`tests/fixtures/inspection.py` 生成无损像素刻度及带帧号的相邻画面。`gui.playback.rotation` 在四档缩放、四个方向逐一核对中心和四角的单像素刻度。旋转后先等暂停画面的缓冲版本连续稳定 200 ms，最长等 3 秒。每次暂存与调回都要求版本、视图和像素完全相同。报告的 `pixelSources` 与 `pixelRulers` 分别记录等待期间与操作前后的版本。`gui.playback.reference_images` 另在四档缩放下对比 0、1、四分之一、中点、四分之三、倒数第一列和最右边界。每档的 `comparison-*/pixel-differences.json` 单列 PNG、复制输入、屏幕可见区域及前台实际剪贴板（如有）的结果。对照时还检查键盘微调、失焦与中断、窗口切换、渲染恢复及导航晚到结果。计时与 96 轮诊断见[两版对照与新增动作](gui/benchmarks/README.md#两版对照与新增动作)和[资源复查](gui/benchmarks/README.md#固定参考与滑动对照的资源复查)。
+`tests/fixtures/inspection.py` 生成无损像素刻度及带帧号的相邻画面。`gui.playback.rotation` 在四档缩放、四个方向逐一核对中心和四角的单像素刻度。旋转后先等暂停画面的缓冲版本连续稳定 200 ms，最长等 3 秒。每次暂存与调回都要求版本、视图和像素完全相同。报告的 `pixelSources` 与 `pixelRulers` 分别记录等待期间与操作前后的版本。`gui.playback.reference_images` 另在四档缩放下对比 0、1、四分之一、中点、四分之三、倒数第一列和最右边界。每档的 `comparison-*/pixel-differences.json` 单列 PNG、复制输入、屏幕可见区域及前台实际剪贴板（如有）的结果。对照时还检查键盘微调、失焦与中断、窗口切换、渲染恢复及导航晚到结果。计时与 96 轮诊断见[两版对照与新增动作](gui/benchmarks/README.md#两版对照与新增动作)和[资源复查](gui/benchmarks/README.md#固定参考与滑动对比的资源复查)。
 
-逐帧、超时恢复、慢写设置与重启、参考帧和滑动对照使用同一套[执行脚本](gui/playback/run-frame-step.ps1)。每个进程都必须正常退出、至少完成一次断言，并在日志里留下相应的完成标记。遇到空日志或中途退出时，先检查本次的 `probe.log`、`restart.log` 或 `comparison-*.log`。4K 计时模式另核对 30 个样本和最后的正向补读断言。
+逐帧、超时恢复、慢写设置与重启、参考帧和滑动对比使用同一套[执行脚本](gui/playback/run-frame-step.ps1)。每个进程都必须正常退出、至少完成一次断言，并在日志里留下相应的完成标记。遇到空日志或中途退出时，先检查本次的 `probe.log`、`restart.log` 或 `comparison-*.log`。4K 计时模式另核对 30 个样本和最后的正向补读断言。
+
+`gui.interface.control_window` 覆盖导航图焦点与拖动、两处位置的调用和移除、短按预览与长按恢复，以及暂停帧重绘期间的缩略图复用。`gui.i18n.language` 检查四档缩放下的中英文布局、显示方式与快捷键搜索。
 
 `gui.playback.reference_images` 在同一段标记视频中核对固定参考帧、取消框选、提交、撤销和临时全图预览。它比较完整画面 PNG、当前取景 PNG 和传给复制动作的像素，不访问系统剪贴板。`gui.playback.reference_frame` 还会把图像写入系统剪贴板并读回。桌面拒绝访问时，单独记录该项和两个 `gui.interface.clipboard_*` 用例，在具备剪贴板权限的会话中复测。
 

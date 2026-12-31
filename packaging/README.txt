@@ -11,7 +11,7 @@ Getting started
 2. Click Open File or press Ctrl+O to play a local video using the current Windows audio output.
 3. In Zoom and Pan mode, scroll over the video to zoom from 0.1× to 8× and drag to pan at any zoom level. R fits and centers the picture.
 4. In Normal Playback mode, scroll for volume in steps of 5 percentage points and drag to move the window. In both modes, Ctrl+scroll zooms and Ctrl+drag pans. Double-click to play or pause. A single click keeps the playback state.
-5. Over the video, Space plays or pauses, S stops, M mutes, V switches modes and +/− zooms. Ctrl+G jumps to a time. F1 shows current shortcuts and F7 opens the control window.
+5. Over the video, Space plays or pauses, S stops, M mutes, V switches modes and +/− zooms. Ctrl+G jumps to a time. F1 shows current shortcuts and F7 opens the control window. Use Picture to navigate, save two views, preview the full frame or compare frames.
 6. F11 or Enter enters full screen with hidden controls. Move the pointer to the top or bottom edge to reveal them. Maximizing keeps the controls visible. Esc closes one layer at a time.
 7. Opening files replaces the queue. Ctrl+Shift+O or Ctrl+drop over the video appends files. Add Folder scans one folder level. Drop SRT, ASS, SSA or VTT files on a loaded video to add subtitles.
 8. P toggles the playlist. Detach it from the header and press Ctrl+W in the detached window to hide it.
@@ -41,7 +41,7 @@ See LICENSE for the Apache License 2.0 covering zopana's own source code. See no
 2. 点击“打开文件”或按 Ctrl+O 选择一段本地视频。播放器使用 Windows 的当前音频输出设备。
 3. 点击“暂停”。默认的“缩放拖动”模式下，在视频区上滚放大、下滚缩小，范围为 0.1×–8×。任意倍率下都可以按住左键拖动画面。
 4. 在顶栏切到“常规播放”，在视频区上滚一格将音量增加 5 个百分点，按住左键可拖动窗口。两种鼠标模式下均可用 Ctrl+滚轮缩放、Ctrl+左键拖动画面。左键单击保持当前播放状态，双击暂停或继续播放。底栏的进度和音量滑块位于同一行，点击扬声器切换静音。
-5. 视频区 S 停止、Space 重播，M 静音，方向键定位或调音量，V 切换模式，+/− 缩放（含数字小键盘），R 恢复适窗。Ctrl+G 输入跳转时间，F1 查看随当前绑定更新的完整快捷键帮助。
+5. 视频区 S 停止、Space 重播，M 静音，方向键定位或调音量，V 切换模式，+/− 缩放（含数字小键盘），R 恢复适窗。Ctrl+G 输入跳转时间，F1 查看随当前绑定更新的完整快捷键帮助。按 F7 打开控制窗口，在“画面”页定位、保存常看位置、预览全图或逐帧对比。
 6. 右上角的全屏和最大化都会铺满屏幕并盖住任务栏。点击全屏，或按 F11、视频区 Enter（含数字小键盘），会隐藏顶栏和底栏。鼠标移到对应边缘可唤出工具条，移开后立即收起。用键盘唤出的工具条在闲置 2.5 秒后隐藏。最大化时顶栏和底栏持续显示。Esc 一次处理一层，退出全屏时恢复进入前的窗口状态。
 7. 打开支持多选替换列表；Ctrl+Shift+O 添加，视频区 Ctrl+拖放追加，列表区域按插入线放置。添加文件夹后台扫描一层目录，可取消。可向已加载媒体拖入 SRT/ASS/SSA/VTT 字幕。
 8. 按 P 或点击列表按钮切换队列显隐。列表标题区可切换浮动窗口，浮动列表可以单独移动和调整大小，与主窗口共用一个任务栏项目。主窗口最小化和恢复时，已展开的浮动列表随之隐藏和显示。列表中按 Ctrl+W 或点击关闭可收起列表。
