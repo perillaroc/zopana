@@ -541,27 +541,27 @@ Skip outro  %1 – %2</source>
     </message>
     <message>
         <source>View %1 replaced</source>
-        <translation>已覆盖取景 %1</translation>
+        <translation>已替换位置 %1</translation>
     </message>
     <message>
         <source>View %1 saved</source>
-        <translation>已存入取景 %1</translation>
+        <translation>已保存位置 %1</translation>
     </message>
     <message>
         <source>Replace view %1 with the current zoom and position</source>
-        <translation>用当前倍率和位置覆盖取景 %1</translation>
+        <translation>用当前取景替换位置 %1</translation>
     </message>
     <message>
         <source>Save the current zoom and position to view %1</source>
-        <translation>将当前倍率和位置存入取景 %1</translation>
+        <translation>将当前取景保存到位置 %1</translation>
     </message>
     <message>
         <source>Go to view %1 without seeking</source>
-        <translation>转到取景 %1，播放时间不变</translation>
+        <translation>转到位置 %1，播放时间不变</translation>
     </message>
     <message>
         <source>View %1 is empty</source>
-        <translation>取景 %1 尚未存入</translation>
+        <translation>位置 %1 尚未保存</translation>
     </message>
     <message>
         <source>+ Save current view</source>
@@ -843,11 +843,11 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     </message>
     <message>
         <source>Choose Zoom to Selection, then drag on the video. Esc cancels. Undo Selection Zoom restores the previous view.</source>
-        <translation>选择「框选放大」后，在视频区拖出选框。按 Esc 取消，选择「撤销取景」回到框选前。</translation>
+        <translation>选择「框选放大」后，在视频区拖出选框。按 Esc 取消，选择「撤销框选」回到框选前。</translation>
     </message>
     <message>
         <source>Actual Pixels keeps the window size. Pause, pin a frame, then step to another frame and choose Slide to Compare. Drag the divider or focus it and press Left or Right to move one pixel.</source>
-        <translation>「实际像素」保持窗口大小。暂停后固定一帧，逐帧切到另一帧，选择「滑动对照」。可以拖动分隔线，或点选分隔线后按左右键逐像素移动。</translation>
+        <translation>「实际像素」保持窗口大小。暂停后固定一帧，逐帧切到另一帧，选择「滑动对比」。可以拖动分隔线，或点选分隔线后按左右键逐像素移动。</translation>
     </message>
     <message>
         <source>Action</source>
@@ -894,8 +894,12 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
         <translation>否</translation>
     </message>
     <message>
-        <source>In Control Window → Picture, click a detail or drag the box. Use the arrow keys on the map to fine-tune. Save two views and switch between them without seeking.</source>
-        <translation>在「控制窗口 → 画面」点按细节定位或拖动取景框，用方向键微调。可保存两处取景，切换时保持播放时间。</translation>
+        <source>In Control Window → Picture, click a detail or drag the box. Use the arrow keys on the map to fine-tune. Saved views switch positions without seeking.</source>
+        <translation>在「控制窗口 → 画面」点击细节或拖动白框，聚焦小图后用方向键微调。切换「常看位置」不改变播放时间。</translation>
+    </message>
+    <message>
+        <source>Click Preview full frame to stay in the full view. Click again or press Esc to return. Hold for a quick look.</source>
+        <translation>点「预览全图」保持预览，再点一次或按 Esc 返回。按住暂看，松开即回。</translation>
     </message>
 </context>
 <context>
@@ -1436,7 +1440,7 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     </message>
     <message>
         <source>Undo Selection Zoom</source>
-        <translation>撤销取景</translation>
+        <translation>撤销框选</translation>
     </message>
     <message>
         <source>Actual Pixels</source>
@@ -1444,7 +1448,7 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     </message>
     <message>
         <source>Slide to Compare</source>
-        <translation>滑动对照</translation>
+        <translation>滑动对比</translation>
     </message>
     <message>
         <source>Ascending</source>
@@ -1496,7 +1500,7 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     </message>
     <message>
         <source>Pause and drag the divider to compare the pinned and current frames</source>
-        <translation>暂停后拖动分隔线，对照参考帧与当前帧</translation>
+        <translation>暂停后拖动分隔线，对比参考帧与当前帧</translation>
     </message>
     <message>
         <source>Toggle between full opacity and the last translucent setting</source>
@@ -1632,19 +1636,19 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     </message>
     <message>
         <source>Save to View 1</source>
-        <translation>存入取景 1</translation>
+        <translation>保存到位置 1</translation>
     </message>
     <message>
         <source>Go to View 1</source>
-        <translation>转到取景 1</translation>
+        <translation>转到位置 1</translation>
     </message>
     <message>
         <source>Save to View 2</source>
-        <translation>存入取景 2</translation>
+        <translation>保存到位置 2</translation>
     </message>
     <message>
         <source>Go to View 2</source>
-        <translation>转到取景 2</translation>
+        <translation>转到位置 2</translation>
     </message>
 </context>
 <context>
@@ -1980,7 +1984,7 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
     <name>ReferenceOverlay</name>
     <message>
         <source>Comparison divider</source>
-        <translation>对照分隔线</translation>
+        <translation>对比分隔线</translation>
     </message>
     <message>
         <source>Drag or use the arrow keys to move one pixel at a time</source>
@@ -2453,6 +2457,18 @@ File not found</source>
     <message>
         <source>Automatically rotate landscape videos 90° clockwise</source>
         <translation>自动将横向视频顺时针旋转 90°</translation>
+    </message>
+    <message>
+        <source>Saved views</source>
+        <translation>常看位置</translation>
+    </message>
+    <message>
+        <source>Preview full frame</source>
+        <translation>预览全图</translation>
+    </message>
+    <message>
+        <source>Frame comparison</source>
+        <translation>逐帧对比</translation>
     </message>
 </context>
 <context>

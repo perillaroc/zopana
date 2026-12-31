@@ -8,7 +8,9 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QLineEdit>
 #include <QContextMenuEvent>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -36,14 +38,14 @@ struct Command {
     const char *command, *button, *en, *zh;
 };
 constexpr Command views[] = {
-    {Id::SaveView1, "view.save1", "controlSaveView1", "Save to View 1", "存入取景 1"},
-    {Id::RecallView1, "view.recall1", "controlRecallView1", "Go to View 1", "转到取景 1"},
-    {Id::SaveView2, "view.save2", "controlSaveView2", "Save to View 2", "存入取景 2"},
-    {Id::RecallView2, "view.recall2", "controlRecallView2", "Go to View 2", "转到取景 2"}
+    {Id::SaveView1, "view.save1", "controlSaveView1", "Save to View 1", "保存到位置 1"},
+    {Id::RecallView1, "view.recall1", "controlRecallView1", "Go to View 1", "转到位置 1"},
+    {Id::SaveView2, "view.save2", "controlSaveView2", "Save to View 2", "保存到位置 2"},
+    {Id::RecallView2, "view.recall2", "controlRecallView2", "Go to View 2", "转到位置 2"}
 };
 constexpr Command inspection[] = {
     {Id::ActualPixels, "view.actualPixels", "controlActualPixels", "Actual Pixels", "实际像素"},
-    {Id::CompareFrames, "view.compareFrames", "controlCompareFrames", "Slide to Compare", "滑动对照"}
+    {Id::CompareFrames, "view.compareFrames", "controlCompareFrames", "Slide to Compare", "滑动对比"}
 };
 
 void require(bool ok, const char *message)
@@ -197,7 +199,7 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
     press(inspection[1]);
     auto *divider = video.window()->findChild<QWidget *>("comparisonDivider");
     auto *notice = video.window()->findChild<QLabel *>("referenceFrameNotice");
-    require(divider && divider->isVisible() && divider->accessibleName() == text("Comparison divider", "对照分隔线")
+    require(divider && divider->isVisible() && divider->accessibleName() == text("Comparison divider", "对比分隔线")
         && divider->accessibleDescription().contains(text("arrow keys", "左右方向键"))
         && notice && notice->isVisible() && notice->text().contains(text("Left · Reference", "左侧 · 参考帧"))
         && notice->text().contains(text("Right · Current", "右侧 · 当前帧"))
@@ -218,7 +220,7 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     auto *select = ui.actions.get(Id::ZoomToSelection);
     auto *undo = ui.actions.get(Id::UndoSelection);
     require(select->objectName() == "view.zoomToSelection" && undo->objectName() == "view.undoSelection"
-        && select->text() == text("Zoom to Selection", "框选放大") && undo->text() == text("Undo Selection Zoom", "撤销取景"),
+        && select->text() == text("Zoom to Selection", "框选放大") && undo->text() == text("Undo Selection Zoom", "撤销框选"),
         "language changes keep stable selection IDs and translate both actions");
     const auto grab = [&](QWidget &widget, const QString &name) {
         require(widget.grab().save(output.filePath(name + ".png")), "saved screenshot");
@@ -279,10 +281,11 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         require(table && table->item(Id::Open, 0)->text() == text("Open File…", "打开文件…")
                 && table->item(Id::Open, 2)->text() == text("Window", "窗口"), "shortcut help and scope");
         auto *hint = help.findChild<QLabel *>("shortcutsExplanation");
-        require(hint && hint->text().contains(text("Save two views", "两处取景"))
-            && hint->text().contains(text("drag the box", "拖动取景框"))
+        require(hint && hint->text().contains(text("Saved views", "常看位置"))
+            && hint->text().contains(text("drag the box", "拖动白框"))
+            && hint->text().contains(text("Preview full frame", "预览全图"))
             && hint->text().contains(text("Actual Pixels", "实际像素"))
-            && hint->text().contains(text("Slide to Compare", "滑动对照"))
+            && hint->text().contains(text("Slide to Compare", "滑动对比"))
             && hint->height() >= hint->heightForWidth(hint->width())
             && help.screen()->availableGeometry().contains(help.frameGeometry()),
             "F1 fits and explains both saved views and map navigation");
@@ -382,6 +385,26 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
                 for (const auto &command : inspection) checkRow(command);
                 table->scrollToItem(table->item(Id::CompareFrames, 0));
                 grab(dialog, "bindings");
+                auto *filter = settings->findChild<QLineEdit *>("shortcutFilter");
+                const auto search = [&](const QString &term, const QSet<QString> &expected) {
+                    filter->setText(term);
+                    QSet<QString> found;
+                    for (int row = 0; row < table->rowCount(); ++row)
+                        found.insert(table->item(row, 1)->data(Qt::UserRole).toString());
+                    require(found == expected, "the Picture panel label finds its exact shortcut commands");
+                };
+                search(text("Saved views", "常看位置"), {"view.save1", "view.save2", "view.recall1", "view.recall2"});
+                search(text("Preview full frame", "预览全图"), {"view.holdFullView"});
+                search(text("Frame comparison", "逐帧对比"), {"view.pinReferenceFrame", "view.clearReferenceFrame",
+                    "view.toggleReferenceFrame", "view.compareFrames"});
+                filter->clear();
+            }
+            if (i == int(SettingsPage::Framing)) {
+                auto *rotate = settings->findChild<QCheckBox *>("autoRotateLandscapeCheck");
+                require(rotate && rotate->isVisible() && rotate->width() >= rotate->minimumSizeHint().width()
+                    && rotate->text() == text("Automatically rotate landscape videos 90° clockwise", "自动将横向视频顺时针旋转 90°"),
+                    "automatic rotation fits the translated framing settings page");
+                grab(dialog, "framing-settings");
             }
             auto *item = tree->currentItem();
             const auto width = tree->visualItemRect(item).width();

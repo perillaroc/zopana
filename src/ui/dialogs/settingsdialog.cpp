@@ -720,7 +720,30 @@ void SettingsDialog::populate()
         const auto keys = bindings.value(id).toStringList();
         const auto native = displayKeys(keys).join(" / ");
         const auto group = groups.value(id.section('.', 0, 0), tr("Other"));
-        const auto searchable = group + ' ' + id + ' ' + action->text() + ' ' + native + ' ' + keys.join(' ');
+        // Panel labels can differ from the menu command or describe a whole
+        // group of commands. Keep the stable IDs searchable in every language.
+        QString panel;
+        switch (Id(i)) {
+        case Id::SaveView1:
+        case Id::SaveView2:
+        case Id::RecallView1:
+        case Id::RecallView2:
+            panel = tr("Saved views");
+            break;
+        case Id::HoldFullView:
+            panel = tr("Preview full frame");
+            break;
+        case Id::PinReferenceFrame:
+        case Id::ToggleReferenceFrame:
+        case Id::ClearReferenceFrame:
+        case Id::CompareFrames:
+            panel = tr("Frame comparison");
+            break;
+        default:
+            break;
+        }
+        const auto searchable = group + ' ' + id + ' ' + action->text() + ' ' + action->iconText() + ' '
+            + panel + ' ' + native + ' ' + keys.join(' ');
         if (!searchable.contains(query, Qt::CaseInsensitive)) continue;
         const int row = table_->rowCount();
         table_->insertRow(row);

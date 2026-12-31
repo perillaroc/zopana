@@ -800,7 +800,7 @@ private:
         save->click();
         require(go->isEnabled() && go->isVisible() && go->isChecked() && !save->isVisible()
             && go->accessibleName().contains(QStringLiteral("左侧 · 2.00×")) && options->isVisible()
-            && saveSecond->isVisible() && osd->text() == QStringLiteral("已存入取景 1"),
+            && saveSecond->isVisible() && osd->text() == QStringLiteral("已保存位置 1"),
                 "the first save shows a selected location, its menu and a second save button");
         require(!first.isNull() && video_->hasSavedView(Slot::First) && !video_->hasSavedView(Slot::Second),
                 "saving a left crop only fills the first position");
@@ -856,7 +856,7 @@ private:
                 "save both paused crops");
         video_->resetView();
         options->menu()->actions().first()->trigger();
-        require(osd->text() == QStringLiteral("已覆盖取景 1"), "replacement has distinct feedback");
+        require(osd->text() == QStringLiteral("已替换位置 1"), "replacement has distinct feedback");
         action(Id::RecallView2)->trigger();
         require(video_->grabFramebuffer() == second, "replacing one position preserves the other");
         go->click();
