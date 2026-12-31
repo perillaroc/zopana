@@ -34,6 +34,7 @@ Preferences SettingsEdits::merge(const Preferences &current, const Preferences &
     if (introSeconds) result.introSeconds = draft.introSeconds;
     if (outroSeconds) result.outroSeconds = draft.outroSeconds;
     if (userRotationDeg) result.userRotationDeg = draft.userRotationDeg;
+    if (autoRotateLandscape) result.autoRotateLandscape = draft.autoRotateLandscape;
     if (resetViewOnOpen) result.resetViewOnOpen = draft.resetViewOnOpen;
     if (sizePolicy) result.sizePolicy = draft.sizePolicy;
     if (lastVideoScale) result.lastVideoScale = draft.lastVideoScale;

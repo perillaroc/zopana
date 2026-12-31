@@ -23,6 +23,7 @@ void runChecks(const QDir &)
     current.volume = 31;
     current.opacity = current.opacity.withPercent(85);
     current.userRotationDeg = 90;
+    current.autoRotateLandscape = true;
     current.mainGeometry = QRect(50, 50, 800, 600);
     current.lastVideoScale = 1.5;
     SettingsEdits edits;
@@ -36,6 +37,10 @@ void runChecks(const QDir &)
     edits.userRotationDeg = true;
     expected.userRotationDeg = 270;
     check(edits.merge(current, draft) == expected, "explicit rotation edit overrides live rotation");
+
+    edits.autoRotateLandscape = true;
+    expected.autoRotateLandscape = false;
+    check(edits.merge(current, draft) == expected, "automatic rotation changes only when explicitly edited");
 
     edits.resetAll = true;
     expected = Preferences::defaults();

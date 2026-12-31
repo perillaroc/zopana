@@ -356,6 +356,10 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     for (int degrees : {0, 90, 180, 270}) rotation_->addItem(QStringLiteral("%1°").arg(degrees));
     rotation_->setCurrentIndex(draft_.userRotationDeg / 90);
     framingForm->addRow(tr("Extra rotation"), rotation_);
+    autoRotateLandscape_ = new QCheckBox(tr("Automatically rotate landscape videos 90° clockwise"));
+    autoRotateLandscape_->setObjectName("autoRotateLandscapeCheck");
+    autoRotateLandscape_->setChecked(draft_.autoRotateLandscape);
+    framingForm->addRow(autoRotateLandscape_);
     resetViewOnOpen_ = new QCheckBox(tr("Fit the picture to the window when opening a new file"));
     resetViewOnOpen_->setObjectName("resetViewOnOpenCheck");
     resetViewOnOpen_->setChecked(draft_.resetViewOnOpen);
@@ -363,6 +367,10 @@ SettingsDialog::SettingsDialog(const Preferences &preferences, UiLanguage active
     connect(rotation_, &QComboBox::currentIndexChanged, this, [this](int index) {
         draft_.userRotationDeg = index * 90;
         edits_.userRotationDeg = true;
+    });
+    connect(autoRotateLandscape_, &QCheckBox::toggled, this, [this](bool enabled) {
+        draft_.autoRotateLandscape = enabled;
+        edits_.autoRotateLandscape = true;
     });
     connect(resetViewOnOpen_, &QCheckBox::toggled, this, [this](bool enabled) {
         draft_.resetViewOnOpen = enabled;
@@ -626,8 +634,9 @@ void SettingsDialog::resetFields(SettingsPage page, const Preferences &defaults)
         break;
     case SettingsPage::Framing:
         rotation_->setCurrentIndex(defaults.userRotationDeg / 90);
+        autoRotateLandscape_->setChecked(defaults.autoRotateLandscape);
         resetViewOnOpen_->setChecked(defaults.resetViewOnOpen);
-        edits_.userRotationDeg = edits_.resetViewOnOpen = true;
+        edits_.userRotationDeg = edits_.autoRotateLandscape = edits_.resetViewOnOpen = true;
         break;
     case SettingsPage::WindowSize:
         sizePolicy_->setCurrentIndex(int(defaults.sizePolicy));

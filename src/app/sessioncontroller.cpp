@@ -207,6 +207,7 @@ bool SessionController::commitPreferences(Preferences p, bool resetAll)
     applySettings();
     window_.setWindowSizing(preferences_.sizePolicy, preferences_.lastVideoScale);
     player_.setMediaProperty("video-rotate", preferences_.userRotationDeg);
+    player_.setAutoRotateLandscape(preferences_.autoRotateLandscape);
     if (wasRecording != preferences_.recordHistory) playback_.historyPreferenceChanged();
     if (resetAll) {
         applyPlaybackSettings(preferences_);

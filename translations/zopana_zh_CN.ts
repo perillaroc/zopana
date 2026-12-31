@@ -229,10 +229,6 @@ Skip outro  %1 – %2</source>
         <translation>画面居中</translation>
     </message>
     <message>
-        <source>Automatically rotate landscape videos 90° clockwise</source>
-        <translation>自动将横向视频顺时针旋转 90°</translation>
-    </message>
-    <message>
         <source>Current speed %1, click to reset to 1.0×</source>
         <translation>当前倍速 %1，点击恢复 1.0×</translation>
     </message>
@@ -2453,6 +2449,10 @@ File not found</source>
     <message>
         <source>The interface language will change the next time you start zopana.</source>
         <translation>下次启动 zopana 时将切换界面语言。</translation>
+    </message>
+    <message>
+        <source>Automatically rotate landscape videos 90° clockwise</source>
+        <translation>自动将横向视频顺时针旋转 90°</translation>
     </message>
 </context>
 <context>

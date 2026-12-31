@@ -401,13 +401,12 @@ private:
         require(small_->grab().save(output_.filePath("playback-idle.png")), "save the idle playback layout");
         const int playbackHeight = small_->height();
         tabs()->setCurrentIndex(1);
-        auto *rotation = small_->findChild<QCheckBox *>("autoRotateLandscapeCheck");
-        require(!play->isVisible() && !zoom()->isEnabled() && rotation->isVisible() && rotation->isEnabled(),
-                "auto rotation is available on the framing tab before media loads");
+        require(!play->isVisible() && !zoom()->isEnabled() && !small_->findChild<QCheckBox *>("autoRotateLandscapeCheck"),
+                "the picture page leaves automatic rotation to Settings");
         require(until([&] { return small_->height() > playbackHeight; }), "the window fits the taller framing page");
         require(small_->grab().save(output_.filePath("framing-idle.png")), "save the idle framing layout");
         tabs()->setCurrentIndex(0);
-        require(until([&] { return small_->height() == playbackHeight; }) && !rotation->isVisible(),
+        require(until([&] { return small_->height() == playbackHeight; }),
                 "returning to Playback restores its compact height");
         const QPoint original = small_->pos();
         small_->move(original + QPoint(-30, 25));

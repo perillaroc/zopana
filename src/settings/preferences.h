@@ -75,7 +75,7 @@ struct SettingsEdits {
     bool seekSmallSeconds = false, seekMediumSeconds = false, seekLargeSeconds = false;
     bool skipEnabled = false, introEnabled = false, outroEnabled = false;
     bool introSeconds = false, outroSeconds = false;
-    bool userRotationDeg = false, resetViewOnOpen = false;
+    bool userRotationDeg = false, autoRotateLandscape = false, resetViewOnOpen = false;
     bool sizePolicy = false, lastVideoScale = false;
     bool resetAll = false;
 };

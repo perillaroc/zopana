@@ -11,6 +11,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -214,6 +215,22 @@ void ui(const QDir &output, const QString &mediaPath)
     s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
         require(dialog.page() == SettingsPage::Framing && dialog.findChild<QSpinBox *>("seekSmallSpin")->value() == 5,
             "reopening remembers the last page while cancel discards changes");
+        auto *rotate = dialog.findChild<QCheckBox *>("autoRotateLandscapeCheck");
+        require(rotate && rotate->isVisible() && !rotate->isChecked(), "automatic landscape rotation starts off on the framing page");
+        QTest::mouseClick(rotate, Qt::LeftButton, Qt::NoModifier, QPoint(8, rotate->height() / 2));
+        require(rotate->isChecked() && !s.player.autoRotateLandscape(), "toggling rotation updates only the draft");
+    });
+    require(!s.settings.load().autoRotateLandscape && !s.player.autoRotateLandscape(), "cancel leaves automatic rotation unchanged");
+    s.edit([&](SettingsDialog &dialog, QDialogButtonBox &buttons) {
+        auto *rotate = dialog.findChild<QCheckBox *>("autoRotateLandscapeCheck");
+        rotate->setFocus();
+        QTest::keyClick(rotate, Qt::Key_Space);
+        buttons.button(QDialogButtonBox::Apply)->click();
+        require(s.player.autoRotateLandscape() && s.settings.load().autoRotateLandscape, "Apply saves automatic rotation immediately");
+        buttons.button(QDialogButtonBox::RestoreDefaults)->click();
+        require(!rotate->isChecked() && s.player.autoRotateLandscape(), "a page reset stays in the draft until applied");
+        buttons.button(QDialogButtonBox::Apply)->click();
+        require(!s.player.autoRotateLandscape() && !s.settings.load().autoRotateLandscape, "reset restores the automatic rotation default");
         dialog.showPage(SettingsPage::Capture);
         buttons.button(QDialogButtonBox::RestoreDefaults)->click();
     });

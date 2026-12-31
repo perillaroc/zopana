@@ -35,7 +35,6 @@
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QTest>
-#include <QTabWidget>
 #include <QThreadPool>
 #include <QToolButton>
 #include <QTransform>
@@ -266,7 +265,25 @@ private:
 
     QAction *action(PlayerActions::Id id) const { return window_.findChild<PlayerActions *>()->get(id); }
 
-    QCheckBox *autoRotationCheck() const { return window_.findChild<QCheckBox *>("autoRotateLandscapeCheck"); }
+    void setAutomaticRotation(bool enabled)
+    {
+        bool applied = false;
+        QTimer::singleShot(0, &window_, [&, this] {
+            auto *dialog = window_.findChild<SettingsDialog *>("settingsDialog");
+            if (!dialog) return;
+            dialog->showPage(SettingsPage::Framing);
+            auto *check = dialog->findChild<QCheckBox *>("autoRotateLandscapeCheck");
+            if (check && check->isVisible() && check->isEnabled() && check->isChecked() == player_.autoRotateLandscape()) {
+                if (check->isChecked() != enabled) check->click();
+                dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+                applied = !dialog->isVisible();
+            }
+            if (!applied) dialog->reject();
+        });
+        action(PlayerActions::Settings)->trigger();
+        require(applied && player_.autoRotateLandscape() == enabled && settings_.load().autoRotateLandscape == enabled,
+            "the framing settings page applies and saves automatic rotation");
+    }
 
     void key(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
     {
@@ -374,11 +391,7 @@ private:
     void autoRotation(const Sample &landscape, const Sample &metadataPortrait, const Sample &square)
     {
         open(landscape);
-        action(PlayerActions::ControlWindowToggle)->setChecked(true);
-        window_.findChild<QTabWidget *>("controlTabs")->setCurrentIndex(1);
-        auto *check = autoRotationCheck();
-        require(check && check->isVisible() && check->isEnabled() && !check->isChecked(),
-            "framing controls expose an unchecked auto rotation switch");
+        require(!player_.autoRotateLandscape(), "automatic rotation starts disabled");
 
         const auto shows = [this](const Sample &sample, int angle, bool paused = true) {
             QSize size = sample.unrotated;
@@ -390,12 +403,11 @@ private:
             });
         };
         const auto generation = player_.generation();
-        QTest::mouseClick(check, Qt::LeftButton, Qt::NoModifier, QPoint(20, check->height() / 2));
+        setAutomaticRotation(true);
         require(shows(landscape, 90) && player_.generation() == generation, "enabling auto rotation turns the current landscape video clockwise");
-        QTest::keyClick(check, Qt::Key_Space);
+        setAutomaticRotation(false);
         require(shows(landscape, 0) && player_.generation() == generation, "disabling auto rotation restores the current orientation");
-        check->click();
-        action(PlayerActions::ControlWindowToggle)->setChecked(false);
+        setAutomaticRotation(true);
 
         action(PlayerActions::RotateNext)->trigger();
         require(shows(landscape, 180) && player_.userVideoRotation() == 90, "manual rotation adds to the automatic angle");
@@ -425,7 +437,7 @@ private:
         openAndCheck(landscape, 90, false);
         require(until([&] { return player_.position() > .1; }), "the rotated landscape video begins playing");
         player_.setPaused(true);
-        check->click();
+        setAutomaticRotation(false);
         require(shows(landscape, 0), "auto rotation can be turned off after changing files");
     }
 
@@ -1287,7 +1299,7 @@ private:
         require(video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5,.5) && player_.videoRotation() == 270,
             "100 percent resets framing and retains the current rotation");
         video_->restoreView(2, {.31,.64});
-        autoRotationCheck()->setChecked(true);
+        setAutomaticRotation(true);
         require(until([&] { return player_.videoTransformReady() && player_.videoRotation() == 0; }),
             "auto rotation combines with the manual angle before saving");
         session_.clearHistory();
@@ -1302,7 +1314,7 @@ public:
     void readPreferences()
     {
         const auto p = session_.preferences();
-        require(player_.path().isEmpty() && !p.recordHistory && p.autoRotateLandscape && autoRotationCheck()->isChecked() && p.userRotationDeg == 270
+        require(player_.path().isEmpty() && !p.recordHistory && p.autoRotateLandscape && player_.autoRotateLandscape() && p.userRotationDeg == 270
             && window_.sizePolicy() == WindowSizePolicy::VideoScale && window_.lastVideoScale() == 1.5,
             "a fresh process restores preferences and starts without a media item");
         player_.openFile(fixtures_.filePath("sar-90.mp4"),42);
@@ -1330,6 +1342,10 @@ public:
             auto *dialog = window_.findChild<SettingsDialog *>("settingsDialog");
             if (!dialog) return;
             dialog->showPage(SettingsPage::Framing);
+            if (!dialog->findChild<QCheckBox *>("autoRotateLandscapeCheck")->isChecked()) {
+                dialog->reject();
+                return;
+            }
             dialog->findChild<QComboBox *>("videoRotationCombo")->setCurrentIndex(1);
             dialog->findChild<QCheckBox *>("resetViewOnOpenCheck")->setChecked(true);
             dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();

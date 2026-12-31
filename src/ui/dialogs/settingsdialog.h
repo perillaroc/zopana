@@ -51,7 +51,7 @@ private:
     QCheckBox *skipEnabled_, *introEnabled_, *outroEnabled_;
     QSpinBox *introSeconds_, *outroSeconds_;
     QComboBox *rotation_, *sizePolicy_, *videoScale_;
-    QCheckBox *resetViewOnOpen_;
+    QCheckBox *autoRotateLandscape_, *resetViewOnOpen_;
     QTableWidget *table_;
     QKeySequenceEdit *first_,*second_;
     QPushButton *setBinding_, *clearBinding_, *restoreBinding_;
