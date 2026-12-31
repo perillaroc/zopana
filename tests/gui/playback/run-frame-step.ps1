@@ -35,6 +35,12 @@ function New-Fixture {
     if ($LASTEXITCODE) { throw "FFmpeg failed to generate $($args[-1])" }
 }
 
+function Get-AudioPacketCount([string]$Path) {
+    $count = & ffprobe -v error -select_streams a:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 $Path
+    if ($LASTEXITCODE -or !$count -or $count -notmatch '^[1-9][0-9]*$') { throw "Cannot count audio packets in $Path" }
+    return [int]$count
+}
+
 function Get-CompletedProbeChecks([string]$Path, [string]$Completion, [int]$Code) {
     $lines = @(Get-Content -LiteralPath $Path -Encoding utf8)
     $count = @($lines -cmatch '^PASS ').Count
@@ -52,8 +58,14 @@ New-Fixture @testsrc @encode "$runPath/cfr.mkv"
 New-Fixture @testsrc -vf "select='lt(t,3)+between(t,3,6)*not(mod(n,5))+gt(t,6)*not(mod(n,2))'" -fps_mode vfr @encode "$runPath/vfr.mkv"
 $marker = "drawbox=x=312:y=160:w=16:h=12:c=lime:t=fill:enable='eq(n,25)',drawbox=x=300:y=180:w=16:h=12:c=blue:t=fill:enable='eq(n,26)'"
 New-Fixture -f lavfi -i 'color=c=0x202020:s=640x360:r=25:d=3' -vf $marker @encode "$runPath/marker.mkv"
-New-Fixture -i "$fixtures/audio.m4a" -i "$fixtures/grid.png" -map '0:a' -map '1:v' '-c:a' copy '-c:v' mjpeg `
-    '-frames:v' 1 '-disposition:v:0' attached_pic "$runPath/audio-cover.m4a"
+# The single PNG already supplies exactly one cover. A video frame limit can
+# end the mux before FFmpeg has copied the entire audio stream.
+$audio = "$fixtures/audio.m4a"
+$cover = "$runPath/audio-cover.m4a"
+New-Fixture -i $audio -i "$fixtures/grid.png" -map '0:a' -map '1:v' '-c:a' copy '-c:v' mjpeg '-disposition:v:0' attached_pic $cover
+if ((Get-AudioPacketCount $cover) -ne (Get-AudioPacketCount $audio)) {
+    throw "Attaching the cover changed the audio packet count in $cover"
+}
 
 $media = [ordered]@{ cfr = "$runPath/cfr.mkv"; vfr = "$runPath/vfr.mkv"; '4k' = "$fixtures/motion-4k.mp4" }
 if ($StudyMedia) { $media['4k'] = (Resolve-Path -LiteralPath $StudyMedia).Path }
