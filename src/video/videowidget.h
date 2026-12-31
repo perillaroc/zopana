@@ -80,6 +80,7 @@ public:
     bool gestureActive() const { return dragTarget_ != DragTarget::None; }
     bool panningPicture() const { return dragTarget_ == DragTarget::Picture; }
     quint64 bufferRevision() const { return bufferRevision_; }
+    QSize allocatedBufferSize() const;
     QSize renderedBufferSize() const;
     QImage navigationImage();
     bool canCapture() const { return renderer_ && hasFrame_ && view_.valid(); }

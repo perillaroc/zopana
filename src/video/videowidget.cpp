@@ -761,9 +761,14 @@ void VideoWidget::paintGL()
     gl->glViewport(0, 0, pixels.width(), pixels.height());
 }
 
+QSize VideoWidget::allocatedBufferSize() const
+{
+    return videoBuffer_ ? videoBuffer_->size() : QSize{};
+}
+
 QSize VideoWidget::renderedBufferSize() const
 {
-    return videoBuffer_ && bufferHasFrame_ ? videoBuffer_->size() : QSize{};
+    return bufferHasFrame_ ? allocatedBufferSize() : QSize{};
 }
 
 QImage VideoWidget::navigationImage()

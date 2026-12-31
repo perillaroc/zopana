@@ -49,6 +49,15 @@
 class VideoBufferProbe
 {
 public:
+    static void publishDuringRedraw(VideoWidget &video, NavigationProbe &probe)
+    {
+        // Match the interval between an mpv update event and the next paint.
+        const bool ready = video.bufferHasFrame_;
+        video.bufferHasFrame_ = false;
+        probe.release();
+        video.bufferHasFrame_ = ready;
+    }
+
     static QSize replace(VideoWidget &video, bool failAll)
     {
         video.makeCurrent();
@@ -900,16 +909,16 @@ private:
         tabs()->setCurrentIndex(0);
         const auto before = probe.reads();
         const auto published = probe.published();
+        probe.delayNext();
         require(!probe.pending() && pad->preview().isNull() && probe.players() == 1,
                 "the playback page has no pending navigation work or retained image");
         tabs()->setCurrentIndex(1);
         require(until([&] { return pad->height() >= 112 && !pad->mapPicture().isEmpty(); })
             && pad->mapOutline().isEmpty(), "the map shows the fitted whole picture");
-        const bool ready = until([&] { return !pad->preview().isNull(); });
-        if (!ready || probe.reads() != before + 1 || probe.published() != published + 1)
-            std::fprintf(stderr, "Unexpected navigation counters: %s\n", QJsonDocument(probe.counters()).toJson(QJsonDocument::Compact).constData());
-        require(ready && probe.reads() == before + 1 && probe.published() == published + 1,
-                "the first paused map reads one downscaled image");
+        require(until([&] { return probe.delayed(); }), "hold the first readback for an interleaved redraw");
+        VideoBufferProbe::publishDuringRedraw(*video_, probe);
+        require(!pad->preview().isNull() && !probe.pending() && probe.reads() == before + 1 && probe.published() == published + 1,
+                "a same-frame redraw between readback and publish keeps the first paused thumbnail");
         const auto picture = pad->mapPicture();
         const auto corner = picture.topLeft().toPoint() - QPoint(2, 2);
         const auto target = (picture.topLeft() + QPointF(.8 * picture.width(), .5 * picture.height())).toPoint();
