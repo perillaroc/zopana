@@ -65,6 +65,7 @@ public:
     void endFullViewPreview(FullViewInput input);
     void cancelFullViewPreview();
     bool fullViewPreviewActive() const { return fullViewPreview_.has_value(); }
+    double previewReturnScale() const { return fullViewPreview_ ? fullViewPreview_->saved.scale : zoomScale(); }
     bool fullViewPreviewActive(FullViewInput input) const;
     QRectF fullViewOutline() const;
     Framing framing() const;

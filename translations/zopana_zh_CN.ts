@@ -260,6 +260,22 @@ Skip outro  %1 – %2</source>
         <source>Fit</source>
         <translation>适窗</translation>
     </message>
+    <message>
+        <source>Preview full frame</source>
+        <translation>预览全图</translation>
+    </message>
+    <message>
+        <source>Return to view</source>
+        <translation>返回原位</translation>
+    </message>
+    <message>
+        <source>Click or press Esc to return to the previous view.</source>
+        <translation>点击或按 Esc 回到原来的位置和倍率。</translation>
+    </message>
+    <message>
+        <source>Click to preview the full frame, or hold for a quick look. Hold Space when focused.</source>
+        <translation>点击保持全图预览，按住暂看，松开返回。聚焦后也可按住空格键。</translation>
+    </message>
 </context>
 <context>
     <name>HistoryStore</name>
@@ -2536,6 +2552,10 @@ Playback starts from the beginning after 8 seconds.</source>
     <message>
         <source>Saved: %1</source>
         <translation>已保存：%1</translation>
+    </message>
+    <message>
+        <source>Return to view · %1×</source>
+        <translation>返回原位置 · %1×</translation>
     </message>
 </context>
 <context>

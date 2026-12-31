@@ -105,6 +105,12 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     });
     connect(video_, &VideoWidget::viewChanged, this, [this] {
         if (zoomHidePending_) dismissOsd("zoom");
+        if (video_->fullViewPreviewActive()) {
+            showOsd("preview", tr("Return to view · %1×").arg(video_->previewReturnScale(), 0, 'f', 2));
+            osdTimer_.stop();
+        } else {
+            dismissOsd("preview");
+        }
     });
     captureFolder_ = new QToolButton(this); captureFolder_->setObjectName("captureFolderButton");
     captureFolder_->setMinimumSize(100,32); captureFolder_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); captureFolder_->hide();

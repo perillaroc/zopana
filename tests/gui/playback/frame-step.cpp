@@ -1132,6 +1132,7 @@ struct Probe
         checkOutputs(fit, "full-preview", "1.040");
         check(outline->isVisible() && capture(Id::CaptureSource) == liveSource && video->fullViewPreviewActive(),
             "the preview outline is absent from both kinds of PNG");
+        QTest::qWait(360);
         QTest::mouseRelease(hold, Qt::LeftButton);
         check(!visible() && toggle->isEnabled() && video->zoomScale() == 8,
             "releasing hold to fit restores the crop and keeps the reference");

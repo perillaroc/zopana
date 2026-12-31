@@ -335,7 +335,26 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     centerButton_ = iconButton("controlCenter", "crosshair", tr("Center Picture"));
     centerButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     centerButton_->setText(tr("Center"));
-    fullViewButton_ = actionButton(actions, Id::HoldFullView, "controlFullView", Qt::ToolButtonTextOnly);
+    fullViewButton_ = toolButton("controlFullView");
+    auto *preview = actions.get(Id::HoldFullView);
+    PlayerActions::bindButton(*fullViewButton_, preview);
+    const auto previewLabel = [this] {
+        const bool active = video_.fullViewPreviewActive(VideoWidget::FullViewInput::ControlMouse);
+        const auto text = active ? tr("Return to view") : tr("Preview full frame");
+        const auto tip = active ? tr("Click or press Esc to return to the previous view.")
+            : tr("Click to preview the full frame, or hold for a quick look. Hold Space when focused.");
+        if (fullViewButton_->text() == text && fullViewButton_->toolTip() == tip) return;
+        fullViewButton_->setText(text);
+        fullViewButton_->setAccessibleName(text);
+        fullViewButton_->setToolTip(tip);
+        fullViewButton_->setAccessibleDescription(tip);
+    };
+    connect(preview, &QAction::changed, this, previewLabel);
+    connect(&video_, &VideoWidget::viewChanged, this, previewLabel);
+    previewLabel();
+    const auto metrics = fullViewButton_->fontMetrics();
+    fullViewButton_->setMinimumWidth(16 + qMax(metrics.horizontalAdvance(tr("Preview full frame")),
+                                                metrics.horizontalAdvance(tr("Return to view"))));
     fullViewButton_->installEventFilter(this);
     for (auto *button : {select, undo, centerButton_, fullViewButton_}) {
         button->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
@@ -493,7 +512,9 @@ void ControlWindow::updateView()
     centerButton_->setEnabled(canFrame);
     panPad_->setEnabled(canFrame);
     fullViewButton_->defaultAction()->setEnabled(canFrame);
-    fullViewButton_->setDown(video_.fullViewPreviewActive(Input::ControlMouse) || video_.fullViewPreviewActive(Input::ControlKey));
+    const bool mousePreview = video_.fullViewPreviewActive(Input::ControlMouse);
+    if (!mousePreview) previewPress_.invalidate();
+    fullViewButton_->setDown(mousePreview || video_.fullViewPreviewActive(Input::ControlKey));
     const QSignalBlocker blocker(zoom_);
     zoom_->setValue(qRound(video_.zoomScale() * 100));
     zoomValue_->setText(viewReady_ ? QStringLiteral("%1×").arg(video_.zoomScale(), 0, 'f', 2) : QStringLiteral("—"));
@@ -514,23 +535,41 @@ bool ControlWindow::handleFullViewButton(QEvent *event)
     case QEvent::MouseButtonRelease:
         if (static_cast<QMouseEvent *>(event)->button() != Qt::LeftButton) return false;
         if (event->type() == QEvent::MouseButtonRelease) {
+            // A short click leaves the original return point in VideoWidget.
+            // Ignore a release delivered after cancellation or a second click.
+            if (!previewPress_.isValid()) return true;
+            const bool held = previewPress_.elapsed() >= 340;
+            previewPress_.invalidate();
+            if (held) video_.endFullViewPreview(Input::ControlMouse);
+        } else if (video_.fullViewPreviewActive(Input::ControlMouse)) {
             video_.endFullViewPreview(Input::ControlMouse);
         } else if (fullViewButton_->isEnabled()) {
             fullViewButton_->setFocus(Qt::MouseFocusReason);
-            video_.beginFullViewPreview(Input::ControlMouse);
+            previewPress_.start();
+            if (!video_.beginFullViewPreview(Input::ControlMouse)) previewPress_.invalidate();
         }
         return true;
+    case QEvent::ShortcutOverride:
     case QEvent::KeyPress:
     case QEvent::KeyRelease: {
         const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->key() == Qt::Key_Escape && video_.fullViewPreviewActive()) {
+            event->accept();
+            if (event->type() == QEvent::KeyPress) video_.cancelFullViewPreview();
+            return true;
+        }
         if (key->key() != Qt::Key_Space) return false;
+        if (event->type() == QEvent::ShortcutOverride) {
+            event->accept();
+            return true;
+        }
         if (key->isAutoRepeat()) return true;
         if (event->type() == QEvent::KeyRelease) video_.endFullViewPreview(Input::ControlKey);
         else if (fullViewButton_->isEnabled()) video_.beginFullViewPreview(Input::ControlKey);
         return true;
     }
     case QEvent::UngrabMouse:
-        video_.endFullViewPreview(Input::ControlMouse);
+        if (previewPress_.isValid()) video_.endFullViewPreview(Input::ControlMouse);
         break;
     case QEvent::FocusOut:
     case QEvent::Hide:

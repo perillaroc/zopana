@@ -1546,6 +1546,40 @@ private:
         action(Id::PinReferenceFrame)->trigger();
         auto *reference = action(Id::ToggleReferenceFrame);
         require(reference->isEnabled(), "the paused crop can be compared before a hold");
+        require(hold->text() == QStringLiteral("预览全图") && hold->toolTip().contains(QStringLiteral("按住")),
+                "the full-frame button explains click and hold");
+        const auto *osd = window_.findChild<QLabel *>("playerOsd");
+        const auto preview = [&] {
+            QTest::mouseClick(hold, Qt::LeftButton);
+            require(fitted() && video_->fullViewPreviewActive() && hold->isDown()
+                && hold->text() == QStringLiteral("返回原位") && osd->isVisible()
+                && osd->text() == QStringLiteral("返回原位置 · 8.00×") && samePausedFrame(),
+                "a short click keeps the preview with a clear return action and the original scale");
+        };
+        QSignalSpy changes(video_, &VideoWidget::viewChanged);
+        preview();
+        QTest::mouseClick(hold, Qt::LeftButton);
+        require(changes.size() == 2 && unchanged() && !hold->isDown() && hold->text() == QStringLiteral("预览全图")
+            && video_->grabFramebuffer() == before, "a second click returns exactly once to the paused pixels");
+        preview();
+        QTest::keyClick(hold, Qt::Key_Escape);
+        require(unchanged() && !video_->fullViewPreviewActive(), "Escape returns from a latched preview");
+        preview();
+        tabs()->setCurrentIndex(0);
+        require(unchanged() && !video_->fullViewPreviewActive(), "changing pages returns from a latched preview");
+        tabs()->setCurrentIndex(1);
+        preview();
+        button("controlCenter")->setFocus();
+        require(unchanged() && !video_->fullViewPreviewActive(), "moving keyboard focus dismisses the latched preview");
+        QTest::mousePress(hold, Qt::LeftButton);
+        QEvent lost(QEvent::UngrabMouse);
+        QApplication::sendEvent(hold, &lost);
+        QTest::mouseRelease(hold, Qt::LeftButton);
+        require(unchanged() && !video_->fullViewPreviewActive(), "lost capture and late release cannot latch a preview");
+        preview();
+        QTest::mouseDClick(hold, Qt::LeftButton);
+        QTest::mouseRelease(hold, Qt::LeftButton);
+        require(unchanged() && !video_->fullViewPreviewActive(), "the second press of a double click returns only once");
         QTest::mousePress(hold, Qt::LeftButton);
         const auto full = video_->grabFramebuffer();
         require(fitted() && hold->isDown() && zoom()->value() == 100 && markerVisible(full, 1, {.5, .5})
@@ -1557,13 +1591,13 @@ private:
             "the full-view outline sits above the video and lets input through");
         const auto composed = video_->parentWidget()->grab(video_->geometry());
         require(composed.save(output_.filePath("full-view-outline.png")), "save the displayed outline");
-        const auto *osd = window_.findChild<QLabel *>("playerOsd");
         require(!reference->isEnabled() && (!osd->isVisible() || osd->property("kind") != "zoom")
             && near(bounds.width() * 8, video_->width(), .001) && near(bounds.height() * 8, video_->height(), .001),
             "the full view identifies the 8x viewport and hides stale zoom feedback");
         require(before.save(output_.filePath("before-hold.png")) && full.save(output_.filePath("during-hold.png"))
             && small_->grab().save(output_.filePath("hold-control.png")), "save the rotated crop, full picture and held control");
         dragMove(hold, {-8, -8});
+        QTest::qWait(360);
         require(fitted(), "pointer motion outside the button keeps the preview until release");
         QTest::mouseRelease(hold, Qt::LeftButton);
         const auto restored = video_->grabFramebuffer();

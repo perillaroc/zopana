@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
@@ -57,6 +58,7 @@ private:
     QWidget *framingPage_, *framingControls_;
     QToolButton *fullViewButton_;
     QToolButton *centerButton_;
+    QElapsedTimer previewPress_;
     QTimer noticeTimer_;
     bool placed_ = false, viewReady_ = false;
 };

@@ -305,6 +305,8 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         && choose->isVisible() && !back->isVisible() && hold->isVisible()
         && choose->geometry().bottom() < hold->geometry().top()
         && choose->text() == text("Zoom to area", "框选放大")
+        && hold->text() == text("Preview full frame", "预览全图") && hold->accessibleName() == hold->text()
+        && hold->accessibleDescription().contains(text("hold", "按住"))
         && hold->width() >= hold->fontMetrics().horizontalAdvance(hold->text()), "F7 framing tools fit and have translated names");
     grab(*controls, "framing");
     controls->close();
