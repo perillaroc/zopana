@@ -188,19 +188,17 @@ public:
         auto *captures = window_.findChild<CaptureService *>();
         auto *clipboard = QApplication::clipboard();
         auto *copy = action(Id::CopyViewport);
-        auto *copyButton = button("controlCopyViewport");
         auto *picture = window_.findChild<QMenu *>("captureMenu");
         const QString sentinel = "zopana clipboard regression";
         showSmall();
         tabs()->setCurrentIndex(1);
-        require(picture->actions().contains(copy) && copyButton->defaultAction() == copy
-            && copy->shortcuts().isEmpty(), "the Picture menu and framing tab share Copy Current View");
+        require(picture->actions().contains(copy) && !button("controlCopyViewport")
+            && copy->shortcuts().isEmpty(), "Copy Current View stays in Screenshots and Copy without a duplicate F7 entry");
         clipboard->setText(sentinel);
         require(clipboard->text() == sentinel, "system clipboard accepts test text before any copy action");
         const auto requireUnavailable = [&](const char *message) {
             copy->trigger();
-            copyButton->click();
-            require(!copy->isEnabled() && !copyButton->isEnabled() && captures->viewportImage().isNull()
+            require(!copy->isEnabled() && captures->viewportImage().isNull()
                 && clipboard->text() == sentinel, message);
         };
         requireUnavailable("an empty player leaves the clipboard untouched");
@@ -226,8 +224,8 @@ public:
             player_.openFile(fixtures_.filePath(file), id);
             player_.setInitialPaused(true);
             require(until([&] { return player_.itemId() == id && player_.paused()
-                && player_.canSeek() && copy->isEnabled() && copyButton->isEnabled(); }),
-                "a paused video enables both copy entries after its first frame");
+                && player_.canSeek() && copy->isEnabled(); }),
+                "a paused video enables copy after its first frame");
         };
         if (cropped) {
             player_.openFile(fixtures_.filePath("audio.m4a"));
@@ -297,15 +295,10 @@ public:
         captures->setDirectory(directory);
         QSignalSpy saved(captures, &CaptureService::saved);
         QSignalSpy failed(captures, &CaptureService::failed);
-        if (cropped) {
-            activate(small_);
-            QTest::mouseClick(copyButton, Qt::LeftButton);
-        } else {
-            activate(&window_);
-            picture->popup(window_.mapToGlobal(QPoint(20, 30)));
-            require(picture->isVisible(), "open the Picture menu");
-            QTest::mouseClick(picture, Qt::LeftButton, Qt::NoModifier, picture->actionGeometry(copy).center());
-        }
+        activate(&window_);
+        picture->popup(window_.mapToGlobal(QPoint(20, 30)));
+        require(picture->isVisible(), "open Screenshots and Copy");
+        QTest::mouseClick(picture, Qt::LeftButton, Qt::NoModifier, picture->actionGeometry(copy).center());
         auto *osd = window_.findChild<QLabel *>("playerOsd");
         const auto copied = clipboard->image().convertToFormat(QImage::Format_RGB32);
         require(copied == expected && osd->text() == QStringLiteral("已复制当前取景"),

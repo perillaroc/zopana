@@ -2646,10 +2646,6 @@ Playback starts from the beginning after 8 seconds.</source>
         <translation>下一帧</translation>
     </message>
     <message>
-        <source>Copy view</source>
-        <translation>复制当前取景</translation>
-    </message>
-    <message>
         <source>Pinned frame</source>
         <translation>已固定的参考帧</translation>
     </message>

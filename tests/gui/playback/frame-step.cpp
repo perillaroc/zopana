@@ -1086,7 +1086,7 @@ struct Probe
             if (video->selectingZoom() || video->fullViewPreviewActive())
                 actions->get(Id::CopyViewport)->trigger();
             else
-                QTest::mouseClick(control->findChild<QToolButton *>("controlCopyViewport"), Qt::LeftButton);
+                clickMenuAction("captureMenu", actions->get(Id::CopyViewport));
             const auto clipboard = rgb(QApplication::clipboard()->image());
             if (clipboard.isNull()) clipboardFailures << name + " (no image)";
             else {

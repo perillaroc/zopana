@@ -68,9 +68,6 @@ FrameControls::FrameControls(Player &player, PlayerActions &actions, CaptureServ
     header->addWidget(title, 1);
     header->addWidget(command(actions.get(Id::FrameBackward), "controlReferenceFrameBackward", tr("Previous")));
     header->addWidget(command(actions.get(Id::FrameForward), "controlReferenceFrameForward", tr("Next")));
-    auto *copy = command(actions.get(Id::CopyViewport), "controlCopyViewport", tr("Copy view"));
-    copy->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    header->addWidget(copy);
 
     auto *row = new QHBoxLayout;
     row->setSpacing(6);
