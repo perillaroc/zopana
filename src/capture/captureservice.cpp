@@ -113,7 +113,7 @@ bool CaptureService::canPinReference() const
 
 const CaptureService::ViewportFrame *CaptureService::shownReference() const
 {
-    return display_ == Display::Current ? nullptr : &reference_->frame;
+    return display_ == Display::Current ? nullptr : pinnedReference();
 }
 
 bool CaptureService::canCompare() const

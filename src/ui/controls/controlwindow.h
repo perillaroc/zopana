@@ -34,7 +34,7 @@ protected:
 
 private:
     QWidget *createPlaybackPage(PlayerActions &actions, QMenu &chapters);
-    QWidget *createFramingPage(PlayerActions &actions);
+    QWidget *createFramingPage(PlayerActions &actions, CaptureService &captures);
     QToolButton *iconButton(const char *name, const char *icon, const QString &description);
     void syncVisibility(bool activate = false);
     void ensureOnScreen();

@@ -951,10 +951,16 @@ struct Probe
         auto *pinButton = control->findChild<QToolButton *>("controlPinReferenceFrame");
         auto *toggleButton = control->findChild<QToolButton *>("controlToggleReferenceFrame");
         auto *clearButton = control->findChild<QToolButton *>("controlClearReferenceFrame");
+        auto *current = control->findChild<QToolButton *>("controlCurrentFrame");
+        auto *split = control->findChild<QToolButton *>("controlCompareFrames");
+        auto *stamp = control->findChild<QLabel *>("controlPinnedTime");
+        auto *thumbnail = control->findChild<QLabel *>("controlPinnedThumbnail");
+        check(current && split && stamp && thumbnail, "the picture page has a reference summary and three display modes");
         const auto visible = [&] { return layer->isVisible() && notice->isVisible(); };
         const auto noReference = [&] {
             return !captures->hasReference() && !toggle->isEnabled() && !clear->isEnabled()
-                && !visible() && layer->pixmap().isNull();
+                && !visible() && layer->pixmap().isNull() && thumbnail->pixmap().isNull() && stamp->text().isEmpty()
+                && !current->isVisible() && !toggleButton->isVisible() && !clearButton->isVisible() && !split->isVisible();
         };
         check(!pin->isEnabled() && noReference(), "reference operations are disabled without video");
         check(pinButton->defaultAction() == pin && toggleButton->defaultAction() == toggle
@@ -962,8 +968,8 @@ struct Probe
             && picture->actions().contains(toggle) && picture->actions().contains(clear),
             "the Picture menu and framing tab share all three reference actions");
         for (auto *button : {pinButton, toggleButton, clearButton})
-            check(button->toolButtonStyle() == Qt::ToolButtonIconOnly && !button->icon().isNull()
-                && !button->accessibleName().isEmpty(), "the reference controls use labeled icons");
+            check(button->toolButtonStyle() != Qt::ToolButtonIconOnly && !button->text().isEmpty()
+                && button->accessibleName() == button->text(), "the reference controls expose their visible labels");
 
         openVideo(evidence.filePath("marker.mkv"));
         actions->get(Id::RotateNext)->trigger();
@@ -1009,25 +1015,37 @@ struct Probe
                 greenMarker(green).top(), greenMarker(withMap).left(), greenMarker(withMap).top());
         }
         check(withMap == green, "the navigator does not appear in the viewport");
+        check(noReference() && pinButton->isVisible() && !captures->pinnedReference(),
+            "before pinning, reference management and display modes are hidden");
         QTest::mouseClick(pinButton, Qt::LeftButton);
-        check(toggleButton->isEnabled() && clearButton->isEnabled() && !visible(),
-            "pinning from the framing tab leaves the current view visible");
+        check(toggleButton->isEnabled() && clearButton->isEnabled() && !visible() && current->isChecked()
+            && !toggleButton->isChecked() && !split->isChecked() && stamp->text() == "00:00:01.000"
+            && thumbnail->isVisible() && !thumbnail->pixmap().isNull() && !captures->shownReference()
+            && captures->pinnedReference() && rgb(captures->pinnedReference()->image) == green,
+            "pinning keeps live video visible with a time and thumbnail from the pinned frame");
+        const auto thumbnailKey = thumbnail->pixmap().cacheKey();
+        QTest::mouseClick(current, Qt::LeftButton);
+        check(current->isChecked() && !visible(), "clicking Current again does not change modes");
 
         activate(main);
         const auto playback = player.playbackIdentity();
         const auto beforeToggle = requests.size();
         clickMenuAction("referenceFrameMenu", toggle);
         check(visible() && notice->text().contains("00:00:01.000")
-            && toggleButton->isChecked() && toggleButton->accessibleName() == QStringLiteral("返回当前画面")
+            && toggleButton->isChecked() && !current->isChecked() && toggleButton->accessibleName() == QStringLiteral("参考帧")
             && rgb(layer->grab().toImage()) == green, "the Picture menu shows the exact reference pixels with a separate time label");
         check(pad->preview().isNull() && !pad->mapOutline().isEmpty(),
             "showing a reference hides the live thumbnail but retains the geometry");
+        QTest::mouseClick(toggleButton, Qt::LeftButton);
+        check(visible() && toggleButton->isChecked() && thumbnail->pixmap().cacheKey() == thumbnailKey,
+            "a second click on Reference keeps the pinned pixels and the same thumbnail");
         check(playback == player.playbackIdentity() && player.paused() && near(player.position(), 1)
             && player.canUndoSeek() && requests.size() == beforeToggle, "toggling the reference queues no playback operation");
 
         activate(*control);
         QTest::mouseClick(control->findChild<QToolButton *>("controlReferenceFrameForward"), Qt::LeftButton);
-        check(!visible() && !toggleButton->isChecked() && toggle->isEnabled(),
+        check(!visible() && !toggleButton->isChecked() && toggle->isEnabled() && current->isChecked()
+            && stamp->text() == "00:00:01.000" && thumbnail->pixmap().cacheKey() == thumbnailKey,
             "the framing-tab forward step returns to live and retains the reference");
         at(1.04, "forward step reaches the blue-marker frame");
         const auto blue = viewport();
@@ -1073,6 +1091,9 @@ struct Probe
         QTest::mouseClick(toggleButton, Qt::LeftButton);
         check(visible() && viewport() == green && near(player.position(), 1.04) && player.paused(),
             "the pinned green view can be compared against the blue frame without moving playback");
+        QTest::mouseClick(current, Qt::LeftButton);
+        check(!visible() && current->isChecked() && viewport() == blue, "Current returns to blue without discarding green");
+        QTest::mouseClick(toggleButton, Qt::LeftButton);
         main.findChild<VideoSurface *>()->dismissOsd();
         check(main.grab().save(evidence.filePath("reference-window.png"))
             && control->grab().save(evidence.filePath("reference-controls.png")), "retain the reference display and controls");
@@ -1122,8 +1143,9 @@ struct Probe
             "an unavailable live capture leaves the shown reference in place");
         video->setVideoTransform(player.videoTransformVersion());
         check(until([&] { return video->canCaptureTransform(player.videoTransformVersion()); }), "live output becomes available for replacement");
-        pin->trigger();
-        check(visible() && viewport() == blue && notice->text().contains("00:00:01.040"),
+        QTest::mouseClick(pinButton, Qt::LeftButton);
+        check(visible() && viewport() == blue && notice->text().contains("00:00:01.040")
+            && stamp->text() == "00:00:01.040" && !thumbnail->pixmap().isNull() && thumbnail->pixmap().cacheKey() != thumbnailKey,
             "pinning over a reference replaces it with the actual live frame");
 
         auto *hold = control->findChild<QToolButton *>("controlFullView");

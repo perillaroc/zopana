@@ -147,18 +147,33 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
     require(video.zoomScale() == 8, "restore the second view from the keyboard");
     checkButtons(true);
     grab(controls, "navigation");
+    auto *pin = controls.findChild<QToolButton *>("controlPinReferenceFrame");
+    auto *current = controls.findChild<QToolButton *>("controlCurrentFrame");
+    auto *compare = controls.findChild<QToolButton *>("controlCompareFrames");
+    auto *reference = controls.findChild<QToolButton *>("controlToggleReferenceFrame");
+    auto *stamp = controls.findChild<QLabel *>("controlPinnedTime");
+    auto *thumbnail = controls.findChild<QLabel *>("controlPinnedThumbnail");
+    require(pin && current && compare && reference && stamp && thumbnail && pin->isVisible()
+        && pin->text() == text("Pin current frame", "固定当前帧") && !compare->isVisible() && !current->isVisible()
+        && !reference->isVisible() && !stamp->isVisible() && thumbnail->pixmap().isNull(),
+        "the empty state only offers pinning and stepping");
+    press(inspection[0]);
+    require(video.framing().picture.size() == video.framing().displaySize, "F7 shows native detail");
+    pin->click();
+    require(QTest::qWaitFor([&] { return current->isVisible() && current->isChecked() && compare->isEnabled()
+        && work.contains(controls.frameGeometry()) && stamp->text() == "00:00:01.000" && !thumbnail->pixmap().isNull(); })
+        && pin->text() == text("Replace", "替换") && current->text() == text("Current", "当前帧")
+        && reference->text() == text("Reference", "参考帧") && compare->text() == text("Slide to compare", "滑动对比"),
+        "pin expands the translated display modes and time inside the work area");
+    checkButtons(true);
     for (const auto &command : inspection) {
         auto *action = actions.get(command.id);
         auto *button = controls.findChild<QToolButton *>(command.button);
         require(button && button->isVisible() && button->defaultAction() == action && !button->icon().isNull()
-            && button->accessibleName() == text(command.en, command.zh)
+            && button->accessibleName() == (button == compare ? compare->text() : text(command.en, command.zh))
             && !button->accessibleDescription().isEmpty() && button->accessibleDescription() == action->toolTip(),
             "inspection buttons have the translated command, icon and tooltip");
     }
-    press(inspection[0]);
-    require(video.framing().picture.size() == video.framing().displaySize, "F7 shows native detail");
-    controls.findChild<QToolButton *>("controlPinReferenceFrame")->click();
-    require(actions.get(Id::CompareFrames)->isEnabled(), "a pin enables keyboard comparison");
     actions.get(Id::FrameForward)->trigger();
     require(QTest::qWaitFor([&] { return actions.get(Id::CompareFrames)->isEnabled()
         && !pad->preview().isNull(); }), "the next paused frame and navigation image are ready");
@@ -171,7 +186,9 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         visited.insert(focus);
         QTest::keyClick(focus, Qt::Key_Tab);
     }
-    require(visited.contains(pad), "Tab reaches the navigator");
+    require(visited.contains(pad) && visited.contains(pin) && visited.contains(current) && visited.contains(reference)
+        && visited.contains(controls.findChild<QToolButton *>("controlClearReferenceFrame")),
+        "Tab reaches the navigator, pinned frame controls and each display mode");
     for (const auto *name : {"controlRecallView1", "controlViewOptions1", "controlRecallView2", "controlViewOptions2"})
         require(visited.contains(controls.findChild<QToolButton *>(name)), "each card and its menu are reachable by Tab");
     for (const auto &command : inspection)

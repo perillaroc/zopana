@@ -229,10 +229,6 @@ Skip outro  %1 – %2</source>
         <translation>画面居中</translation>
     </message>
     <message>
-        <source>Reference Frame</source>
-        <translation>参考帧</translation>
-    </message>
-    <message>
         <source>Automatically rotate landscape videos 90° clockwise</source>
         <translation>自动将横向视频顺时针旋转 90°</translation>
     </message>
@@ -453,7 +449,7 @@ Skip outro  %1 – %2</source>
     </message>
     <message>
         <source>The view changed. Pin a new reference frame</source>
-        <translation>取景已改变，请重新固定参考帧</translation>
+        <translation>画面范围已变，请重新固定参考帧</translation>
     </message>
     <message>
         <source>Could not open the screenshot folder: %1</source>
@@ -2633,6 +2629,69 @@ Playback starts from the beginning after 8 seconds.</source>
     <message>
         <source>Remove view</source>
         <translation>移除位置</translation>
+    </message>
+</context>
+<context>
+    <name>FrameControls</name>
+    <message>
+        <source>Frame comparison</source>
+        <translation>逐帧对比</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>上一帧</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>下一帧</translation>
+    </message>
+    <message>
+        <source>Copy view</source>
+        <translation>复制当前取景</translation>
+    </message>
+    <message>
+        <source>Pinned frame</source>
+        <translation>已固定的参考帧</translation>
+    </message>
+    <message>
+        <source>Reference time</source>
+        <translation>参考帧时间</translation>
+    </message>
+    <message>
+        <source>Pin current frame</source>
+        <translation>固定当前帧</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>当前帧</translation>
+    </message>
+    <message>
+        <source>Current frame</source>
+        <translation>当前帧</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>参考帧</translation>
+    </message>
+    <message>
+        <source>Slide to compare</source>
+        <translation>滑动对比</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>替换</translation>
+    </message>
+    <message>
+        <source>Pause to compare</source>
+        <translation>暂停后可对比</translation>
+    </message>
+    <message>
+        <source>Pin a frame to review it or compare frames.</source>
+        <translation>固定后可查看参考帧或滑动对比</translation>
     </message>
 </context>
 </TS>

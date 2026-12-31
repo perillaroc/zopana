@@ -1,4 +1,5 @@
 #include "controlwindow.h"
+#include "framecontrols.h"
 #include "framingpad.h"
 #include "navigationpreview.h"
 #include "savedviews.h"
@@ -175,7 +176,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     tabs_ = new QTabWidget;
     tabs_->setObjectName("controlTabs");
     tabs_->addTab(createPlaybackPage(actions, chapters), tr("Playback"));
-    framingPage_ = createFramingPage(actions);
+    framingPage_ = createFramingPage(actions, captures);
     new NavigationPreview(player_, video_, captures, *panPad_);
     tabs_->addTab(framingPage_, tr("Picture"));
     const auto syncPage = [this] {
@@ -305,7 +306,7 @@ QWidget *ControlWindow::createPlaybackPage(PlayerActions &actions, QMenu &chapte
     return page;
 }
 
-QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
+QWidget *ControlWindow::createFramingPage(PlayerActions &actions, CaptureService &captures)
 {
     using Id = PlayerActions::Id;
     auto *page = new ControlPage;
@@ -392,21 +393,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     rows->addWidget(rowDivider());
     rows->addWidget(new SavedViews(actions, video_, *panPad_));
     rows->addWidget(rowDivider());
-    auto *referenceRow = new QHBoxLayout;
-    rows->addLayout(referenceRow);
-    referenceRow->setSpacing(4);
-    auto *referenceRowLabel = new QLabel(tr("Reference Frame"));
-    referenceRowLabel->setObjectName("controlRowLabel");
-    referenceRow->addWidget(referenceRowLabel);
-    referenceRow->addWidget(actionButton(actions, Id::FrameBackward, "controlReferenceFrameBackward"));
-    referenceRow->addWidget(actionButton(actions, Id::FrameForward, "controlReferenceFrameForward"));
-    referenceRow->addSpacing(6);
-    referenceRow->addWidget(actionButton(actions, Id::PinReferenceFrame, "controlPinReferenceFrame"));
-    referenceRow->addWidget(actionButton(actions, Id::ToggleReferenceFrame, "controlToggleReferenceFrame"));
-    referenceRow->addWidget(actionButton(actions, Id::CompareFrames, "controlCompareFrames"));
-    referenceRow->addWidget(actionButton(actions, Id::ClearReferenceFrame, "controlClearReferenceFrame"));
-    referenceRow->addStretch();
-    referenceRow->addWidget(actionButton(actions, Id::CopyViewport, "controlCopyViewport"));
+    rows->addWidget(new FrameControls(player_, actions, captures));
     auto *autoRotate = new RotationSwitch(tr("Automatically rotate landscape videos 90° clockwise"));
     autoRotate->setObjectName("autoRotateLandscapeCheck");
     autoRotate->setChecked(player_.autoRotateLandscape());

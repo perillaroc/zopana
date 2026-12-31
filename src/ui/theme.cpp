@@ -117,6 +117,11 @@ QWidget#controlWindow QToolButton::menu-button { width:14px; border:0; border-le
 QWidget#controlWindow QToolButton::menu-button:hover { background:palette(alternate-base); }
 QWidget#controlWindow QToolButton::menu-button:disabled { background:palette(window); }
 QLabel#controlPanPad { background:palette(button); border-radius:5px; }
+QWidget#controlWindow QToolButton[displayMode="true"]:checked { border-color:palette(highlight); }
+QWidget#controlWindow QToolButton#controlPinReferenceFrame:enabled { background:palette(midlight); }
+QWidget#controlWindow QToolButton#controlPinReferenceFrame:hover { border-color:palette(highlight); }
+QLabel#controlFrameHint { color:palette(placeholder-text); }
+QLabel#controlPinnedThumbnail { background:palette(button); border-radius:4px; }
 QLabel#controlSectionTitle { font-weight:600; }
 QFrame#controlRowDivider { border:0; background:palette(mid); }
 QLabel#controlRowLabel, QLabel#zoomLabel, QLabel#rateLabel, QLabel#durationTimeLabel, QLabel#emptyDropHint, QLabel#playlistNoResults { color:palette(placeholder-text); }

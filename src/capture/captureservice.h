@@ -30,6 +30,7 @@ public:
     int comparisonColumn() const { return column_; }
     void setComparisonColumn(int column);
     void toggleComparison();
+    const ViewportFrame *pinnedReference() const { return reference_ ? &reference_->frame : nullptr; }
     const ViewportFrame *shownReference() const;
     bool pinReference();
     void toggleReference();
