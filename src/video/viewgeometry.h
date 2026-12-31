@@ -20,6 +20,7 @@ public:
     }
 
     bool valid() const { return !viewport_.isEmpty() && !display_.isEmpty(); }
+    bool operator==(const ViewGeometry &) const = default;
     double scale() const { return scale_; }
     QPointF focus() const { return focus_; }
     QPointF topLeft() const { return topLeft_; }

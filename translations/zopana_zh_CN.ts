@@ -241,10 +241,6 @@ Skip outro  %1 – %2</source>
         <translation>当前倍速 %1，点击恢复 1.0×</translation>
     </message>
     <message>
-        <source>Views</source>
-        <translation>取景</translation>
-    </message>
-    <message>
         <source>Picture</source>
         <translation>画面</translation>
     </message>
@@ -544,22 +540,6 @@ Skip outro  %1 – %2</source>
         <translation>已存入取景 %1</translation>
     </message>
     <message>
-        <source>Replace %1</source>
-        <translation>覆盖 %1</translation>
-    </message>
-    <message>
-        <source>Save %1</source>
-        <translation>存入 %1</translation>
-    </message>
-    <message>
-        <source>Go to %1</source>
-        <translation>转到 %1</translation>
-    </message>
-    <message>
-        <source>%1 empty</source>
-        <translation>%1 空位</translation>
-    </message>
-    <message>
         <source>Replace view %1 with the current zoom and position</source>
         <translation>用当前倍率和位置覆盖取景 %1</translation>
     </message>
@@ -574,6 +554,10 @@ Skip outro  %1 – %2</source>
     <message>
         <source>View %1 is empty</source>
         <translation>取景 %1 尚未存入</translation>
+    </message>
+    <message>
+        <source>+ Save current view</source>
+        <translation>＋ 保存当前位置</translation>
     </message>
 </context>
 <context>
@@ -2586,6 +2570,49 @@ Playback starts from the beginning after 8 seconds.</source>
     <message>
         <source>Position guide</source>
         <translation>位置示意</translation>
+    </message>
+</context>
+<context>
+    <name>SavedViews</name>
+    <message>
+        <source>Center</source>
+        <translation>中央</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左侧</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右侧</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>上方</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>下方</translation>
+    </message>
+    <message>
+        <source>Saved views</source>
+        <translation>常看位置</translation>
+    </message>
+    <message>
+        <source>Saves zoom and position only</source>
+        <translation>只保存位置和倍率</translation>
+    </message>
+    <message>
+        <source>Options for view %1</source>
+        <translation>位置 %1 的更多操作</translation>
+    </message>
+    <message>
+        <source>Replace with current view</source>
+        <translation>用当前位置替换</translation>
+    </message>
+    <message>
+        <source>Remove view</source>
+        <translation>移除位置</translation>
     </message>
 </context>
 </TS>

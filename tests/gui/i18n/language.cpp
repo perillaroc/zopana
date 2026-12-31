@@ -82,18 +82,27 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
     const auto work = controls.screen()->availableGeometry();
     const auto checkButtons = [&](bool filled) {
         QApplication::processEvents();
-        int right = -1;
-        for (const auto &view : views) {
-            auto *button = controls.findChild<QToolButton *>(view.button);
-            const bool save = view.id == Id::SaveView1 || view.id == Id::SaveView2;
-            const auto label = save ? (filled ? text("Replace %1", "覆盖 %1") : text("Save %1", "存入 %1"))
-                                    : (filled ? text("Go to %1", "转到 %1") : text("%1 empty", "%1 空位"));
-            require(button && button->defaultAction() == actions.get(view.id)
-                && button->accessibleName() == text(view.en, view.zh)
-                && button->text() == label.arg(view.id == Id::SaveView1 || view.id == Id::RecallView1 ? 1 : 2)
-                && !button->accessibleDescription().isEmpty() && button->isEnabled() == (filled || save)
-                && button->geometry().left() > right, "shared view button state, name and order");
-            right = button->geometry().right();
+        for (int i : {0, 1}) {
+            const auto &save = views[i * 2];
+            const auto &recall = views[i * 2 + 1];
+            auto *add = controls.findChild<QToolButton *>(save.button);
+            auto *card = controls.findChild<QToolButton *>(recall.button);
+            auto *more = controls.findChild<QToolButton *>(QStringLiteral("controlViewOptions%1").arg(i + 1));
+            require(add && card && more && add->defaultAction() == actions.get(save.id)
+                && card->defaultAction() == actions.get(recall.id)
+                && add->text() == text("+ Save current view", "＋ 保存当前位置")
+                && add->accessibleName() == text(save.en, save.zh)
+                && !add->accessibleDescription().isEmpty() && add->isVisible() == (!filled && i == 0)
+                && card->isVisible() == filled && more->isVisible() == filled, "view cards share actions and hide unused controls");
+            if (!filled) continue;
+            const auto side = i ? text("Right", "右侧") : text("Left", "左侧");
+            require(card->accessibleName().startsWith(text(recall.en, recall.zh)) && card->accessibleName().contains(side)
+                && card->accessibleName().contains(i ? "8.00×" : "2.00×") && !card->accessibleDescription().isEmpty()
+                && more->accessibleName() == text("Options for view %1", "位置 %1 的更多操作").arg(i + 1)
+                && more->menu() && more->menu()->actions().size() == 2
+                && more->menu()->actions().first()->text() == text("Replace with current view", "用当前位置替换")
+                && more->menu()->actions().last()->text() == text("Remove view", "移除位置"),
+                "card locations, zoom levels and menu choices use the active language");
         }
         for (auto *button : controls.findChildren<QToolButton *>()) {
             if (!button->isVisible()) continue;
@@ -124,7 +133,9 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         button->setFocus();
         QSignalSpy fired(actions.get(view.id), &QAction::triggered);
         QTest::keyClick(button, Qt::Key_Space);
-        require(button->hasFocus() && fired.count() == 1, "one focused button press, one action");
+        auto *target = view.id == Id::SaveView1 ? controls.findChild<QToolButton *>(views[1].button)
+            : view.id == Id::SaveView2 ? controls.findChild<QToolButton *>(views[3].button) : button;
+        require(target->hasFocus() && fired.count() == 1, "one keyboard action with focus kept on the resulting control");
     };
     video.restoreView(2, {.3, .5});
     press(views[0]);
@@ -134,7 +145,6 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
     require(video.zoomScale() == 2, "restore the first view from the keyboard");
     press(views[3]);
     require(video.zoomScale() == 8, "restore the second view from the keyboard");
-    press(views[2]);
     checkButtons(true);
     grab(controls, "navigation");
     for (const auto &command : inspection) {
@@ -162,8 +172,8 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         QTest::keyClick(focus, Qt::Key_Tab);
     }
     require(visited.contains(pad), "Tab reaches the navigator");
-    for (const auto &view : views)
-        require(visited.contains(controls.findChild<QToolButton *>(view.button)), "each view command is reachable by Tab");
+    for (const auto *name : {"controlRecallView1", "controlViewOptions1", "controlRecallView2", "controlViewOptions2"})
+        require(visited.contains(controls.findChild<QToolButton *>(name)), "each card and its menu are reachable by Tab");
     for (const auto &command : inspection)
         require(visited.contains(controls.findChild<QToolButton *>(command.button)), "inspection is reachable by Tab");
     press(inspection[1]);

@@ -58,6 +58,7 @@ add_library(zopana_core STATIC
     ui/controls/framingpad.cpp ui/controls/framingpad.h
     ui/controls/mediacontrols.cpp ui/controls/mediacontrols.h
     ui/controls/navigationpreview.cpp ui/controls/navigationpreview.h
+    ui/controls/savedviews.cpp ui/controls/savedviews.h
 
     ui/dialogs/aboutdialog.cpp ui/dialogs/aboutdialog.h
     ui/dialogs/playbackdialogs.cpp ui/dialogs/playbackdialogs.h

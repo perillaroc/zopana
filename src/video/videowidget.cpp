@@ -157,6 +157,15 @@ bool VideoWidget::hasSavedView(ViewSlot slot) const
     return savedViews_[static_cast<size_t>(slot)].has_value();
 }
 
+std::optional<ViewGeometry> VideoWidget::savedViewGeometry(ViewSlot slot) const
+{
+    const auto &saved = savedViews_[static_cast<size_t>(slot)];
+    if (!saved) return std::nullopt;
+    auto projected = view_;
+    projected.setFocus(saved->scale, ViewGeometry::rotatedFocus(saved->focus, rotation_));
+    return projected;
+}
+
 bool VideoWidget::saveView(ViewSlot slot)
 {
     if (!canUseSavedViews()) return false;
@@ -173,6 +182,14 @@ bool VideoWidget::recallView(ViewSlot slot)
     if (saved->scale == previous && saved->focus == viewFocus()) return true;
     restoreView(saved->scale, saved->focus);
     if (previous != zoomScale()) emit zoomChanged(zoomScale());
+    return true;
+}
+
+bool VideoWidget::clearSavedView(ViewSlot slot)
+{
+    if (!canUseSavedViews() || !hasSavedView(slot)) return false;
+    savedViews_[static_cast<size_t>(slot)].reset();
+    emit savedViewsChanged();
     return true;
 }
 

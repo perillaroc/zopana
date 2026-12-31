@@ -52,8 +52,10 @@ public:
     void setControlGestureActive(bool active);
     bool canUseSavedViews() const;
     bool hasSavedView(ViewSlot slot) const;
+    std::optional<ViewGeometry> savedViewGeometry(ViewSlot slot) const;
     bool saveView(ViewSlot slot);
     bool recallView(ViewSlot slot);
+    bool clearSavedView(ViewSlot slot);
     void clearSavedViews();
     bool selectingZoom() const { return selectingZoom_; }
     void setSelectingZoom(bool active);

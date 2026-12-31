@@ -5,6 +5,7 @@
 #include <optional>
 
 class VideoWidget;
+class ViewGeometry;
 
 // The navigator moves the visible region. Dragging on the video itself
 // continues to move the picture.
@@ -18,9 +19,11 @@ public:
     void cancelDrag();
     void setPreview(QImage image);
     const QImage &preview() const { return preview_; }
+    void paintMap(QPainter &painter, const ViewGeometry &view, QRectF area) const;
 
 signals:
     void mapActivityChanged(bool active);
+    void previewChanged();
 
 protected:
     bool event(QEvent *event) override;

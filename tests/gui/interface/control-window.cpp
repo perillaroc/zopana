@@ -791,21 +791,40 @@ private:
         }
         auto *save = button("controlSaveView1");
         auto *go = button("controlRecallView1");
+        auto *saveSecond = button("controlSaveView2");
+        auto *secondCard = button("controlRecallView2");
+        auto *options = button("controlViewOptions1");
         auto *osd = window_.findChild<QLabel *>("playerOsd");
-        require(save->isEnabled() && !go->isEnabled() && go->text().contains(QStringLiteral("空位")),
-                "F7 identifies an empty view");
+        require(save->isEnabled() && save->isVisible() && !go->isVisible() && !saveSecond->isVisible()
+            && !secondCard->isVisible() && !options->isVisible() && !video_->savedViewGeometry(Slot::First),
+                "an empty row has one save button");
         const auto time = player_.position();
         video_->restoreView(2, {.26, .46});
         const auto first = video_->grabFramebuffer();
         save->click();
-        require(go->isEnabled() && save->text() == QStringLiteral("覆盖 1") && osd->text() == QStringLiteral("已存入取景 1"),
-                "the first save enables recall and labels replacement");
+        require(go->isEnabled() && go->isVisible() && go->isChecked() && !save->isVisible()
+            && go->accessibleName().contains(QStringLiteral("左侧 · 2.00×")) && options->isVisible()
+            && saveSecond->isVisible() && osd->text() == QStringLiteral("已存入取景 1"),
+                "the first save shows a selected location, its menu and a second save button");
         require(!first.isNull() && video_->hasSavedView(Slot::First) && !video_->hasSavedView(Slot::Second),
                 "saving a left crop only fills the first position");
+        video_->restoreView(2, {.74, .53});
+        require(!go->isChecked(), "a matching scale alone does not highlight the wrong position");
         video_->restoreView(8, {.74, .53});
         const auto second = video_->grabFramebuffer();
         action(Id::SaveView2)->trigger();
-        require(first != second && video_->hasSavedView(Slot::Second), "save a different right crop at 8x");
+        require(first != second && video_->hasSavedView(Slot::Second) && secondCard->isVisible() && secondCard->isChecked()
+            && !go->isChecked() && !saveSecond->isVisible() && secondCard->accessibleName().contains(QStringLiteral("右侧 · 8.00×")),
+            "the shared action saves a different right crop at 8x");
+        QSignalSpy recalled(action(Id::RecallView1), &QAction::triggered);
+        bool menuShown = false;
+        QTimer::singleShot(40, options, [&] {
+            menuShown = options->menu()->isVisible();
+            options->menu()->close();
+        });
+        QTest::mouseClick(options, Qt::LeftButton);
+        require(until([&] { return menuShown; }) && recalled.isEmpty() && video_->grabFramebuffer() == second,
+            "opening and dismissing a card menu does not recall or replace the view");
         require(small_->grab().save(output_.filePath("views.png")), "save F7 with both positions filled");
         QSignalSpy zoomChanges(video_, &VideoWidget::zoomChanged);
         for (int i = 0; i < 3; ++i) {
@@ -840,16 +859,29 @@ private:
         require(first.save(output_.filePath("position-1.png")) && second.save(output_.filePath("position-2.png")),
                 "save both paused crops");
         video_->resetView();
-        save->click();
+        options->menu()->actions().first()->trigger();
         require(osd->text() == QStringLiteral("已覆盖取景 1"), "replacement has distinct feedback");
         action(Id::RecallView2)->trigger();
         require(video_->grabFramebuffer() == second, "replacing one position preserves the other");
         go->click();
         require(fitted() && player_.position() == time && player_.paused(), "F7 recalls without seeking or resuming");
+        require(captures->pinReference(), "pin while removing a saved position");
+        options->menu()->actions().last()->trigger();
+        require(!video_->hasSavedView(Slot::First) && !video_->clearSavedView(Slot::First)
+            && save->isVisible() && secondCard->isVisible() && !go->isVisible() && !options->isVisible()
+            && !action(Id::RecallView1)->isEnabled() && action(Id::RecallView2)->isEnabled()
+            && captures->hasReference(), "removal preserves the other slot and the pinned frame");
+        save->click();
+        require(captures->hasReference() && go->isChecked(), "saving the empty slot keeps the pinned frame");
+        action(Id::RecallView2)->trigger();
+        require(video_->grabFramebuffer() == second && !captures->hasReference(),
+            "the second command still resolves to its original crop and invalidates a different reference");
+        go->click();
         auto *pad = small_->findChild<FramingPad *>("controlPanPad");
         video_->setZoomScale(2);
         QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, pad->mapOutline().center().toPoint());
-        require(!save->isEnabled() && !go->isEnabled() && !actual->isEnabled(), "block changes while dragging the F7 pad");
+        require(!save->isEnabled() && !go->isEnabled() && !options->isEnabled() && !actual->isEnabled()
+            && !video_->clearSavedView(Slot::Second), "block changes while dragging the F7 pad");
         QTest::mouseRelease(pad, Qt::LeftButton);
         require(save->isEnabled() && go->isEnabled(), "release restores the saved view actions");
         video_->setSelectingZoom(true);
@@ -872,7 +904,9 @@ private:
                     "wait for the new orientation before recalling");
             video_->resetView();
             action(Id::RecallView2)->trigger();
-            require(video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.74, .53),
+            const auto saved = video_->savedViewGeometry(Slot::Second);
+            require(saved && saved->focus() == ViewGeometry::rotatedFocus({.74, .53}, angle) && secondCard->isChecked()
+                && video_->zoomScale() == 8 && video_->viewFocus() == QPointF(.74, .53),
                     "restore the unrotated content point at every angle in a resized window");
         }
         window_.resize(normal);
@@ -1569,8 +1603,13 @@ private:
         useBinding(2);
         useBinding(1);
         require(unchanged() && samePausedFrame(), "the first custom binding restores the rotated detail");
+        button("controlViewOptions1")->menu()->actions().last()->trigger();
         useBinding(3);
-        require(fitted() && samePausedFrame(), "the second custom binding restores fit at the same time");
+        require(fitted() && samePausedFrame() && !action(Id::RecallView1)->isEnabled(),
+                "the second binding still restores fit after removing the first position");
+        video_->restoreView(8, focus);
+        useBinding(0);
+        video_->resetView();
         useBinding(1);
         require(unchanged() && samePausedFrame(), "return to the saved detail before selecting");
         QTest::keyClick(video_, Qt::Key_Z);

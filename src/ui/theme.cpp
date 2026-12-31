@@ -117,6 +117,7 @@ QWidget#controlWindow QToolButton::menu-button { width:14px; border:0; border-le
 QWidget#controlWindow QToolButton::menu-button:hover { background:palette(alternate-base); }
 QWidget#controlWindow QToolButton::menu-button:disabled { background:palette(window); }
 QLabel#controlPanPad { background:palette(button); border-radius:5px; }
+QLabel#controlSectionTitle { font-weight:600; }
 QFrame#controlRowDivider { border:0; background:palette(mid); }
 QLabel#controlRowLabel, QLabel#zoomLabel, QLabel#rateLabel, QLabel#durationTimeLabel, QLabel#emptyDropHint, QLabel#playlistNoResults { color:palette(placeholder-text); }
 QToolButton#emptyOpenButton { background:palette(midlight); padding:4px 10px; }

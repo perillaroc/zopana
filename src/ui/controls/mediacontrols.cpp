@@ -6,6 +6,7 @@
 #include "ui/window/videosurface.h"
 #include "ui/window/referenceoverlay.h"
 #include "controlbar.h"
+#include "savedviews.h"
 #include "capture/captureservice.h"
 #include "ui/dialogs/playbackdialogs.h"
 #include <QAction>
@@ -30,16 +31,6 @@
 
 namespace {
 QWidget *owner(QMainWindow &window) { return QApplication::activeWindow() ? QApplication::activeWindow() : &window; }
-struct ViewCommands {
-    VideoWidget::ViewSlot slot;
-    int number;
-    PlayerActions::Id save, recall;
-};
-constexpr ViewCommands viewCommands[] = {
-    {VideoWidget::ViewSlot::First, 1, PlayerActions::SaveView1, PlayerActions::RecallView1},
-    {VideoWidget::ViewSlot::Second, 2, PlayerActions::SaveView2, PlayerActions::RecallView2}
-};
-
 const std::pair<PlayerActions::Id,double> rates[] = {{PlayerActions::RateHalf,.5},{PlayerActions::RateThreeQuarter,.75},{PlayerActions::RateReset,1},
     {PlayerActions::Rate125,1.25},{PlayerActions::Rate150,1.5},{PlayerActions::Rate200,2},{PlayerActions::Rate300,3}};
 }
@@ -125,8 +116,9 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
     });
     connect(&video_, &VideoWidget::viewChanged, this, [this] { surface_.dismissOsd("pixels"); });
     connect(action(PlayerActions::UndoSelection), &QAction::triggered, &video_, &VideoWidget::undoSelection);
-    for (const auto commands : viewCommands) {
+    for (const auto commands : SavedViews::commands) {
         auto *save = action(commands.save);
+        save->setIconText(tr("+ Save current view"));
         auto *recall = action(commands.recall);
         connect(save, &QAction::triggered, this, [this, commands] {
             const bool replacing = video_.hasSavedView(commands.slot);
@@ -136,8 +128,6 @@ MediaControls::MediaControls(Player &player, PlayerActions &actions, VideoWidget
         connect(recall, &QAction::triggered, this, [this, commands] { video_.recallView(commands.slot); });
         const auto labels = [this, commands, save, recall] {
             const bool filled = video_.hasSavedView(commands.slot);
-            save->setIconText((filled ? tr("Replace %1") : tr("Save %1")).arg(commands.number));
-            recall->setIconText((filled ? tr("Go to %1") : tr("%1 empty")).arg(commands.number));
             save->setStatusTip((filled ? tr("Replace view %1 with the current zoom and position")
                                        : tr("Save the current zoom and position to view %1")).arg(commands.number));
             recall->setStatusTip((filled ? tr("Go to view %1 without seeking") : tr("View %1 is empty")).arg(commands.number));
@@ -405,7 +395,7 @@ void MediaControls::updateSavedViewActions()
 {
     const bool ready = captureReady_ && video_.canUseSavedViews();
     actions_.get(PlayerActions::ActualPixels)->setEnabled(ready);
-    for (const auto &commands : viewCommands) {
+    for (const auto &commands : SavedViews::commands) {
         actions_.get(commands.save)->setEnabled(ready);
         actions_.get(commands.recall)->setEnabled(ready && video_.hasSavedView(commands.slot));
     }

@@ -1,6 +1,7 @@
 #include "controlwindow.h"
 #include "framingpad.h"
 #include "navigationpreview.h"
+#include "savedviews.h"
 #include "ui/dialogs/playbackdialogs.h"
 #include "playback/player.h"
 #include "ui/actions/playeractions.h"
@@ -370,18 +371,7 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     connect(zoom_, &QSlider::valueChanged, this, [this](int percent) { video_.setZoomScale(percent / 100.0); });
 
     rows->addWidget(rowDivider());
-    auto *views = new QHBoxLayout;
-    rows->addLayout(views);
-    views->setSpacing(4);
-    auto *viewsLabel = new QLabel(tr("Views"));
-    viewsLabel->setObjectName("controlRowLabel");
-    views->addWidget(viewsLabel);
-    views->addWidget(actionButton(actions, Id::SaveView1, "controlSaveView1", Qt::ToolButtonTextOnly), 1);
-    views->addWidget(actionButton(actions, Id::RecallView1, "controlRecallView1", Qt::ToolButtonTextOnly), 1);
-    views->addSpacing(6);
-    views->addWidget(actionButton(actions, Id::SaveView2, "controlSaveView2", Qt::ToolButtonTextOnly), 1);
-    views->addWidget(actionButton(actions, Id::RecallView2, "controlRecallView2", Qt::ToolButtonTextOnly), 1);
-
+    rows->addWidget(new SavedViews(actions, video_, *panPad_));
     rows->addWidget(rowDivider());
     auto *referenceRow = new QHBoxLayout;
     rows->addLayout(referenceRow);

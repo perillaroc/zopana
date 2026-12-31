@@ -49,6 +49,7 @@ void FramingPad::setPreview(QImage image)
 {
     if (preview_.isNull() && image.isNull()) return;
     preview_ = std::move(image);
+    emit previewChanged();
     update();
 }
 
@@ -77,16 +78,11 @@ bool FramingPad::hitsOutline(QPointF point) const
     return mapPicture().contains(point) && box.contains(point);
 }
 
-void FramingPad::paintEvent(QPaintEvent *event)
+void FramingPad::paintMap(QPainter &painter, const ViewGeometry &view, QRectF area) const
 {
-    QLabel::paintEvent(event);
-    const auto picture = mapPicture();
-    QPainter painter(this);
-    if (picture.isEmpty()) {
-        painter.setPen(palette().placeholderText().color());
-        painter.drawText(contentsRect(), Qt::AlignCenter, tr("No preview"));
-        return;
-    }
+    const auto picture = view.navigationPicture(area);
+    if (picture.isEmpty()) return;
+    painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     if (!preview_.isNull()) {
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -101,7 +97,7 @@ void FramingPad::paintEvent(QPaintEvent *event)
             painter.drawLine(QPointF(picture.left(), y), QPointF(picture.right(), y));
         }
     }
-    const auto box = mapOutline();
+    const auto box = view.navigationOutline(area);
     if (!box.isEmpty()) {
         QPainterPath shade;
         shade.addRect(picture);
@@ -112,6 +108,20 @@ void FramingPad::paintEvent(QPaintEvent *event)
         painter.setPen(QPen(Qt::white, 1.5));
         painter.drawRect(box);
     }
+    painter.restore();
+}
+
+void FramingPad::paintEvent(QPaintEvent *event)
+{
+    QLabel::paintEvent(event);
+    const auto picture = mapPicture();
+    QPainter painter(this);
+    if (picture.isEmpty()) {
+        painter.setPen(palette().placeholderText().color());
+        painter.drawText(contentsRect(), Qt::AlignCenter, tr("No preview"));
+        return;
+    }
+    paintMap(painter, video_.viewGeometry(), mapArea());
     if (preview_.isNull()) {
         const auto label = tr("Position guide");
         const QRectF tag(picture.left() + 3, picture.bottom() - fontMetrics().height() - 7,
