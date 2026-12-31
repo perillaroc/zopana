@@ -539,11 +539,14 @@ void run(const QDir &fixtures, const QDir &out, bool playing, bool controls, boo
     if (!plan.isEmpty()) result["firstEnd"] = StallTrace::boundary(player, log.get());
 #if __has_include("ui/controls/navigationpreview.h")
     auto *pad = window.findChild<FramingPad *>("controlPanPad");
-    require(pad && !pad->navigation(), "the paired test must use the unmodified pan mode");
+    require(pad && pad->isVisible() == controls, "unexpected picture page visibility");
     NavigationProbe probe(*pad);
     result["navigation"] = probe.counters();
-    require(!probe.requests() && !probe.reads() && !probe.pending() && probe.players() == 1,
-            "unexpected navigation work during ordinary framing");
+    result["picturePage"] = controls;
+    const auto expected = quint64(controls && !playing);
+    require(probe.requests() == expected && probe.reads() == expected && probe.published() == expected
+        && !pad->preview().isNull() == bool(expected) && probe.accountedFor() && probe.players() == 1,
+        "expected one shared thumbnail only for a paused, visible picture page");
 #endif
     if (diagnostics || !plan.isEmpty()) {
         video.resetView();

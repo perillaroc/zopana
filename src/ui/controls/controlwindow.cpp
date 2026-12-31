@@ -29,17 +29,6 @@
 #include <cmath>
 
 namespace {
-constexpr struct Direction {
-    QPointF delta;
-    const char *symbol, *label, *name;
-    int row, column;
-} directions[] = {
-    {{0, -1}, "↑", QT_TRANSLATE_NOOP("ControlWindow", "Pan Up"), "panUp", 0, 1},
-    {{-1, 0}, "←", QT_TRANSLATE_NOOP("ControlWindow", "Pan Left"), "panLeft", 1, 0},
-    {{1, 0}, "→", QT_TRANSLATE_NOOP("ControlWindow", "Pan Right"), "panRight", 1, 2},
-    {{0, 1}, "↓", QT_TRANSLATE_NOOP("ControlWindow", "Pan Down"), "panDown", 2, 1}
-};
-
 class ControlPage final : public QWidget
 {
 public:
@@ -117,6 +106,8 @@ QToolButton *actionButton(PlayerActions &actions, PlayerActions::Id id, const ch
     auto *action = actions.get(id);
     PlayerActions::bindButton(*button, action);
     button->setToolButtonStyle(style);
+    // Keep the style's text-dependent minimum width when a translated label changes.
+    if (style != Qt::ToolButtonIconOnly) button->setMinimumWidth(0);
     const auto syncAccessibility = [button, action] {
         button->setAccessibleName(action->text());
         button->setAccessibleDescription(action->toolTip());
@@ -133,15 +124,18 @@ void useMonospace(QWidget &widget)
     widget.setFont(font);
 }
 
+QFrame *rowDivider()
+{
+    auto *divider = new QFrame;
+    divider->setObjectName("controlRowDivider");
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFixedHeight(1);
+    return divider;
+}
+
 QHBoxLayout *controlRow(QGridLayout &grid, int row, const QString &name)
 {
-    if (row > 0) {
-        auto *divider = new QFrame;
-        divider->setObjectName("controlRowDivider");
-        divider->setFrameShape(QFrame::HLine);
-        divider->setFixedHeight(1);
-        grid.addWidget(divider, 2 * row - 1, 0, 1, 2);
-    }
+    if (row > 0) grid.addWidget(rowDivider(), 2 * row - 1, 0, 1, 2);
     if (!name.isEmpty()) {
         auto *label = new QLabel(name);
         label->setObjectName("controlRowLabel");
@@ -182,7 +176,7 @@ ControlWindow::ControlWindow(QWidget &main, Player &player, PlayerActions &actio
     tabs_->addTab(createPlaybackPage(actions, chapters), tr("Playback"));
     framingPage_ = createFramingPage(actions);
     new NavigationPreview(player_, video_, captures, *panPad_);
-    tabs_->addTab(framingPage_, tr("Zoom and Pan"));
+    tabs_->addTab(framingPage_, tr("Picture"));
     const auto syncPage = [this] {
         if (tabs_->currentWidget() != framingPage_) {
             emit framingPageHidden();
@@ -318,13 +312,39 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     layout->setContentsMargins(10, 8, 10, 8);
     layout->setSpacing(6);
     framingControls_ = new QWidget;
-    auto *rows = new QGridLayout(framingControls_);
+    auto *rows = new QVBoxLayout(framingControls_);
     rows->setContentsMargins(0, 0, 0, 0);
-    rows->setHorizontalSpacing(8);
-    rows->setVerticalSpacing(5);
-    rows->setColumnStretch(1, 1);
+    rows->setSpacing(5);
     layout->addWidget(framingControls_);
-    auto *zoomRow = controlRow(*rows, 0, tr("Zoom"));
+    auto *navigation = new QHBoxLayout;
+    navigation->setSpacing(9);
+    panPad_ = new FramingPad(video_);
+    navigation->addWidget(panPad_, 1);
+    auto *tools = new QVBoxLayout;
+    tools->setSpacing(5);
+    navigation->addLayout(tools);
+    rows->addLayout(navigation);
+    auto *select = actionButton(actions, Id::ZoomToSelection, "controlZoomToSelection", Qt::ToolButtonTextBesideIcon);
+    auto *undo = actionButton(actions, Id::UndoSelection, "controlUndoSelection", Qt::ToolButtonTextBesideIcon);
+    actions.get(Id::ZoomToSelection)->setIconText(tr("Zoom to area"));
+    actions.get(Id::UndoSelection)->setIconText(tr("Undo zoom"));
+    const auto showUndo = [undo] { undo->setVisible(undo->defaultAction()->isEnabled()); };
+    connect(undo->defaultAction(), &QAction::changed, undo, showUndo);
+    showUndo();
+    centerButton_ = iconButton("controlCenter", "crosshair", tr("Center Picture"));
+    centerButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    centerButton_->setText(tr("Center"));
+    fullViewButton_ = actionButton(actions, Id::HoldFullView, "controlFullView", Qt::ToolButtonTextOnly);
+    fullViewButton_->installEventFilter(this);
+    for (auto *button : {select, undo, centerButton_, fullViewButton_}) {
+        button->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
+        tools->addWidget(button);
+    }
+    connect(centerButton_, &QToolButton::clicked, &video_, &VideoWidget::centerView);
+
+    auto *zoomRow = new QHBoxLayout;
+    zoomRow->setSpacing(5);
+    rows->addLayout(zoomRow);
     zoom_ = new QSlider(Qt::Horizontal);
     zoom_->setObjectName("controlZoomSlider");
     zoom_->setAccessibleName(tr("Zoom level (percent)"));
@@ -341,86 +361,34 @@ QWidget *ControlWindow::createFramingPage(PlayerActions &actions)
     zoomRow->addWidget(zoom_, 1);
     zoomRow->addWidget(actionButton(actions, Id::ZoomIn, "controlZoomIn"));
     zoomRow->addWidget(zoomValue_);
-    zoomRow->addWidget(actionButton(actions, Id::ActualPixels, "controlActualPixels"));
-    zoomRow->addWidget(actionButton(actions, Id::ResetView, "controlFit"));
+    actions.get(Id::ResetView)->setIconText(tr("Fit"));
+    actions.get(Id::ActualPixels)->setIconText(QStringLiteral("1:1"));
+    zoomRow->addWidget(actionButton(actions, Id::ResetView, "controlFit", Qt::ToolButtonTextOnly));
+    zoomRow->addWidget(actionButton(actions, Id::ActualPixels, "controlActualPixels", Qt::ToolButtonTextOnly));
     connect(zoom_, &QSlider::sliderPressed, this, [this] { video_.setControlGestureActive(true); });
     connect(zoom_, &QSlider::sliderReleased, this, [this] { video_.setControlGestureActive(false); });
     connect(zoom_, &QSlider::valueChanged, this, [this](int percent) { video_.setZoomScale(percent / 100.0); });
 
-    auto *panRow = controlRow(*rows, 1, {});
-    panModes_ = new QWidget;
-    auto *modes = new QVBoxLayout(panModes_);
-    modes->setContentsMargins(0, 0, 0, 0);
-    modes->setSpacing(4);
-    const auto addMode = [modes](const char *name, const QString &text, const QString &tip) {
-        auto *button = toolButton(name);
-        button->setText(text);
-        button->setAccessibleName(text);
-        button->setCheckable(true);
-        button->setAutoExclusive(true);
-        button->setToolTip(tip);
-        button->setAccessibleDescription(tip);
-        modes->addWidget(button);
-        return button;
-    };
-    auto *pan = addMode("controlPanMode", tr("Pan"), tr("Drag with the left mouse button to pan. Scroll to zoom"));
-    auto *map = addMode("controlNavigationMode", tr("Map"), tr("Click to center a detail or drag the box. Scroll to zoom"));
-    pan->setChecked(true);
-    rows->addWidget(panModes_, 2, 0, Qt::AlignVCenter);
-    auto *arrows = new QGridLayout;
-    arrows->setSpacing(4);
-    for (size_t i = 0; i < panButtons_.size(); ++i) {
-        const auto &direction = directions[i];
-        auto *button = panButtons_[i] = toolButton(direction.name);
-        button->setText(QString::fromUtf8(direction.symbol));
-        button->setAccessibleName(tr(direction.label));
-        button->setToolTip(button->accessibleName());
-        button->setAutoRepeat(true);
-        button->setAutoRepeatDelay(250);
-        button->setAutoRepeatInterval(25);
-        button->installEventFilter(this);
-        arrows->addWidget(button, direction.row, direction.column);
-        connect(button, &QToolButton::clicked, this, [this, delta = direction.delta] { video_.panBy(delta * 12); });
-    }
-    centerButton_ = iconButton("controlCenter", "crosshair", tr("Center Picture"));
-    connect(centerButton_, &QToolButton::clicked, &video_, &VideoWidget::centerView);
-    arrows->addWidget(centerButton_, 1, 1);
-    panRow->addLayout(arrows);
-    panPad_ = new FramingPad(video_);
-    auto *hint = new QLabel(tr("Click to center · Drag the box"));
-    hint->setAlignment(Qt::AlignCenter);
-    const auto setMode = [this, pan, map, hint](bool navigation) {
-        panPad_->setNavigation(navigation);
-        panPad_->setText(navigation ? QString() : tr("Drag to pan · Scroll to zoom"));
-        panPad_->setAccessibleName(navigation ? tr("Picture navigator") : tr("Zoom and pan area"));
-        panPad_->setToolTip((navigation ? map : pan)->toolTip());
-        panPad_->setAccessibleDescription(panPad_->toolTip());
-        hint->setVisible(navigation);
-        if (isVisible()) QTimer::singleShot(0, this, &ControlWindow::ensureOnScreen);
-    };
-    connect(map, &QToolButton::toggled, this, setMode);
-    setMode(false);
-    fullViewButton_ = actionButton(actions, Id::HoldFullView, "controlFullView", Qt::ToolButtonTextOnly);
-    fullViewButton_->installEventFilter(this);
-    auto *padLayout = new QVBoxLayout;
-    padLayout->addWidget(panPad_, 1);
-    padLayout->addWidget(hint);
-    auto *viewTools = new QHBoxLayout;
-    viewTools->addWidget(actionButton(actions, Id::ZoomToSelection, "controlZoomToSelection"));
-    viewTools->addWidget(actionButton(actions, Id::UndoSelection, "controlUndoSelection"));
-    viewTools->addStretch();
-    viewTools->addWidget(fullViewButton_);
-    padLayout->addLayout(viewTools);
-    panRow->addLayout(padLayout, 1);
-
-    auto *views = controlRow(*rows, 2, tr("Views"));
+    rows->addWidget(rowDivider());
+    auto *views = new QHBoxLayout;
+    rows->addLayout(views);
+    views->setSpacing(4);
+    auto *viewsLabel = new QLabel(tr("Views"));
+    viewsLabel->setObjectName("controlRowLabel");
+    views->addWidget(viewsLabel);
     views->addWidget(actionButton(actions, Id::SaveView1, "controlSaveView1", Qt::ToolButtonTextOnly), 1);
     views->addWidget(actionButton(actions, Id::RecallView1, "controlRecallView1", Qt::ToolButtonTextOnly), 1);
     views->addSpacing(6);
     views->addWidget(actionButton(actions, Id::SaveView2, "controlSaveView2", Qt::ToolButtonTextOnly), 1);
     views->addWidget(actionButton(actions, Id::RecallView2, "controlRecallView2", Qt::ToolButtonTextOnly), 1);
 
-    auto *referenceRow = controlRow(*rows, 3, tr("Reference Frame"));
+    rows->addWidget(rowDivider());
+    auto *referenceRow = new QHBoxLayout;
+    rows->addLayout(referenceRow);
+    referenceRow->setSpacing(4);
+    auto *referenceRowLabel = new QLabel(tr("Reference Frame"));
+    referenceRowLabel->setObjectName("controlRowLabel");
+    referenceRow->addWidget(referenceRowLabel);
     referenceRow->addWidget(actionButton(actions, Id::FrameBackward, "controlReferenceFrameBackward"));
     referenceRow->addWidget(actionButton(actions, Id::FrameForward, "controlReferenceFrameForward"));
     referenceRow->addSpacing(6);
@@ -534,21 +502,17 @@ void ControlWindow::updateView()
     zoom_->setEnabled(canFrame);
     centerButton_->setEnabled(canFrame);
     panPad_->setEnabled(canFrame);
-    panModes_->setEnabled(canFrame);
     fullViewButton_->defaultAction()->setEnabled(canFrame);
     fullViewButton_->setDown(video_.fullViewPreviewActive(Input::ControlMouse) || video_.fullViewPreviewActive(Input::ControlKey));
     const QSignalBlocker blocker(zoom_);
     zoom_->setValue(qRound(video_.zoomScale() * 100));
     zoomValue_->setText(viewReady_ ? QStringLiteral("%1×").arg(video_.zoomScale(), 0, 'f', 2) : QStringLiteral("—"));
-    for (size_t i = 0; i < panButtons_.size(); ++i)
-        panButtons_[i]->setEnabled(canFrame && video_.canPanBy(directions[i].delta));
 }
 
 void ControlWindow::cancelPan()
 {
     if (panPad_) panPad_->cancelDrag();
     if (zoom_ && zoom_->isSliderDown()) zoom_->setSliderDown(false);
-    for (auto *button : panButtons_) if (button) button->setDown(false);
 }
 
 bool ControlWindow::handleFullViewButton(QEvent *event)
@@ -597,6 +561,7 @@ void ControlWindow::closeEvent(QCloseEvent *event)
 
 bool ControlWindow::event(QEvent *event)
 {
+    if (event->type() == QEvent::Resize && isVisible()) ensureOnScreen();
     if (event->type() == QEvent::Hide) emit framingPageHidden();
     if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide) {
         cancelPan();

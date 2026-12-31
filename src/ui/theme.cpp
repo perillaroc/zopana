@@ -116,7 +116,7 @@ QWidget#controlWindow QToolButton[keyboardFocus="true"]:focus { border-bottom-co
 QWidget#controlWindow QToolButton::menu-button { width:14px; border:0; border-left:1px solid palette(mid); background:palette(button); }
 QWidget#controlWindow QToolButton::menu-button:hover { background:palette(alternate-base); }
 QWidget#controlWindow QToolButton::menu-button:disabled { background:palette(window); }
-QLabel#controlPanPad { background:palette(button); border:1px dashed palette(mid); border-radius:5px; }
+QLabel#controlPanPad { background:palette(button); border-radius:5px; }
 QFrame#controlRowDivider { border:0; background:palette(mid); }
 QLabel#controlRowLabel, QLabel#zoomLabel, QLabel#rateLabel, QLabel#durationTimeLabel, QLabel#emptyDropHint, QLabel#playlistNoResults { color:palette(placeholder-text); }
 QToolButton#emptyOpenButton { background:palette(midlight); padding:4px 10px; }

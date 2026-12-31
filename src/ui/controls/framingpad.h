@@ -6,15 +6,13 @@
 
 class VideoWidget;
 
-// F7 has two pointer conventions. Pan moves the picture while navigation
-// moves the visible region in a full, display-oriented representation.
+// The navigator moves the visible region. Dragging on the video itself
+// continues to move the picture.
 class FramingPad final : public QLabel
 {
     Q_OBJECT
 public:
     explicit FramingPad(VideoWidget &video);
-    void setNavigation(bool enabled);
-    bool navigation() const { return navigation_; }
     QRectF mapPicture() const;
     QRectF mapOutline() const;
     void cancelDrag();
@@ -42,5 +40,5 @@ private:
     VideoWidget &video_;
     std::optional<QPointF> dragPosition_;
     QImage preview_;
-    bool navigation_ = false, mapActive_ = false;
+    bool mapActive_ = false;
 };

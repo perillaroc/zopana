@@ -3,7 +3,6 @@
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
-#include <array>
 
 class QAction;
 class QLabel;
@@ -54,12 +53,10 @@ private:
     QLabel *notice_;
     QLabel *zoomValue_;
     FramingPad *panPad_ = nullptr;
-    QWidget *panModes_ = nullptr;
     QSlider *zoom_;
     QWidget *framingPage_, *framingControls_;
     QToolButton *fullViewButton_;
     QToolButton *centerButton_;
-    std::array<QToolButton *, 4> panButtons_{};
     QTimer noticeTimer_;
     bool placed_ = false, viewReady_ = false;
 };

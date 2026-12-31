@@ -7,35 +7,39 @@
 #include <QPainterPath>
 #include <QWheelEvent>
 
+namespace {
+QPointF navigationStep(const QKeyEvent &event)
+{
+    if (event.modifiers() != Qt::NoModifier) return {};
+    switch (event.key()) {
+    case Qt::Key_Left: return {1, 0};
+    case Qt::Key_Right: return {-1, 0};
+    case Qt::Key_Up: return {0, 1};
+    case Qt::Key_Down: return {0, -1};
+    default: return {};
+    }
+}
+}
+
 FramingPad::FramingPad(VideoWidget &video) : video_(video)
 {
     setObjectName("controlPanPad");
-    setAlignment(Qt::AlignCenter);
-    setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-    setMinimumWidth(130);
+    setAccessibleName(tr("Picture navigator"));
+    setToolTip(tr("Click to center a detail or drag the box. Scroll to zoom. Use the arrow keys to fine-tune."));
+    setAccessibleDescription(toolTip());
+    setMinimumSize(130, 112);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMouseTracking(true);
-    setFocusPolicy(Qt::ClickFocus);
+    setFocusPolicy(Qt::StrongFocus);
     connect(&video_, &VideoWidget::viewChanged, this, [this] {
-        if (navigation_ && isVisible()) update();
+        if (isVisible()) update();
     });
     updateCursor();
 }
 
-void FramingPad::setNavigation(bool enabled)
-{
-    if (navigation_ == enabled) return;
-    cancelDrag();
-    navigation_ = enabled;
-    setMinimumHeight(enabled ? 112 : 0);
-    setFocusPolicy(enabled ? Qt::StrongFocus : Qt::ClickFocus);
-    updateCursor();
-    updateMapActivity();
-    update();
-}
-
 void FramingPad::updateMapActivity()
 {
-    const bool active = navigation_ && isEnabled() && isVisible();
+    const bool active = isEnabled() && isVisible();
     if (mapActive_ == active) return;
     mapActive_ = active;
     emit mapActivityChanged(active);
@@ -55,12 +59,12 @@ QRectF FramingPad::mapArea() const
 
 QRectF FramingPad::mapPicture() const
 {
-    return navigation_ && isEnabled() ? video_.viewGeometry().navigationPicture(mapArea()) : QRectF{};
+    return isEnabled() ? video_.viewGeometry().navigationPicture(mapArea()) : QRectF{};
 }
 
 QRectF FramingPad::mapOutline() const
 {
-    return navigation_ && isEnabled() ? video_.viewGeometry().navigationOutline(mapArea()) : QRectF{};
+    return isEnabled() ? video_.viewGeometry().navigationOutline(mapArea()) : QRectF{};
 }
 
 bool FramingPad::hitsOutline(QPointF point) const
@@ -77,15 +81,19 @@ void FramingPad::paintEvent(QPaintEvent *event)
 {
     QLabel::paintEvent(event);
     const auto picture = mapPicture();
-    if (picture.isEmpty()) return;
     QPainter painter(this);
+    if (picture.isEmpty()) {
+        painter.setPen(palette().placeholderText().color());
+        painter.drawText(contentsRect(), Qt::AlignCenter, tr("No preview"));
+        return;
+    }
     painter.setRenderHint(QPainter::Antialiasing);
     if (!preview_.isNull()) {
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         painter.drawImage(picture, preview_);
     } else {
         painter.fillRect(picture, palette().mid());
-        painter.setPen(QColor(255, 255, 255, 55));
+        painter.setPen(palette().placeholderText().color());
         for (int i : {1, 2}) {
             const auto x = picture.left() + picture.width() * i / 3;
             const auto y = picture.top() + picture.height() * i / 3;
@@ -101,8 +109,18 @@ void FramingPad::paintEvent(QPaintEvent *event)
         painter.fillPath(shade, QColor(0, 0, 0, 115));
         painter.setPen(QPen(QColor(0, 0, 0, 180), 3));
         painter.drawRect(box);
-        painter.setPen(QPen(palette().highlight(), 1.5));
+        painter.setPen(QPen(Qt::white, 1.5));
         painter.drawRect(box);
+    }
+    if (preview_.isNull()) {
+        const auto label = tr("Position guide");
+        const QRectF tag(picture.left() + 3, picture.bottom() - fontMetrics().height() - 7,
+            fontMetrics().horizontalAdvance(label) + 10, fontMetrics().height() + 4);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 0, 165));
+        painter.drawRoundedRect(tag, 3, 3);
+        painter.setPen(Qt::white);
+        painter.drawText(tag, Qt::AlignCenter, label);
     }
     if (hasFocus()) {
         painter.setPen(QPen(palette().highlight(), 1, Qt::DotLine));
@@ -112,8 +130,7 @@ void FramingPad::paintEvent(QPaintEvent *event)
 
 void FramingPad::updateCursor()
 {
-    setCursor(!isEnabled() ? Qt::ArrowCursor : dragPosition_ ? Qt::ClosedHandCursor
-        : navigation_ ? Qt::CrossCursor : Qt::OpenHandCursor);
+    setCursor(!isEnabled() ? Qt::ArrowCursor : dragPosition_ ? Qt::ClosedHandCursor : Qt::CrossCursor);
 }
 
 void FramingPad::cancelDrag()
@@ -135,6 +152,15 @@ bool FramingPad::event(QEvent *event)
     }
     if (event->type() == QEvent::Hide || event->type() == QEvent::UngrabMouse || event->type() == QEvent::FocusOut)
         cancelDrag();
+    if (isEnabled() && !dragPosition_ && hasFocus()
+        && (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride)) {
+        const auto step = navigationStep(*static_cast<QKeyEvent *>(event));
+        if (!step.isNull()) {
+            event->accept();
+            if (event->type() == QEvent::KeyPress && !video_.gestureActive()) video_.panBy(step);
+            return true;
+        }
+    }
     if (dragPosition_ && (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride)
         && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
         if (event->type() == QEvent::KeyPress) cancelDrag();
@@ -152,9 +178,9 @@ void FramingPad::mousePressEvent(QMouseEvent *event)
     }
     setFocus(Qt::MouseFocusReason);
     const auto point = event->position();
-    if (navigation_ && !mapPicture().contains(point)) return;
+    if (!mapPicture().contains(point)) return;
     video_.cancelFullViewPreview();
-    if (navigation_ && !hitsOutline(point)) {
+    if (!hitsOutline(point)) {
         const auto &view = video_.viewGeometry();
         const auto focus = view.navigationFocus(mapArea(), point);
         if (!focus) return;
@@ -174,8 +200,7 @@ void FramingPad::dragTo(QPointF point)
 {
     const auto delta = point - *dragPosition_;
     dragPosition_ = point;
-    if (!delta.isNull())
-        video_.panBy(navigation_ ? video_.viewGeometry().navigationPan(mapArea(), delta) : delta);
+    if (!delta.isNull()) video_.panBy(video_.viewGeometry().navigationPan(mapArea(), delta));
 }
 
 void FramingPad::mouseMoveEvent(QMouseEvent *event)
@@ -183,7 +208,7 @@ void FramingPad::mouseMoveEvent(QMouseEvent *event)
     if (dragPosition_) {
         if (event->buttons().testFlag(Qt::LeftButton)) dragTo(event->position());
         else cancelDrag();
-    } else if (navigation_) {
+    } else {
         const auto point = event->position();
         setCursor(!mapPicture().contains(point) ? Qt::ArrowCursor
             : hitsOutline(point) ? Qt::OpenHandCursor : Qt::CrossCursor);

@@ -72,6 +72,15 @@ class FramingEvidence(unittest.TestCase):
         with self.assertRaises(ValueError):
             nav['timing'](data)
 
+    def test_visible_picture_page_reuses_one_paused_image(self):
+        counters = dict(players=1, requests=1, readbacks=1, published=1, pending=0, cached=1)
+        data = dict(before={}, after={}, controls=True, picturePage=True, paused=True, navigation=counters)
+        self.assertEqual(bench['resources'](data)['navigation'], counters)
+        for change in (dict(paused=False), dict(controls=False), dict(picturePage=False, controls=False),
+                       dict(navigation={**counters, 'readbacks': 2}), dict(navigation={**counters, 'pending': 1})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                bench['resources']({**data, **change})
+
     def test_navigator_stress(self):
         nav = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-navigation.py'))
         samples = []

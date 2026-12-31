@@ -59,8 +59,13 @@ def resources(data):
     result.update(frameDrops=delta(data, COUNTERS[0]), decoderDrops=delta(data, COUNTERS[1]))
     if 'navigation' in data:
         counters = data['navigation']
-        check(counters['players'] == 1 and all(counters[key] == 0
-              for key in ('requests', 'readbacks', 'pending', 'cached')), 'unexpected navigation activity')
+        # Older traces opened the direct pan pad and never requested an image.
+        if 'picturePage' in data:
+            check(data['picturePage'] == data['controls'], 'wrong picture page state')
+        expected = int(data.get('picturePage', False) and data['paused'])
+        check(counters['players'] == 1 and counters['pending'] == 0
+              and all(counters[key] == expected for key in ('requests', 'readbacks', 'cached'))
+              and counters.get('published', 0) == expected, 'unexpected navigation activity')
         result['navigation'] = counters
     return result
 

@@ -642,7 +642,6 @@ struct Probe
         auto *tabs = control->findChild<QTabWidget *>("controlTabs");
         tabs->setCurrentIndex(1);
         auto *pad = control->findChild<FramingPad *>("controlPanPad");
-        control->findChild<QToolButton *>("controlNavigationMode")->click();
         check(until([&] { return !pad->preview().isNull(); }), "paused navigator is ready before comparison");
         QTest::mouseClick(button, Qt::LeftButton);
         const auto comparing = [&] {
@@ -990,11 +989,10 @@ struct Probe
         activate(*control);
         control->findChild<QTabWidget *>("controlTabs")->setCurrentIndex(1);
         auto *pad = control->findChild<FramingPad *>("controlPanPad");
-        control->findChild<QToolButton *>("controlNavigationMode")->click();
         const bool hasMarker = until([&] { return greenMarker(pad->preview()).isValid(); });
         if (!hasMarker) {
-            std::fprintf(stderr, "Navigation visible %d, mode %d, enabled %d, paused %d/%d, ready %d/%d, %s",
-                int(pad->isVisible()), int(pad->navigation()), int(pad->isEnabled()), int(player.paused()),
+            std::fprintf(stderr, "Navigation visible %d, enabled %d, paused %d/%d, ready %d/%d, %s",
+                int(pad->isVisible()), int(pad->isEnabled()), int(player.paused()),
                 int(player.pauseTarget()), int(!video->renderedBufferSize().isEmpty()), int(video->canCaptureTransform(player.videoTransformVersion())),
                 QJsonDocument(NavigationProbe(*pad).counters()).toJson().constData());
             control->grab().save(evidence.filePath("navigator-missing.png"));
@@ -1066,9 +1064,9 @@ struct Probe
             }
         };
         const auto cleanBlue = viewport();
-        control->findChild<QToolButton *>("controlPanMode")->click();
+        control->findChild<QTabWidget *>("controlTabs")->setCurrentIndex(0);
         check(viewport() == cleanBlue && cleanBlue == blue && pad->preview().isNull(), "closing navigation keeps the live pixels");
-        control->findChild<QToolButton *>("controlNavigationMode")->click();
+        control->findChild<QTabWidget *>("controlTabs")->setCurrentIndex(1);
         check(until([&] { return !pad->preview().isNull(); }), "restore navigation before checking PNG and clipboard");
         checkOutputs(blue, "live", "1.040");
         const auto liveSource = capture(Id::CaptureSource);
@@ -1239,8 +1237,6 @@ struct Probe
     void navigationLifetime()
     {
         auto *pad = control->findChild<FramingPad *>("controlPanPad");
-        auto *pan = control->findChild<QToolButton *>("controlPanMode");
-        auto *map = control->findChild<QToolButton *>("controlNavigationMode");
         auto *tabs = control->findChild<QTabWidget *>("controlTabs");
         auto *captures = main.findChild<CaptureService *>();
         NavigationProbe probe(*pad);
@@ -1248,18 +1244,17 @@ struct Probe
         tabs->setCurrentIndex(1);
         openVideo(evidence.filePath("marker.mkv"));
         actions->get(Id::RotateReset)->trigger();
-        check(until([&] { return player.videoRotation() == 0 && map->isEnabled(); }), "start navigator races unrotated");
+        check(until([&] { return player.videoRotation() == 0 && pad->isEnabled(); }), "start navigator races unrotated");
         video->restoreView(2, {.5, .5});
         prime(1);
-        if (!map->isChecked()) map->click();
         check(until([&] { return greenMarker(pad->preview()).isValid(); }), "start on the visible green frame");
 
         const auto hold = [&] {
-            check(until([&] { return map->isEnabled() && !pad->preview().isNull() && !probe.pending(); }),
+            check(until([&] { return pad->isEnabled() && !pad->preview().isNull() && !probe.pending(); }),
                   "start with one valid cached image and no outstanding work");
-            pan->click();
+            tabs->setCurrentIndex(0);
             probe.delayNext();
-            map->click();
+            tabs->setCurrentIndex(1);
             const bool held = until([&] { return probe.delayed(); });
             check(held && pad->preview().isNull() && probe.pending() == 1, "delay a real readback before the queued publish");
         };
@@ -1288,7 +1283,7 @@ struct Probe
             hold();
             const auto reads = probe.reads();
             actions->get(Id::RotateNext)->trigger();
-            check(until([&] { return player.videoRotation() == angle && map->isEnabled(); }), "wait for the target angle");
+            check(until([&] { return player.videoRotation() == angle && pad->isEnabled(); }), "wait for the target angle");
             rejectLate("a late image from the previous direction is rejected");
             const auto image = pad->preview();
             QTest::qWait(250);
@@ -1334,7 +1329,7 @@ struct Probe
         player.openFile(fixtures.filePath("portrait.mp4"));
         player.openFile(fixtures.filePath("grid.mp4"));
         player.setInitialPaused(true);
-        check(until([&] { return player.path() == fixtures.filePath("grid.mp4") && player.paused() && map->isEnabled(); }),
+        check(until([&] { return player.path() == fixtures.filePath("grid.mp4") && player.paused() && pad->isEnabled(); }),
               "rapid media replacement commits only the last clip");
         rejectLate("a late marker from another clip cannot cover the new grid");
         const auto grid = pad->preview();
@@ -1351,7 +1346,7 @@ struct Probe
         video->setGeometry(geometry);
         video->lower();
         video->show();
-        check(until([&] { return player.renderEpoch() > epoch && !player.recovering() && map->isEnabled(); }),
+        check(until([&] { return player.renderEpoch() > epoch && !player.recovering() && pad->isEnabled(); }),
               "a real context rebuild restores navigation");
         rejectLate("an old OpenGL context cannot publish after renderer recovery");
         check(rejected == 10 && probe.stale() >= stale + rejected && probe.players() == 1,

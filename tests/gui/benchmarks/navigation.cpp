@@ -35,14 +35,15 @@ void dispatchFor(int ms)
 class Trace final : public QObject
 {
 public:
-    Trace(Player &player, VideoWidget &video, FramingPad &pad, bool enabled, StallTrace *log = nullptr, bool repeat = false)
-        : player_(player), video_(video), pad_(pad), probe_(pad), images_(enabled && player.paused()),
+    Trace(Player &player, VideoWidget &video, FramingPad &pad, PlayerActions &actions,
+          bool enabled, StallTrace *log = nullptr, bool repeat = false)
+        : player_(player), video_(video), pad_(pad), actions_(actions), probe_(pad), images_(enabled && player.paused()),
           shown_(video.framing()), painted_(shown_)
     {
         log_ = log;
         initialReads_ = repeat ? probe_.reads() : 0;
         require(enabled || repeat || probe_.useGeometryOnly(), "the map must be inactive at startup");
-        require(pad.isVisible() && pad.isEnabled() && !pad.navigation(), "expected a visible pan pad");
+        require(!pad.isVisible() && pad.isEnabled(), "the picture page must start hidden");
         video.installEventFilter(this);
         pad.installEventFilter(this);
         connect(&video, &VideoWidget::frameSwapped, this, [this] {
@@ -82,15 +83,15 @@ public:
         heartbeat.start(4);
         const auto open = us();
         if (log_) log_->input("open", open);
-        click("controlNavigationMode");
+        showMap(true);
         if (log_) log_->mark("returned");
         dispatchFor(350);
-        if (!pad_.navigation() || firstPaint_ < open || (imagePaint_ >= open) != images_) {
+        if (!pad_.isVisible() || firstPaint_ < open || (imagePaint_ >= open) != images_) {
             // Retain the failing state even with the optional trace disabled.
             QJsonArray beats;
             for (auto tick : beats_) beats.append(tick);
             const QJsonObject failure{{"openUs", open}, {"checkedUs", us()}, {"firstPaintUs", firstPaint_},
-                {"imagePaintUs", imagePaint_}, {"expectImage", images_}, {"active", pad_.navigation()},
+                {"imagePaintUs", imagePaint_}, {"expectImage", images_},
                 {"visible", pad_.isVisible()}, {"enabled", pad_.isEnabled()}, {"paused", player_.paused()},
                 {"seeking", player_.seekInProgress()}, {"navigation", probe_.counters()}, {"heartbeatUs", beats}};
             const auto json = QJsonDocument(failure).toJson(QJsonDocument::Compact);
@@ -126,7 +127,7 @@ public:
         checkCache(images_);
         require(key == pad_.preview().cacheKey(), "same frame replaced during interaction");
         checkpoints["recalled"] = snapshot();
-        click("controlPanMode");
+        showMap(false);
         dispatchFor(150);
         heartbeat.stop();
         checkCache(false);
@@ -168,7 +169,7 @@ public:
         };
         for (int i = 1; i <= 96; ++i) {
             prepare();
-            click("controlNavigationMode");
+            showMap(true);
             QTest::qWait(100);
             checkCache(images_);
             drag(8, 2);
@@ -176,7 +177,7 @@ public:
             require(atFocus(.35), "wrong first view");
             click("controlRecallView2");
             require(atFocus(.65), "wrong second view");
-            click("controlPanMode");
+            showMap(false);
             video_.resetView();
             waitForView();
             checkCache(false);
@@ -199,7 +200,7 @@ private:
         if (target == &video_) {
             painted_ = video_.framing();
             paintedFocus_ = video_.viewFocus().x();
-        } else if (pad_.navigation()) {
+        } else if (pad_.isVisible()) {
             if (log_) log_->mark(pad_.preview().isNull() ? "map" : "image");
             if (firstPaint_ < 0) firstPaint_ = us();
             if (imagePaint_ < 0 && !pad_.preview().isNull()) imagePaint_ = us();
@@ -208,6 +209,13 @@ private:
     }
 
     qint64 us() const { return clock_.nsecsElapsed() / 1000; }
+
+    void showMap(bool show)
+    {
+        auto *tabs = pad_.window()->findChild<QTabWidget *>("controlTabs");
+        require(tabs && tabs->isVisible(), "control window unavailable");
+        tabs->setCurrentIndex(show ? 1 : 0);
+    }
 
     void click(const char *name)
     {
@@ -221,7 +229,9 @@ private:
         for (int i : {1, 2}) {
             video_.restoreView(8, {i == 1 ? .35 : .65, .5});
             const auto begin = us();
-            click(i == 1 ? "controlSaveView1" : "controlSaveView2");
+            auto *save = actions_.get(i == 1 ? PlayerActions::SaveView1 : PlayerActions::SaveView2);
+            require(save->isEnabled(), "save view unavailable");
+            save->trigger();
             saves_.append(us() - begin);
         }
         video_.restoreView(8, {.5, .5});
@@ -301,6 +311,7 @@ private:
     Player &player_;
     VideoWidget &video_;
     FramingPad &pad_;
+    PlayerActions &actions_;
     NavigationProbe probe_;
     bool images_;
     VideoWidget::Framing shown_, painted_;
@@ -352,7 +363,7 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
     window.sessionUi().actions.get(PlayerActions::ControlWindowToggle)->trigger();
     auto *tabs = window.findChild<QTabWidget *>("controlTabs");
     require(tabs && tabs->isVisible(), "control window unavailable");
-    tabs->setCurrentIndex(1);
+    tabs->setCurrentIndex(0);
     auto *pad = tabs->findChild<FramingPad *>("controlPanPad");
     require(pad != nullptr, "missing map control");
     QTest::qWait(500);
@@ -375,7 +386,7 @@ void run(const QString &path, const QDir &out, const QString &scenario, bool ena
         const auto label = repeat ? QStringLiteral("repeat") : QStringLiteral("first");
         if (!plan.isEmpty()) result[label + "Begin"] = StallTrace::boundary(player, log.get());
         if (log) log->mark(repeat ? "repeat" : "first");
-        Trace trace(player, video, *pad, enabled, log.get(), repeat);
+        Trace trace(player, video, *pad, window.sessionUi().actions, enabled, log.get(), repeat);
         auto report = stress ? trace.stress() : trace.measure();
         if (!plan.isEmpty()) {
             trace.fullView();

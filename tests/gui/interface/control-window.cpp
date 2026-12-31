@@ -281,7 +281,6 @@ public:
         }
 
         auto *pad = small_->findChild<FramingPad *>("controlPanPad");
-        button("controlNavigationMode")->click();
         require(until([&] { return !pad->preview().isNull(); }) && pad->mapOutline().isEmpty() != cropped
             && captures->viewportImage().convertToFormat(QImage::Format_RGB32) == expected,
             "a visible navigator leaves every paused viewport pixel unchanged");
@@ -651,7 +650,8 @@ private:
         const auto crop = video_->framing();
         auto *pad = small_->findChild<FramingPad *>("controlPanPad");
         NavigationProbe probe(*pad);
-        require(!probe.reads() && !probe.requests(), "never request thumbnails in the default pan mode or with F7 hidden");
+        require(until([&] { return !probe.pending() && !pad->preview().isNull(); }),
+                "opening the picture page automatically prepares a paused thumbnail");
         auto *captures = window_.findChild<CaptureService *>();
         auto *divider = window_.findChild<QWidget *>("comparisonDivider");
         require(captures->pinReference() && captures->canCompare(), "pin before changing the texture resolution");
@@ -674,16 +674,15 @@ private:
             && window_.grab().save(output_.filePath("reduced-pixels.png")),
             "the pixel action reports the half-resolution detail limit");
         video_->setZoomScale(2);
-        button("controlNavigationMode")->click();
         require(until([&] { return !pad->preview().isNull(); }) && pad->preview().size() == QSize(384, 216)
             && near(pad->mapPicture().width() / pad->mapPicture().height(), 16.0 / 9, .00001)
             && !pad->mapOutline().isEmpty(), "a reduced buffer still supplies the complete 16:9 navigation image");
-        button("controlPanMode")->click();
+        tabs()->setCurrentIndex(0);
         {
             const auto failure = VideoBufferProbe::rejectThumbnails(*video_);
             const auto reads = probe.reads();
             const auto failed = probe.failed();
-            button("controlNavigationMode")->click();
+            tabs()->setCurrentIndex(1);
             require(until([&] { return probe.failed() == failed + 1; })
                 && pad->preview().isNull() && !pad->mapOutline().isEmpty() && pad->isEnabled(),
                 "a failed thumbnail allocation leaves geometry navigation enabled");
@@ -698,8 +697,8 @@ private:
                 "geometry drag works without retrying a failed read on every movement");
             video_->restoreView(2, {.5, .5});
         }
-        button("controlPanMode")->click();
-        button("controlNavigationMode")->click();
+        tabs()->setCurrentIndex(0);
+        tabs()->setCurrentIndex(1);
         require(until([&] { return !pad->preview().isNull(); }), "re-entering after allocation recovery refreshes the map");
 
         const auto start = video_->rect().center();
@@ -726,7 +725,7 @@ private:
         require(until([&] { return video_->fitOnly() && !video_->selectingZoom() && !outline->isVisible()
             && !zoom()->isEnabled() && !action(Id::ZoomIn)->isEnabled() && !pad->isEnabled()
             && pad->mapPicture().isEmpty() && pad->preview().isNull() && !probe.pending()
-            && !button("controlNavigationMode")->isEnabled() && !action(Id::SaveView1)->isEnabled()
+            && !action(Id::SaveView1)->isEnabled()
             && !action(Id::RecallView2)->isEnabled(); }), "the direct renderer clears selection, navigation and saved-view actions");
         QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
         video_->zoomSteps(4);
@@ -740,7 +739,7 @@ private:
                               Id::HoldFullView, Id::ActualPixels})
             require(!action(id)->isEnabled(), "framing commands are disabled without a video texture");
         require(label("controlZoomValue")->text() == QStringLiteral("1.00×") && !button("controlCenter")->isEnabled()
-            && !button("panLeft")->isEnabled() && window_.findChild<QLabel *>("playerOsd")->text().contains(QStringLiteral("暂不可用")),
+            && !pad->isEnabled() && window_.findChild<QLabel *>("playerOsd")->text().contains(QStringLiteral("暂不可用")),
             "the controls and notification explain fit-only rendering");
         require(!direct.isNull() && action(Id::CaptureViewport)->isEnabled() && action(Id::CaptureSource)->isEnabled()
             && window_.findChild<CaptureService *>()->viewportImage() == direct
@@ -755,7 +754,6 @@ private:
             "recovery retries allocation for the same video size without a stale outline");
         require(until([&] { return pad->isEnabled() && !pad->preview().isNull() && pad->mapOutline().isEmpty(); }),
                 "the recovered renderer supplies a fresh whole image");
-        button("controlPanMode")->click();
         draw();
         QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, end);
         require(video_->zoomScale() > 1 && video_->canUndoSelection(), "selection works after renderer recovery");
@@ -839,8 +837,9 @@ private:
         require(video_->grabFramebuffer() == second, "replacing one position preserves the other");
         go->click();
         require(fitted() && player_.position() == time && player_.paused(), "F7 recalls without seeking or resuming");
-        auto *pad = small_->findChild<QWidget *>("controlPanPad");
-        QTest::mousePress(pad, Qt::LeftButton);
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
+        video_->setZoomScale(2);
+        QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, pad->mapOutline().center().toPoint());
         require(!save->isEnabled() && !go->isEnabled() && !actual->isEnabled(), "block changes while dragging the F7 pad");
         QTest::mouseRelease(pad, Qt::LeftButton);
         require(save->isEnabled() && go->isEnabled(), "release restores the saved view actions");
@@ -891,21 +890,25 @@ private:
         showSmall();
         tabs()->setCurrentIndex(1);
         auto *pad = small_->findChild<FramingPad *>("controlPanPad");
-        auto *pan = button("controlPanMode");
-        auto *map = button("controlNavigationMode");
-        require(pad && map && pan && pan->isChecked() && !map->isChecked()
-            && !pad->navigation() && pad->mapPicture().isEmpty(), "F7 keeps the direct pan pad by default");
+        require(pad && pad->isVisible() && !button("controlPanMode") && !button("controlNavigationMode"),
+                "the picture page has one navigator without mode switches");
         const auto time = player_.position();
         video_->resetView();
         NavigationProbe probe(*pad);
+        require(until([&] { return !probe.pending() && !pad->preview().isNull(); }),
+                "the navigator recovers after leaving fullscreen and resizing the video buffer");
+        tabs()->setCurrentIndex(0);
         const auto before = probe.reads();
         const auto published = probe.published();
         require(!probe.pending() && pad->preview().isNull() && probe.players() == 1,
-                "direct pan has no pending navigation work or retained image");
-        QTest::mouseClick(map, Qt::LeftButton);
-        require(until([&] { return pad->height() >= 112 && pad->navigation() && !pad->mapPicture().isEmpty(); })
-            && map->isChecked() && !pan->isChecked() && pad->mapOutline().isEmpty(), "map mode shows the fitted whole picture");
-        require(until([&] { return !pad->preview().isNull(); }) && probe.reads() == before + 1 && probe.published() == published + 1,
+                "the playback page has no pending navigation work or retained image");
+        tabs()->setCurrentIndex(1);
+        require(until([&] { return pad->height() >= 112 && !pad->mapPicture().isEmpty(); })
+            && pad->mapOutline().isEmpty(), "the map shows the fitted whole picture");
+        const bool ready = until([&] { return !pad->preview().isNull(); });
+        if (!ready || probe.reads() != before + 1 || probe.published() != published + 1)
+            std::fprintf(stderr, "Unexpected navigation counters: %s\n", QJsonDocument(probe.counters()).toJson(QJsonDocument::Compact).constData());
+        require(ready && probe.reads() == before + 1 && probe.published() == published + 1,
                 "the first paused map reads one downscaled image");
         const auto picture = pad->mapPicture();
         const auto corner = picture.topLeft().toPoint() - QPoint(2, 2);
@@ -974,8 +977,9 @@ private:
         require(!saved.isEmpty() && video_->zoomScale() == 8 && near(saved.center().x(), picture.left() + .74 * picture.width(), .01),
                 "calling a saved position updates the map");
         require(small_->grab().save(output_.filePath("navigation.png")), "save the active navigator");
-        button("panRight")->click();
-        require(pad->mapOutline().left() < saved.left(), "the right arrow always moves the picture right");
+        pad->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(pad, Qt::Key_Right);
+        require(pad->mapOutline().left() > saved.left(), "the right arrow moves the observation area right");
         button("controlCenter")->click();
         require(near(pad->mapOutline().center().x(), picture.center().x(), .01), "center moves the map back to the picture center");
         const auto centered = pad->mapOutline();
@@ -990,9 +994,9 @@ private:
         QApplication::sendEvent(pad, &wheel);
         require(wheel.isAccepted() && until([&] { return video_->canUseSavedViews() && pad->mapOutline().width() > moved.width(); }),
                 "wheel zoom still works over the map");
-        pan->click();
-        require(!pad->navigation() && pad->mapPicture().isEmpty() && player_.paused() && player_.position() == time,
-                "returning to pan preserves the paused frame");
+        tabs()->setCurrentIndex(0);
+        require(!pad->isVisible() && pad->preview().isNull() && player_.paused() && player_.position() == time,
+                "returning to Playback preserves the paused frame and releases the map");
     }
 
     void navigationImages()
@@ -1003,9 +1007,9 @@ private:
         video_->resetView();
         QTest::qWait(100);
         const auto initial = probe.reads();
-        require(initial && !probe.pending() && pad->preview().isNull(), "pan mode releases the image and cancels work");
-        button("controlNavigationMode")->click();
-        require(until(ready) && probe.reads() == initial + 1, "restore a paused map after pan mode");
+        require(initial && !probe.pending() && pad->preview().isNull(), "the playback tab releases the image and cancels work");
+        tabs()->setCurrentIndex(1);
+        require(until(ready) && probe.reads() == initial + 1, "restore a paused map on the picture tab");
         const auto image = pad->preview();
         const auto color = image.pixelColor(image.width() / 8, image.height() / 20);
         require(image.size() == QSize(384, 216) && color.red() > 180 && color.green() < 100 && color.blue() < 100,
@@ -1074,7 +1078,7 @@ private:
         const auto json = QJsonDocument(counters).toJson();
         require(report.open(QIODevice::WriteOnly) && report.write(json) == json.size(), "record navigation counters");
         showSmall();
-        button("controlPanMode")->click();
+        tabs()->setCurrentIndex(0);
     }
 
     void selectDetail()
@@ -1194,9 +1198,7 @@ private:
         tabs()->setCurrentIndex(1);
         const double time = player_.position();
         const auto identity = player_.playbackIdentity();
-        auto *right = button("panRight");
-        auto *left = button("panLeft");
-        auto *pad = small_->findChild<QWidget *>("controlPanPad");
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
         auto *select = button("controlZoomToSelection");
         auto *region = action(Id::ZoomToSelection);
         require(select->defaultAction() == region && !select->icon().isNull() && select->isEnabled()
@@ -1215,20 +1217,19 @@ private:
         selectDetail();
         activate(small_);
         button("controlFit")->click();
-        require(fitted() && right->isEnabled() && left->isEnabled() && button("panUp")->isEnabled()
-            && button("panDown")->isEnabled() && pad->isEnabled(), "all pan directions are available at 1×");
+        require(fitted() && pad->isEnabled() && pad->mapOutline().isEmpty(), "the navigator is available at fit");
         const auto padCenter = pad->rect().center();
-        const auto dragPad = [&] {
-            const auto start = video_->framing().picture.topLeft();
-            const auto finish = padCenter + QPoint(24, -16);
-            QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, padCenter);
-            require(pad->cursor().shape() == Qt::ClosedHandCursor, "the pan pad starts a drag");
-            dragMove(pad, finish);
-            QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, finish);
-            const auto moved = video_->framing().picture.topLeft() - start;
-            return (moved - (finish - padCenter) * video_->devicePixelRatioF()).manhattanLength() <= 2;
+        const auto nudge = [&](Qt::Key key) {
+            pad->setFocus(Qt::TabFocusReason);
+            QTest::keyClick(pad, key);
         };
-        require(dragPad() && video_->zoomScale() == 1, "the pad moves the fitted picture along both screen axes");
+        const auto moveBothAxes = [&] {
+            const auto start = video_->viewGeometry().topLeft();
+            nudge(Qt::Key_Right);
+            nudge(Qt::Key_Up);
+            return video_->viewGeometry().topLeft() == start + QPointF(-1, 1);
+        };
+        require(moveBothAxes() && video_->zoomScale() == 1, "a focused map nudges both axes at fit");
         button("controlFit")->click();
         const auto wheelPad = [&](QPoint angle, QPoint pixels = {}) {
             QWheelEvent wheel(padCenter, pad->mapToGlobal(padCenter), pixels, angle, Qt::NoButton,
@@ -1253,50 +1254,43 @@ private:
         require(zoom()->minimum() == 10 && zoom()->maximum() == 800, "zoom slider covers 0.1× to 8×");
         zoom()->setValue(10);
         require(video_->zoomScale() == .1 && label("controlZoomValue")->text() == QStringLiteral("0.10×")
-            && dragPad(), "the pad moves a reduced picture at minimum zoom");
-        const int reducedLeft = video_->framing().picture.left();
-        QTest::mouseClick(right, Qt::LeftButton);
-        require(video_->framing().picture.left() > reducedLeft, "the arrow nudges a reduced picture");
+            && moveBothAxes(), "the map can nudge even a reduced picture at minimum zoom");
         button("controlCenter")->click();
         require(video_->zoomScale() == .1 && video_->viewFocus() == QPointF(.5, .5), "Center retains 0.1×");
         button("controlFit")->click();
         zoom()->setFocus(Qt::TabFocusReason);
         for (int i = 0; i < 12; ++i) QTest::keyClick(zoom(), Qt::Key_PageUp);
-        require(video_->zoomScale() == 4 && video_->viewFocus() == QPointF(.5, .5) && right->isEnabled()
+        require(video_->zoomScale() == 4 && video_->viewFocus() == QPointF(.5, .5)
             && label("controlZoomValue")->text() == QStringLiteral("4.00×"), "slider zooms from 1× to 4× around the main viewport center");
-        QTest::mouseClick(right, Qt::LeftButton);
-        require(video_->viewFocus().y() > .5, "right arrow moves the rotated picture to screen right");
-        activate(small_);
-        const double nudge = video_->viewFocus().y();
-        QSignalSpy repeats(right, &QToolButton::clicked);
-        QTest::mousePress(right, Qt::LeftButton);
-        require(until([&] { return repeats.size() >= 2 && video_->viewFocus().y() > nudge; }), "holding an arrow pans continuously");
-        QTest::mouseRelease(right, Qt::LeftButton);
-
+        nudge(Qt::Key_Right);
+        require(video_->viewFocus().y() < .5, "the right key moves the observation area right after rotation");
+        const double startY = video_->viewFocus().y();
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier, QString(), true);
+        QApplication::sendEvent(pad, &repeat);
+        require(video_->viewFocus().y() < startY, "keyboard auto-repeat moves the observation area continuously");
         video_->panBy({2.0 * video_->width(), 0});
-        video_->panBy({-6, 0});
-        require(right->isEnabled(), "right arrow remains available one nudge from the edge");
-        QTest::mouseClick(right, Qt::LeftButton);
-        require(!right->isEnabled() && left->isEnabled(), "the reached edge disables only its direction");
-        QTest::mouseClick(left, Qt::LeftButton);
-        require(right->isEnabled(), "reverse direction immediately leaves the edge");
+        const auto limit = video_->viewGeometry().topLeft();
+        nudge(Qt::Key_Left);
+        require(video_->viewGeometry().topLeft() == limit, "an outward key at the limit has no effect");
+        nudge(Qt::Key_Right);
+        require(video_->viewGeometry().topLeft() == limit - QPointF(1, 0), "the reverse key immediately leaves the edge");
 
         button("controlCenter")->click();
-        QTest::mouseClick(left, Qt::LeftButton);
+        nudge(Qt::Key_Right);
         const auto beforeDrag = video_->viewFocus();
         ViewGeometry expected;
         expected.setSizes(video_->size(), QSizeF(540, 960));
         expected.setFocus(4, {1 - beforeDrag.y(), beforeDrag.x()});
         const QPointF marker(.55, 212.0 / 540);
-        const QPointF markerOnScreen = expected.topLeft()
-            + QPointF((1 - marker.y()) * expected.frameSize().width(), marker.x() * expected.frameSize().height());
-        const QPointF center(video_->width() / 2.0, video_->height() / 2.0);
-        const auto press = pad->rect().center();
-        const auto finish = press + (center - markerOnScreen);
+        const auto press = pad->mapOutline().center().toPoint();
+        const auto delta = ViewGeometry::rotatedFocus(marker, 90) - expected.focus();
+        const auto finish = press + QPointF(delta.x() * pad->mapPicture().width(), delta.y() * pad->mapPicture().height());
         QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, press);
+        require(pad->cursor().shape() == Qt::ClosedHandCursor, "the map grabs the visible box");
         dragMove(pad, finish);
-        QTest::mouseRelease(pad, Qt::LeftButton, Qt::NoModifier, finish.toPoint());
-        require((video_->viewFocus() - marker).manhattanLength() < .005, "a direction button and pad drag center the off-center marker");
+        QMouseEvent release(QEvent::MouseButtonRelease, finish, pad->mapToGlobal(finish), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(pad, &release);
+        require((video_->viewFocus() - marker).manhattanLength() < .005, "keyboard and map drag center the rotated marker");
         const QImage frame = video_->grabFramebuffer();
         const QColor color = frame.pixelColor(frame.rect().center());
         require(color.red() > 190 && color.green() > 55 && color.green() < 175 && color.blue() < 125, "center pixel shows the orange fixture marker");
@@ -1316,8 +1310,7 @@ private:
 
     void syncAndCancel()
     {
-        auto *right = button("panRight");
-        auto *pad = small_->findChild<QWidget *>("controlPanPad");
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
         action(Id::FeatureMode)->trigger();
         activate(&window_);
         video_->setFocus();
@@ -1326,39 +1319,42 @@ private:
         QApplication::sendEvent(video_, &wheel);
         require(until([&] { return near(video_->zoomScale(), 1.15, .0001) && zoom()->value() == 115; }), "small window follows a wheel zoom in the main view");
         QTest::keyClick(video_, Qt::Key_R);
-        require(zoom()->value() == 100 && right->isEnabled(), "main reset keeps panning available at fit");
+        require(zoom()->value() == 100 && pad->isEnabled(), "main reset keeps panning available at fit");
         zoom()->setValue(275);
         window_.resize(660, 690);
-        require(until([&] { return right->isEnabled(); }), "narrow viewport allows horizontal panning");
+        require(until([&] { return video_->canPanBy({1, 0}); }), "narrow viewport allows horizontal panning");
         window_.resize(1100, 690);
         require(until([&] { return video_->framing().picture.width() < video_->framing().viewportPixels.width(); })
-            && right->isEnabled() && button("panDown")->isEnabled() && zoom()->value() == 275,
+            && video_->canPanBy({1, 0}) && video_->canPanBy({0, 1}) && zoom()->value() == 275,
             "a picture narrower than the viewport can still pan in both axes");
         window_.resize(720, 690);
-        require(until([&] { return right->isEnabled(); }), "narrow viewport keeps horizontal panning");
+        require(until([&] { return video_->canPanBy({1, 0}); }), "narrow viewport keeps horizontal panning");
         const QPoint mainPoint = video_->rect().center();
         QTest::mousePress(video_, Qt::LeftButton, Qt::NoModifier, mainPoint);
         dragMove(video_, mainPoint + QPoint(300, 0));
-        require(video_->framing().picture.left() > 0 && right->isEnabled(), "a main-view drag can expose a margin");
+        require(video_->framing().picture.left() > 0 && video_->canPanBy({1, 0}), "a main-view drag can expose a margin");
         const QPoint edge = mainPoint + QPoint(2 * video_->width(), 0);
         dragMove(video_, edge);
-        require(!right->isEnabled() && button("panLeft")->isEnabled(), "main-view drag updates the small window edge states");
+        const auto edgeBox = pad->mapOutline();
+        require(!video_->canPanBy({1, 0}) && video_->canPanBy({-1, 0}) && !edgeBox.isEmpty(),
+                "main-view drag reaches the visible edge in the navigator");
         const auto reverse = edge - QPoint(6, 0);
         dragMove(video_, reverse);
-        require(right->isEnabled(), "reversing a drag moves the picture immediately after overshooting the edge");
+        require(pad->mapOutline().width() > edgeBox.width(), "reversing a drag moves the picture immediately after overshooting the edge");
         QTest::mouseRelease(video_, Qt::LeftButton, Qt::NoModifier, reverse);
 
         activate(small_);
         button("controlCenter")->click();
         zoom()->setValue(400);
-        QTest::mousePress(right, Qt::LeftButton);
-        const auto beforeRepeat = video_->viewFocus();
-        require(until([&] { return video_->viewFocus() != beforeRepeat; }), "start a repeated arrow gesture");
+        pad->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(pad, Qt::Key_Right);
+        const auto afterNudge = video_->viewFocus();
         activate(&window_);
-        const auto afterFocusLoss = video_->viewFocus();
-        QTest::qWait(180);
-        require(!right->isDown() && video_->viewFocus() == afterFocusLoss, "losing focus stops arrow auto-repeat");
-        QTest::mouseRelease(right, Qt::LeftButton);
+        video_->setFocus();
+        const auto target = player_.position() + session_.preferences().seekSmallSeconds;
+        QTest::keyClick(video_, Qt::Key_Right);
+        require(!pad->hasFocus() && until([&] { return !player_.seekInProgress() && near(player_.position(), target); })
+            && video_->viewFocus() == afterNudge, "right seeks without moving the map after focus returns to the player");
 
         activate(small_);
         button("controlCenter")->click();
@@ -1377,9 +1373,10 @@ private:
         require(until([&] { return player_.loopActive() && loopTime("controlSetA") != QStringLiteral("—")
             && loopTime("controlSetB") != QStringLiteral("—"); }), "both loop markers are set before switching media");
         tabs()->setCurrentIndex(1);
-        QTest::mousePress(right, Qt::LeftButton);
+        QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, pad->mapOutline().center().toPoint());
+        require(QWidget::mouseGrabber() == pad, "the map is dragging before the file switch");
         queue_->play(ids_[1]);
-        require(!right->isDown() && until([&] { return player_.itemId() == ids_[1] && player_.canSeek(); })
+        require(QWidget::mouseGrabber() != pad && until([&] { return player_.itemId() == ids_[1] && player_.canSeek(); })
             && !zoom()->isEnabled() && !pad->isEnabled() && emptyLoop(), "switching to audio cancels the gesture and clears framing and loop state");
         require(!button("controlFullView")->isEnabled() && !action(Id::HoldFullView)->isEnabled(),
                 "audio leaves both hold-to-fit inputs disabled");
@@ -1396,9 +1393,9 @@ private:
         play->click();
         require(until([&] { return player_.paused(); }), "audio pauses using the playback tab");
         require(button("controlForwardSmall")->isEnabled() && button("controlRateMore")->isEnabled(), "seek and speed remain available for seekable audio");
-        QTest::mouseRelease(right, Qt::LeftButton);
+        QTest::mouseRelease(pad, Qt::LeftButton);
         queue_->play(ids_[0]);
-        require(until([&] { return player_.itemId() == ids_[0] && zoom()->isEnabled() && !right->isDown(); }), "video framing controls recover on the next video");
+        require(until([&] { return player_.itemId() == ids_[0] && zoom()->isEnabled() && QWidget::mouseGrabber() != pad; }), "video framing controls recover on the next video");
     }
 
     bool fitted() const { return video_->zoomScale() == 1 && video_->viewFocus() == QPointF(.5, .5); }

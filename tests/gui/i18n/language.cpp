@@ -73,14 +73,12 @@ void pressDialog(VideoWidget &video, Qt::Key key, auto inspect)
 
 void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, const auto &text, const auto &grab)
 {
-    auto *pan = controls.findChild<QToolButton *>("controlPanMode");
-    auto *map = controls.findChild<QToolButton *>("controlNavigationMode");
     auto *pad = controls.findChild<FramingPad *>("controlPanPad");
     auto *tabs = controls.findChild<QTabWidget *>("controlTabs");
-    require(pan && map && pad && tabs->tabText(1) == text("Zoom and Pan", "缩放与平移")
-        && pan->text() == text("Pan", "平移") && map->text() == text("Map", "导航")
-        && pan->isChecked() && pad->accessibleName() == text("Zoom and pan area", "缩放与平移操作区"),
-        "pan and map controls start in the translated pan mode");
+    require(pad && pad->isVisible() && tabs->tabText(1) == text("Picture", "画面")
+        && pad->accessibleName() == text("Picture navigator", "画面导航图")
+        && pad->accessibleDescription().contains(text("arrow keys", "方向键")),
+        "the translated picture navigator is immediately available");
     const auto work = controls.screen()->availableGeometry();
     const auto checkButtons = [&](bool filled) {
         QApplication::processEvents();
@@ -112,16 +110,15 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         require(work.contains(controls.frameGeometry()), "all F7 controls and window borders are inside the work area");
     };
     checkButtons(false);
-    // Start near the lower right so a taller map has to move the window up.
     controls.move(work.bottomRight() - QPoint(controls.frameGeometry().width(), controls.frameGeometry().height()));
-    map->setFocus();
-    QTest::keyClick(map, Qt::Key_Space);
-    require(QTest::qWaitFor([&] { return map->hasFocus() && pad->navigation() && !pad->preview().isNull()
-            && work.contains(controls.frameGeometry()); })
-        && pad->accessibleName() == text("Picture navigator", "画面导航图")
-        && pad->accessibleDescription() == text("Click to center a detail or drag the box. Scroll to zoom",
-                                                "点按定位或拖动取景框，滚动鼠标滚轮调整缩放"),
-        "keyboard activation keeps the map and focus visible near a work area corner");
+    pad->setFocus(Qt::TabFocusReason);
+    require(QTest::qWaitFor([&] { return pad->hasFocus() && !pad->preview().isNull()
+            && work.contains(controls.frameGeometry()); }), "the focused map fits near the work area corner");
+    QSignalSpy seeks(actions.get(Id::ForwardSmall), &QAction::triggered);
+    const auto focus = video.viewFocus();
+    QTest::keyClick(pad, Qt::Key_Right);
+    require(pad->hasFocus() && video.viewFocus().x() > focus.x() && seeks.isEmpty(),
+            "arrow input moves the observation area and keeps keyboard focus");
     const auto press = [&](const auto &view) {
         auto *button = controls.findChild<QToolButton *>(view.button);
         button->setFocus();
@@ -164,13 +161,7 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         visited.insert(focus);
         QTest::keyClick(focus, Qt::Key_Tab);
     }
-    // The two exclusive buttons are one tab stop. Arrow keys move within it.
-    require(visited.contains(map) && visited.contains(pad), "Tab reaches the checked mode and the map");
-    map->setFocus();
-    QTest::keyClick(map, Qt::Key_Up);
-    require(pan->hasFocus() && pan->isChecked() && !pad->navigation(), "Up switches from Map to Pan");
-    QTest::keyClick(pan, Qt::Key_Down);
-    require(map->hasFocus() && map->isChecked() && pad->navigation(), "Down returns from Pan to Map");
+    require(visited.contains(pad), "Tab reaches the navigator");
     for (const auto &view : views)
         require(visited.contains(controls.findChild<QToolButton *>(view.button)), "each view command is reachable by Tab");
     for (const auto &command : inspection)
@@ -260,7 +251,7 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
         require(table && table->item(Id::Open, 0)->text() == text("Open File…", "打开文件…")
                 && table->item(Id::Open, 2)->text() == text("Window", "窗口"), "shortcut help and scope");
         auto *hint = help.findChild<QLabel *>("shortcutsExplanation");
-        require(hint && hint->text().contains(text("save two views", "两处取景"))
+        require(hint && hint->text().contains(text("Save two views", "两处取景"))
             && hint->text().contains(text("drag the box", "拖动取景框"))
             && hint->text().contains(text("Actual Pixels", "实际像素"))
             && hint->text().contains(text("Slide to Compare", "滑动对照"))
@@ -301,8 +292,9 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     auto *hold = controls->findChild<QToolButton *>("controlFullView");
     require(choose && back && hold && choose->defaultAction() == select && back->defaultAction() == undo
         && choose->accessibleName() == select->text() && back->accessibleName() == undo->text()
-        && choose->isVisible() && back->isVisible() && hold->isVisible()
-        && choose->geometry().right() < back->geometry().left() && back->geometry().right() < hold->geometry().left()
+        && choose->isVisible() && !back->isVisible() && hold->isVisible()
+        && choose->geometry().bottom() < hold->geometry().top()
+        && choose->text() == text("Zoom to area", "框选放大")
         && hold->width() >= hold->fontMetrics().horizontalAdvance(hold->text()), "F7 framing tools fit and have translated names");
     grab(*controls, "framing");
     controls->close();

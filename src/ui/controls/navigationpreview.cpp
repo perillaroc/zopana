@@ -39,7 +39,7 @@ void NavigationPreview::setActive(bool active)
         connect(&video_, &VideoWidget::frameSwapped, watch, changed);
         connect(&captures_, &CaptureService::referenceChanged, watch, changed);
     } else {
-        // No per-swap callbacks, timer, or retained image in pan mode or while hidden.
+        // No per-swap callbacks, timer, or retained image while the picture page is hidden.
         observations_.reset();
     }
     refresh();

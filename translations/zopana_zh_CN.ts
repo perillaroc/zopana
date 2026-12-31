@@ -189,32 +189,12 @@ Skip outro  %1 – %2</source>
 <context>
     <name>ControlWindow</name>
     <message>
-        <source>Pan Up</source>
-        <translation>向上平移</translation>
-    </message>
-    <message>
-        <source>Pan Left</source>
-        <translation>向左平移</translation>
-    </message>
-    <message>
-        <source>Pan Right</source>
-        <translation>向右平移</translation>
-    </message>
-    <message>
-        <source>Pan Down</source>
-        <translation>向下平移</translation>
-    </message>
-    <message>
         <source>Control Window</source>
         <translation>控制窗口</translation>
     </message>
     <message>
         <source>Playback</source>
         <translation>播放</translation>
-    </message>
-    <message>
-        <source>Zoom and Pan</source>
-        <translation>缩放与平移</translation>
     </message>
     <message>
         <source>Seek</source>
@@ -237,10 +217,6 @@ Skip outro  %1 – %2</source>
         <translation>章节与撤销</translation>
     </message>
     <message>
-        <source>Zoom</source>
-        <translation>缩放</translation>
-    </message>
-    <message>
         <source>Zoom level (percent)</source>
         <translation>缩放倍率（百分比）</translation>
     </message>
@@ -249,24 +225,8 @@ Skip outro  %1 – %2</source>
         <translation>当前缩放倍率</translation>
     </message>
     <message>
-        <source>Pan</source>
-        <translation>平移</translation>
-    </message>
-    <message>
         <source>Center Picture</source>
         <translation>画面居中</translation>
-    </message>
-    <message>
-        <source>Drag to pan · Scroll to zoom</source>
-        <translation>拖动平移 · 滚轮缩放</translation>
-    </message>
-    <message>
-        <source>Zoom and pan area</source>
-        <translation>缩放与平移操作区</translation>
-    </message>
-    <message>
-        <source>Drag with the left mouse button to pan. Scroll to zoom</source>
-        <translation>按住左键拖动画面，滚动鼠标滚轮调整缩放</translation>
     </message>
     <message>
         <source>Reference Frame</source>
@@ -285,20 +245,24 @@ Skip outro  %1 – %2</source>
         <translation>取景</translation>
     </message>
     <message>
-        <source>Map</source>
-        <translation>导航</translation>
+        <source>Picture</source>
+        <translation>画面</translation>
     </message>
     <message>
-        <source>Click to center a detail or drag the box. Scroll to zoom</source>
-        <translation>点按定位或拖动取景框，滚动鼠标滚轮调整缩放</translation>
+        <source>Zoom to area</source>
+        <translation>框选放大</translation>
     </message>
     <message>
-        <source>Click to center · Drag the box</source>
-        <translation>点按定位 · 拖动取景框</translation>
+        <source>Undo zoom</source>
+        <translation>撤销框选</translation>
     </message>
     <message>
-        <source>Picture navigator</source>
-        <translation>画面导航图</translation>
+        <source>Center</source>
+        <translation>画面居中</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>适窗</translation>
     </message>
 </context>
 <context>
@@ -938,8 +902,8 @@ Tab 切换焦点，Esc 每次关闭一层，Ctrl+滚轮缩放，Ctrl+左键拖�
         <translation>否</translation>
     </message>
     <message>
-        <source>In Control Window → Zoom and Pan, save two views of this video and switch between them at the current time. In Map mode, click a detail or drag the box.</source>
-        <translation>在「控制窗口 → 缩放与平移」保存当前视频的两处取景，切换时保持播放时间。选择「导航」后，点按细节定位或拖动取景框。</translation>
+        <source>In Control Window → Picture, click a detail or drag the box. Use the arrow keys on the map to fine-tune. Save two views and switch between them without seeking.</source>
+        <translation>在「控制窗口 → 画面」点按细节定位或拖动取景框，用方向键微调。可保存两处取景，切换时保持播放时间。</translation>
     </message>
 </context>
 <context>
@@ -2603,6 +2567,25 @@ Playback starts from the beginning after 8 seconds.</source>
     <message>
         <source>Window %1%</source>
         <translation>窗口 %1%</translation>
+    </message>
+</context>
+<context>
+    <name>FramingPad</name>
+    <message>
+        <source>Picture navigator</source>
+        <translation>画面导航图</translation>
+    </message>
+    <message>
+        <source>Click to center a detail or drag the box. Scroll to zoom. Use the arrow keys to fine-tune.</source>
+        <translation>点按定位或拖动取景框，滚轮缩放，方向键微调。</translation>
+    </message>
+    <message>
+        <source>No preview</source>
+        <translation>暂无画面</translation>
+    </message>
+    <message>
+        <source>Position guide</source>
+        <translation>位置示意</translation>
     </message>
 </context>
 </TS>
