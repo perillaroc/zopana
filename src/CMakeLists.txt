@@ -1,10 +1,13 @@
 find_package(Git QUIET)
 set(zopana_build_info_source "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/buildinfo.cpp")
+# Keep Debug builds incremental while still checking the Git revision and dirty flag.
+string(TIMESTAMP zopana_configure_time "%Y-%m-%d %H:%M:%S UTC" UTC)
 add_custom_target(zopana_build_info
     COMMAND "${CMAKE_COMMAND}"
         "-DOUTPUT=${zopana_build_info_source}"
         "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
         "-DVERSION=${PROJECT_VERSION}"
+        "-DBUILD_TIME=$<$<CONFIG:Debug>:${zopana_configure_time}>"
         "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
         -P "${PROJECT_SOURCE_DIR}/cmake/generate-build-info.cmake"
     BYPRODUCTS "${zopana_build_info_source}"

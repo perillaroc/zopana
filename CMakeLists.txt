@@ -71,10 +71,30 @@ qt6_add_resources(zopana_core "zopana_qt_translations"
     FILES "${qt_translations_dir}/qtbase_zh_CN.qm"
 )
 
-add_custom_command(TARGET zopana POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:mpv::mpv>" "$<TARGET_FILE_DIR:zopana>"
+# OUTPUT cannot use $<TARGET_FILE_DIR:zopana>. Mirror the runtime directory here.
+set(zopana_runtime_dir "${CMAKE_CURRENT_BINARY_DIR}")
+if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(zopana_runtime_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+endif()
+if(CMAKE_CONFIGURATION_TYPES AND NOT zopana_runtime_dir MATCHES "\\$<")
+    string(APPEND zopana_runtime_dir "/$<CONFIG>")
+endif()
+foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES CMAKE_BUILD_TYPE)
+    string(TOUPPER "${config}" config_upper)
+    if(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${config_upper})
+        set(zopana_runtime_dir "$<IF:$<CONFIG:${config}>,${CMAKE_RUNTIME_OUTPUT_DIRECTORY_${config_upper}},${zopana_runtime_dir}>")
+    endif()
+endforeach()
+
+set(zopana_mpv_dll "${zopana_runtime_dir}/libmpv-2.dll")
+add_custom_command(OUTPUT "${zopana_mpv_dll}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:mpv::mpv>" "${zopana_mpv_dll}"
+    DEPENDS "$<TARGET_FILE:mpv::mpv>"
+    COMMENT "Deploying libmpv-2.dll"
     VERBATIM
 )
+add_custom_target(zopana_mpv_runtime DEPENDS "${zopana_mpv_dll}")
+add_dependencies(zopana zopana_mpv_runtime)
 
 option(BUILD_TESTING "Build Zopana tests" OFF)
 include(CTest)

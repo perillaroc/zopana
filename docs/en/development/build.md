@@ -62,7 +62,11 @@ $actual = (Get-FileHash "$build\libmpv-2.dll" -Algorithm SHA256).Hash
 if ($actual -ne $expected) { throw 'libmpv DLL hash mismatch' }
 ```
 
-The single-configuration Ninja build places `zopana.exe` at the top of `$build` and copies `libmpv-2.dll` beside it. When upgrading from an older version, use a fresh build folder to get the lowercase filename. If you reuse a build folder, remove the old EXE first so Windows creates the file with the current casing.
+Single-configuration Ninja places `zopana.exe` and `libmpv-2.dll` at the top of `$build`. Building `zopana` deploys the DLL independently when the local copy is missing or the SDK copy is newer. This step does not require relinking the player.
+
+In Debug, the About dialog shows the UTC time of the last CMake configuration. Each build still checks the Git revision and whether there are uncommitted changes. In Release, the dialog shows the UTC time of the current build.
+
+When upgrading from an older version, use a fresh build folder to get the lowercase filename. If you reuse a build folder, remove the old EXE first so Windows creates the file with the current casing.
 
 ## Run and check the startup log
 

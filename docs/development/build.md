@@ -62,7 +62,11 @@ $actual = (Get-FileHash "$build\libmpv-2.dll" -Algorithm SHA256).Hash
 if ($actual -ne $expected) { throw 'libmpv DLL hash mismatch' }
 ```
 
-单配置 Ninja 将 `zopana.exe` 输出到 `$build` 顶层，并把 SDK 中的 `libmpv-2.dll` 复制到同一目录。从旧版本升级时，使用新的构建目录可以生成小写的 `zopana.exe`。复用旧目录时，先移除其中的旧 EXE 再构建，以免 Windows 保留旧文件名的大小写。
+单配置 Ninja 将 `zopana.exe` 和 `libmpv-2.dll` 输出到 `$build` 顶层。构建 `zopana` 时，如果 DLL 缺失或 SDK 中的 DLL 更新了，构建工具会单独部署它，无需重新链接播放器。
+
+Debug 版“关于”对话框显示最近一次 CMake 配置的 UTC 时间。重复构建仍会检查 Git 提交和未提交改动状态。Release 版显示本次构建的 UTC 时间。
+
+从旧版本升级时，使用新的构建目录可以生成小写的 `zopana.exe`。复用旧目录时，先移除其中的旧 EXE 再构建，以免 Windows 保留旧文件名的大小写。
 
 ## 启动与运行日志
 

@@ -24,14 +24,16 @@ if(GIT_EXECUTABLE AND EXISTS "${SOURCE_DIR}/.git")
     endif()
 endif()
 
-string(TIMESTAMP build_time "%Y-%m-%d %H:%M:%S UTC" UTC)
+if(NOT BUILD_TIME)
+    string(TIMESTAMP BUILD_TIME "%Y-%m-%d %H:%M:%S UTC" UTC)
+endif()
 file(CONFIGURE OUTPUT "${OUTPUT}" CONTENT [=[
 #include "buildinfo.h"
 
 const BuildInfo buildInfo{
     "@VERSION@",
     "@git_commit@",
-    "@build_time@",
+    "@BUILD_TIME@",
     @git_dirty@,
 };
 ]=] @ONLY NEWLINE_STYLE UNIX)
