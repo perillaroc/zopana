@@ -2,11 +2,13 @@
 #include "capture/captureservice.h"
 #include "ui/actions/playeractions.h"
 #include "ui/dialogs/playbackdialogs.h"
+#include "ui/theme.h"
 
 #include <QAction>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -19,7 +21,6 @@ public:
     DisplayButton()
     {
         setCheckable(true);
-        setProperty("displayMode", true);
         setFocusPolicy(Qt::StrongFocus);
         setToolButtonStyle(Qt::ToolButtonTextOnly);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -27,6 +28,14 @@ public:
     }
 
 protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QToolButton::paintEvent(event);
+        if (!isChecked()) return;
+        QPainter painter(this);
+        Theme::drawSelectionBorder(painter, *this);
+    }
+
     void nextCheckState() override
     {
         if (!isChecked()) QToolButton::nextCheckState();

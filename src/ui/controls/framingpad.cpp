@@ -117,7 +117,7 @@ void FramingPad::paintEvent(QPaintEvent *event)
     const auto picture = mapPicture();
     QPainter painter(this);
     if (picture.isEmpty()) {
-        painter.setPen(palette().placeholderText().color());
+        painter.setPen(palette().windowText().color());
         painter.drawText(contentsRect(), Qt::AlignCenter, tr("No preview"));
         return;
     }
@@ -133,6 +133,7 @@ void FramingPad::paintEvent(QPaintEvent *event)
         painter.drawText(tag, Qt::AlignCenter, label);
     }
     if (hasFocus()) {
+        painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(palette().highlight(), 1, Qt::DotLine));
         painter.drawRoundedRect(QRectF(rect()).adjusted(2, 2, -2, -2), 4, 4);
     }

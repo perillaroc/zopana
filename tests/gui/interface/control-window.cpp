@@ -2,6 +2,7 @@
 #include "capture/captureservice.h"
 #include "ui/controls/controlwindow.h"
 #include "ui/controls/framingpad.h"
+#include "ui/theme.h"
 #include "navigationprobe.h"
 #include "ui/mainwindow.h"
 #include "ui/dialogs/playbackdialogs.h"
@@ -687,6 +688,13 @@ private:
             require(until([&] { return probe.failed() == failed + 1; })
                 && pad->preview().isNull() && !pad->mapOutline().isEmpty() && pad->isEnabled(),
                 "a failed thumbnail allocation leaves geometry navigation enabled");
+            activate(small_);
+            tabs()->setFocus();
+            const auto interior = pad->rect().adjusted(6, 6, -6, -6);
+            const auto unfocused = pad->grab(interior).toImage();
+            pad->setFocus(Qt::TabFocusReason);
+            require(pad->hasFocus() && !unfocused.isNull() && pad->grab(interior).toImage() == unfocused,
+                "keyboard focus outlines the position guide without dimming its interior");
             const auto before = video_->framing();
             const auto press = pad->mapOutline().center().toPoint();
             QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, press);
@@ -702,6 +710,8 @@ private:
         tabs()->setCurrentIndex(1);
         require(until([&] { return !pad->preview().isNull(); }), "re-entering after allocation recovery refreshes the map");
 
+        activate(&window_);
+        video_->setFocus();
         const auto start = video_->rect().center();
         const auto end = start + QPoint(70, 50);
         const auto draw = [&] {
@@ -919,9 +929,58 @@ private:
         require(until([&] { return !window_.isFullScreen(); }), "leave fullscreen after recall");
         navigation();
         navigationImages();
+        systemPalette();
         video_->clearSavedViews();
         video_->resetView();
         small_->close();
+    }
+
+    void systemPalette()
+    {
+        auto *theme = window_.findChild<Theme::Controller *>();
+        const bool previous = theme->highContrast();
+        theme->apply(true);
+        tabs()->setCurrentIndex(1);
+        auto *pin = button("controlPinReferenceFrame");
+        require(until([&] { return pin->isEnabled() && video_->canUseSavedViews(); }),
+            "the system palette keeps the picture controls available");
+        video_->restoreView(2, {.25, .5});
+        action(Id::SaveView1)->trigger();
+        pin->click();
+        auto *card = button("controlRecallView1");
+        auto *current = button("controlCurrentFrame");
+        require(until([&] {
+            const auto bounds = [this](QWidget *widget) { return QRect(widget->mapTo(small_, QPoint()), widget->size()); };
+            return current->isVisible() && current->isChecked() && card->isChecked()
+                && bounds(pin).bottom() < bounds(current).top() && small_->rect().contains(bounds(current))
+                && current->visibleRegion().boundingRect() == current->rect();
+        })
+            && small_->grab().save(output_.filePath("system-picture.png")), "save the picture page without the dark stylesheet");
+
+        // Use two distinct colors so the check is independent of the user's Windows theme.
+        const auto usesRole = [](QWidget *widget, QPalette::ColorRole role, QRect area) {
+            auto palette = widget->palette();
+            const auto paint = [&](QColor color) {
+                palette.setColor(role, color);
+                widget->setPalette(palette);
+                return widget->grab(area).toImage();
+            };
+            const auto first = paint(Qt::magenta);
+            const auto second = paint(Qt::cyan);
+            return !first.isNull() && !second.isNull() && first != second;
+        };
+        const int half = card->height() / 2;
+        require(usesRole(card, QPalette::ButtonText, QRect(3, half + 1, card->width() - 6, half - 5)),
+            "the saved magnification uses system button text");
+        require(usesRole(current, QPalette::Highlight, QRect(0, 0, current->width(), 4)),
+            "the selected frame mode draws a system highlight along its edge");
+        auto *pad = small_->findChild<FramingPad *>("controlPanPad");
+        pad->setEnabled(false);
+        require(usesRole(pad, QPalette::WindowText, pad->rect()), "the unavailable navigator uses system window text");
+        pad->setEnabled(true);
+        action(Id::ClearReferenceFrame)->trigger();
+        tabs()->setCurrentIndex(0);
+        theme->apply(previous);
     }
 
     void navigation()

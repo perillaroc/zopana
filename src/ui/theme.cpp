@@ -117,7 +117,6 @@ QWidget#controlWindow QToolButton::menu-button { width:14px; border:0; border-le
 QWidget#controlWindow QToolButton::menu-button:hover { background:palette(alternate-base); }
 QWidget#controlWindow QToolButton::menu-button:disabled { background:palette(window); }
 QLabel#controlPanPad { background:palette(button); border-radius:5px; }
-QWidget#controlWindow QToolButton[displayMode="true"]:checked { border-color:palette(highlight); }
 QWidget#controlWindow QToolButton#controlPinReferenceFrame:enabled { background:palette(midlight); }
 QWidget#controlWindow QToolButton#controlPinReferenceFrame:hover { border-color:palette(highlight); }
 QLabel#controlFrameHint { color:palette(placeholder-text); }
@@ -149,6 +148,17 @@ QIcon icon(const QString &name, const QPalette &palette, bool primary)
     QFile file(":/icons/lucide/" + name + ".svg");
     if (!file.open(QIODevice::ReadOnly)) return {};
     return QIcon(new SvgIcon(file.readAll(), palette, primary && !qApp->property("playerHighContrast").toBool()));
+}
+
+void drawSelectionBorder(QPainter &painter, const QWidget &widget)
+{
+    // The system palette path has no stylesheet to distinguish checked tools.
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(widget.palette().highlight(), 1.5));
+    painter.drawRoundedRect(QRectF(widget.rect()).adjusted(1, 1, -1, -1), 5, 5);
+    painter.restore();
 }
 
 Controller::Controller(QApplication &app, QObject *parent) : QObject(parent), app_(app)

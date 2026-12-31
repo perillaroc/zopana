@@ -6,6 +6,8 @@
 #include <QPalette>
 
 class QApplication;
+class QPainter;
+class QWidget;
 
 namespace Theme {
 // Keep colors in one place; QSS refers to palette roles rather than copies.
@@ -22,6 +24,7 @@ inline constexpr auto TimelineRemaining = "#696675";
 inline constexpr auto Selected = "#3c2e50";
 
 QIcon icon(const QString &name, const QPalette &palette, bool primary = false);
+void drawSelectionBorder(QPainter &painter, const QWidget &widget);
 
 class Controller final : public QObject, public QAbstractNativeEventFilter
 {

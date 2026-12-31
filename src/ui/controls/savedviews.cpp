@@ -1,5 +1,6 @@
 #include "savedviews.h"
 #include "framingpad.h"
+#include "ui/theme.h"
 
 #include <QAction>
 #include <QHBoxLayout>
@@ -81,18 +82,14 @@ protected:
         option.text.clear();
         painter.drawComplexControl(QStyle::CC_ToolButton, option);
         if (!projection_) return;
-        if (isChecked()) {
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(QPen(palette().highlight(), 1.5));
-            painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 5, 5);
-        }
+        if (isChecked()) Theme::drawSelectionBorder(painter, *this);
         if (!isEnabled()) painter.setOpacity(.6);
         const QRectF area(6, 6, 52, height() - 12);
         pad_.paintMap(painter, *projection_, area);
+        painter.setOpacity(1);
         const int line = fontMetrics().height();
         painter.setPen(palette().buttonText().color());
         painter.drawText(QRect(64, height() / 2 - line, width() - 66, line), Qt::AlignVCenter, location_);
-        painter.setPen(palette().placeholderText().color());
         painter.drawText(QRect(64, height() / 2, width() - 66, line), Qt::AlignVCenter, scale_);
     }
 
