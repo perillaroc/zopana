@@ -193,6 +193,7 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         require(visited.contains(controls.findChild<QToolButton *>(name)), "each card and its menu are reachable by Tab");
     for (const auto &command : inspection)
         require(visited.contains(controls.findChild<QToolButton *>(command.button)), "inspection is reachable by Tab");
+    const auto currentImage = pad->preview().cacheKey();
     press(inspection[1]);
     auto *divider = video.window()->findChild<QWidget *>("comparisonDivider");
     auto *notice = video.window()->findChild<QLabel *>("referenceFrameNotice");
@@ -201,7 +202,7 @@ void checkViews(QWidget &controls, VideoWidget &video, PlayerActions &actions, c
         && notice && notice->isVisible() && notice->text().contains(text("Left · Reference", "左侧 · 参考帧"))
         && notice->text().contains(text("Right · Current", "右侧 · 当前帧"))
         && notice->text().contains("00:00:01.000") && notice->text().contains("00:00:01.040")
-        && video.geometry().contains(notice->geometry()) && pad->preview().isNull(),
+        && video.geometry().contains(notice->geometry()) && !pad->preview().isNull() && pad->preview().cacheKey() == currentImage,
         "translated divider instructions and frame times fit over the video");
     grab(controls, "inspection");
     grab(*video.window(), "comparison");
@@ -340,7 +341,9 @@ void exercise(MainWindow &window, Player &player, const QDir &output, const QStr
     require(QTest::qWaitFor([&] { return player.state() == Player::State::Loaded &&
         toggle->text() == text("Pause", "暂停"); }), "playing action");
     player.setPaused(true);
-    require(QTest::qWaitFor([&] { return player.paused() && toggle->text() == text("Play", "播放"); }), "paused action");
+    require(QTest::qWaitFor([&] { return player.paused() && toggle->text() == text("Play", "播放")
+        && player.canSeek() && !player.seekInProgress() && ui.actions.get(Id::PinReferenceFrame)->isEnabled();
+    }), "paused playback is seekable and the first video frame is ready");
     player.seek(1);
     require(QTest::qWaitFor([&] {
         return !player.seekInProgress() && player.position() == 1 && ui.actions.get(Id::PinReferenceFrame)->isEnabled();

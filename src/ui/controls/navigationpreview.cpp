@@ -50,13 +50,17 @@ std::optional<NavigationPreview::Frame> NavigationPreview::currentFrame() const
     if (!observations_ || !player_.paused() || !player_.pauseTarget() || player_.seekInProgress()
         || player_.frameStepInProgress() || !player_.videoTransformReady() || video_.allocatedBufferSize().isEmpty()
         || video_.bufferRevision() == waitForNewBuffer_
-        || !video_.canCaptureTransform(player_.videoTransformVersion()) || captures_.shownReference())
+        || !video_.canCaptureTransform(player_.videoTransformVersion())
+        || captures_.display() == CaptureService::Display::Reference)
         return std::nullopt;
     // libmpv may redraw the same paused frame long after a seek or rotation.
     // Use the buffer revision as a readiness barrier, not as a content identity.
     const Frame key{player_.playbackIdentity(), player_.videoTransformVersion(), player_.position(), video_.allocatedBufferSize(),
                     player_.mediaProperty(QStringLiteral("sid")), player_.mediaProperty(QStringLiteral("sub-visibility")),
                     player_.mediaProperty(QStringLiteral("sub-scale")), player_.mediaProperty(QStringLiteral("sub-delay"))};
+    // The right-hand image in a comparison is the live frame. Only keep a
+    // completed, matching thumbnail. Never start or accept a read mid-split.
+    if (captures_.comparing() && (pad_.preview().isNull() || frame_ != key)) return std::nullopt;
     // A redraw notification can arrive between reading and publishing an
     // unchanged paused frame. It only postpones new reads, not a matching image.
     if (frame_ != key && video_.renderedBufferSize().isEmpty()) return std::nullopt;

@@ -643,14 +643,20 @@ struct Probe
         tabs->setCurrentIndex(1);
         auto *pad = control->findChild<FramingPad *>("controlPanPad");
         check(until([&] { return !pad->preview().isNull(); }), "paused navigator is ready before comparison");
+        NavigationProbe probe(*pad);
+        const auto mapKey = pad->preview().cacheKey();
+        const auto reads = probe.reads();
         QTest::mouseClick(button, Qt::LeftButton);
         const auto comparing = [&] {
             return captures->comparing() && toggle->isChecked() && !whole->isChecked()
                 && divider->isVisible() && notice->isVisible();
         };
-        check(comparing() && captures->comparisonColumn() == (width + 1) / 2 && pad->preview().isNull()
+        check(comparing() && captures->comparisonColumn() == (width + 1) / 2 && !pad->preview().isNull()
+            && pad->preview().cacheKey() == mapKey && probe.reads() == reads
             && notice->text().contains("00:00:01.000") && notice->text().contains("00:00:01.040")
-            && control->grab().save(evidence.filePath("controls.png")), "centered comparison identifies both frames and hides the map image");
+            && control->grab().save(evidence.filePath("controls.png")), "comparison keeps the validated current-frame thumbnail");
+        QTest::mouseClick(button, Qt::LeftButton);
+        check(comparing() && button->isChecked(), "choosing the active comparison leaves it open");
         activate(main);
         surface->dismissOsd();
         requests.clear();
@@ -679,14 +685,18 @@ struct Probe
         QTest::keyClick(divider, Qt::Key_Right);
         check(captures->comparisonColumn() == k && player.paused() && near(player.position(), 1.04)
             && video->framing() == start && requests.isEmpty(), "divider keys never seek or change the crop");
+        check(probe.reads() == reads && pad->preview().cacheKey() == mapKey && !probe.pending(),
+            "moving the divider keeps the same image without any new readback");
         QTest::keyClick(divider, Qt::Key_Escape);
         check(!captures->comparing() && captures->hasReference() && divider->isHidden() && image() == b,
               "second Escape returns to B and retains A");
         toggle->trigger();
         whole->trigger();
         check(!captures->comparing() && whole->isChecked() && image() == a, "whole reference and comparison are exclusive");
+        check(pad->preview().isNull(), "showing only the reference drops the live thumbnail");
         toggle->trigger();
         check(comparing() && capture(Id::CaptureSource) == source, "source screenshot still uses B");
+        check(pad->preview().isNull() && !probe.pending(), "entering comparison without a current image stays geometry-only");
         for (int endpoint : {0, width}) {
             captures->setComparisonColumn(endpoint);
             QTest::mouseClick(divider, Qt::LeftButton);
@@ -804,6 +814,9 @@ struct Probe
         QTest::mouseRelease(video, Qt::LeftButton, Qt::NoModifier, start);
         check(!captures->comparing() && !toggle->isEnabled() && captures->hasReference()
             && until([&] { return !player.paused() && player.position() > 1.12; }), "playing closes the divider but keeps A");
+        auto *hint = control->findChild<QLabel *>("controlFrameHint");
+        check(hint && !hint->isHidden() && hint->text() == QStringLiteral("暂停后可对比"),
+              "the retained pin explains why comparison is unavailable during playback");
         player.setPaused(true);
         enter();
         player.seek(1.04);
