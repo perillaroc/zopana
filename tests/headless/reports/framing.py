@@ -31,6 +31,24 @@ def recording(case='grid-hidden'):
 
 
 class FramingEvidence(unittest.TestCase):
+    def test_navigator_layout_comparison(self):
+        nav = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-navigation.py'))
+        record = nav['record_map']
+        old = dict(mapWidth=161, mapHeight=90.5625)
+        new = dict(mapWidth=104 * 16 / 9, mapHeight=104)
+        sizes = {}
+        record(sizes, old, 'baseline', False)
+        with self.assertRaises(ValueError):
+            record(sizes, new, 'candidate', False)
+        record(sizes, new, 'candidate', True)
+        self.assertEqual(sizes, dict(baseline=old, candidate=new))
+        for role, changed in (('baseline', new), ('candidate', old)):
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                record(sizes, changed, role, True)
+        for width in (0, -1, 180, float('nan'), float('inf')):
+            with self.subTest(width=width), self.assertRaises(ValueError):
+                record({'baseline': old}, dict(new, mapWidth=width), 'candidate', True)
+
     def test_navigator_path_and_cache(self):
         nav = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'gui/benchmarks/compare-navigation.py'))
         targets = [.5 + .4 * min(i, 80 - i) / 80 for i in range(1, 81)] + [.35, .65] * 6

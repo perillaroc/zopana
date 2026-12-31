@@ -285,6 +285,8 @@ python tests/gui/benchmarks/compare-steps.py $build $fixtures "$root/steps" --qt
 python tests/gui/run-background.py inspection -- -BuildDir $build -FixtureDir $fixtures -QtRoot $qt -Revision $rev -ReportDir "$root/inspection-trace"
 ```
 
+**小图布局不同的两版**　默认要求两版小图同尺寸。仅在比较导航布局改动时，给上方 `--revision $rev` 的导航命令加 `--compare-layouts`，旧版自比仍用原命令。`comparison.json` 的 `environment` 记录旧版小图尺寸，`candidateMap` 记录新版尺寸。两版仍须满足相同的宽高比、视频区物理尺寸、归一化目标和输入节奏。每版小图尺寸在各场景、各轮次都必须一致。旧版从平移切到导航，新版从播放切到画面，首次绘制计入各自的入口开销。
+
 导航和逐帧可加 `--summarize-only` 复核已有数据。逐帧每次进程验证 30 个位置和指令，`summary.json` 的 `pairs` 按六个固定起点比较按键至目标画面交换的耗时（ms），`265` 对应 8.833333 → 8.800000 秒。两对以上超过各自同版最大绝对差时，再用新目录运行三对。关键帧间隔的独立控制试验见[4K 逐帧定位](#4k-逐帧定位)。
 
 `inspection` 使用原生 DPR，暂停网格和暂停 4K 各启动三个独立进程。先固定 1 秒的 A 帧并前进一步到 B。每进程分别记录首次、重复和不导出三条轨迹，均含适窗、偏心和强制半尺寸纹理下的实际像素、重复调用及恢复。居中静置一秒，再以 16 ms 为目标间隔从 50% 移至 90% 并返回，共 80 步。两端往返另计。用 `python tests/gui/benchmarks/review-inspection.py "$root/inspection-trace"` 复核原始时间线和计数。

@@ -1,7 +1,7 @@
 """Pair navigator input and swap timings on independent Win32 desktops."""
 import argparse
 import json
-from math import ceil, isfinite
+from math import ceil, isclose, isfinite
 from pathlib import Path
 from statistics import median
 import subprocess
@@ -25,6 +25,19 @@ def check(condition, why):
 
 def read(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def record_map(sizes, trace, role, compare_layouts):
+    size = {name: trace[name] for name in ('mapWidth', 'mapHeight')}
+    check(all(type(v) in (float, int) and isfinite(v) and v > 0 for v in size.values()),
+          'invalid navigator dimensions')
+    # Input targets are normalized to the picture. Only a deliberate layout
+    # comparison may resize that picture between versions, never between runs.
+    key = role if compare_layouts else 'baseline'
+    check(sizes.setdefault(key, size) == size, 'inconsistent navigator dimensions')
+    baseline = sizes['baseline']
+    check(isclose(size['mapWidth'] / size['mapHeight'], baseline['mapWidth'] / baseline['mapHeight']),
+          'different navigator aspect ratio')
 
 
 def gaps(times):
@@ -147,6 +160,8 @@ def pair(rows):
 
 def compare(args):
     cross_build = args.baseline_build is not None
+    if args.compare_layouts and (not cross_build or args.self_compare):
+        raise ValueError('--compare-layouts requires two different image builds')
     if cross_build != bool(args.baseline_revision) or (cross_build and args.stress):
         raise ValueError('supply both baseline options for image comparisons without --stress')
     if cross_build and (args.self_compare != (args.baseline_build.resolve() == args.build.resolve()
@@ -156,6 +171,7 @@ def compare(args):
         args.output.mkdir(parents=True)
     media = {'stress': 'long-grid.mp4'} if args.stress else MEDIA
     inputs = Inputs()
+    sizes = {}
     hashes = {'zopana_navigation_trace.exe', 'zopana.exe', 'libmpv-2.dll', *media.values()}
     rows = {scenario: {role: [] for role in ROLES} for scenario in media}
     last = ''
@@ -185,16 +201,19 @@ def compare(args):
                 fields = ('gpu', 'screen', 'qt', 'mpv', 'hwdec', 'devicePixelRatio', 'windowDpi', 'refreshHz',
                           'viewportWidthPx', 'viewportHeightPx', 'decoderThreadSetting')
                 config = {k: data[k] for k in fields}
-                if not args.stress:
-                    config.update({k: data['trace'][k] for k in ('mapWidth', 'mapHeight')})
                 inputs.check(folder, hashes, role if cross_build else '', **config)
                 try:
+                    if not args.stress:
+                        record_map(sizes, data['trace'], role, args.compare_layouts)
                     rows[scenario][role].append(stress(data) if args.stress else timing(data))
                 except (ValueError, KeyError, IndexError, TypeError) as error:
                     raise ValueError(f'{path}: {error}') from error
     cases = rows if args.stress else {key: pair(value) for key, value in rows.items()}
-    report = dict(hashes=inputs.hashes, environment=inputs.config, revision=args.revision, cases=cases,
+    report = dict(hashes=inputs.hashes, environment={**inputs.config, **sizes.get('baseline', {})},
+                  revision=args.revision, cases=cases,
                   selfCompare=args.self_compare, stress=args.stress)
+    if args.compare_layouts:
+        report['candidateMap'] = sizes['candidate']
     if cross_build:
         report['imageBaseline'] = args.baseline_revision
         for group in cases.values():
@@ -217,6 +236,8 @@ if __name__ == '__main__':
     parser.add_argument('--revision', required=True)
     parser.add_argument('--baseline-build', type=Path, help='use image mode in both arms')
     parser.add_argument('--baseline-revision')
+    parser.add_argument('--compare-layouts', action='store_true',
+                        help='measure a resized navigator while keeping the video viewport and normalized inputs fixed')
     parser.add_argument('--qt', type=Path, required=True)
     parser.add_argument('--summarize-only', action='store_true')
     modes = parser.add_mutually_exclusive_group()
