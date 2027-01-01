@@ -39,6 +39,7 @@ void require(bool condition, const char *description)
 {
     if (!condition) throw std::runtime_error(description);
     std::printf("PASS %s\n", description);
+    std::fflush(stdout);
 }
 
 bool until(auto predicate, int timeout = 6000)
@@ -450,4 +451,6 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "FAIL %s\n", error.what());
         return 1;
     }
+    std::printf("COMPLETE %s %s\n", qPrintable(args[1]), qgetenv("ZOPANA_PROBE_RUN").constData());
+    return 0;
 }

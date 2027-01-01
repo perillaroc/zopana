@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../probe-report.ps1"
 $buildPath = (Resolve-Path -LiteralPath $BuildDir).Path
 $fixture = Join-Path (Resolve-Path -LiteralPath $FixtureDir).Path 'grid.mp4'
 $exe = (Resolve-Path -LiteralPath "$buildPath/zopana_playback_settings.exe").Path
@@ -19,24 +20,13 @@ New-Item -ItemType Directory -Path $runPath | Out-Null
 $media = Join-Path $runPath 'grid.mp4'
 Copy-Item -LiteralPath $fixture -Destination $media
 Get-FileHash -Algorithm SHA256 -LiteralPath $exe, "$buildPath/zopana.exe", "$buildPath/libmpv-2.dll", $media |
-    ConvertTo-Json | Set-Content -LiteralPath "$runPath/hashes.json" -Encoding utf8
+    ConvertTo-Json | Set-Content -LiteralPath "$runPath/build-hashes.json" -Encoding utf8
 Write-Output "Evidence: $runPath"
-
-function Invoke-Probe([string]$mode, [string]$profile) {
-    $log = Join-Path $runPath "$mode.log"
-    & $exe $mode $media $profile 2>&1 | Out-File -LiteralPath $log -Encoding utf8
-    if ($LASTEXITCODE) {
-        Get-Content -LiteralPath $log -Tail 30 -Encoding utf8
-        throw "Settings probe $mode failed ($LASTEXITCODE)"
-    }
-    $checks = @(Select-String -LiteralPath $log -Pattern '^PASS ').Count
-    Write-Output "PASS $mode ($checks checks)"
-}
 
 $validationLock = [Threading.Mutex]::new($false, 'Local\zopana-ui-validation')
 if (!$validationLock.WaitOne(0)) { $validationLock.Dispose(); throw 'Another UI validation run is active.' }
 try {
-    Invoke-Probe 'ui' $runPath
+    Invoke-CheckedProbe $exe @('ui', $media, $runPath) ui "$runPath/ui.log"
     $faultPath = Join-Path $runPath 'abrupt-exit'
     New-Item -ItemType Directory -Path $faultPath | Out-Null
     $ready = Join-Path $faultPath 'checkpoint-ready'
@@ -56,7 +46,7 @@ try {
     }
     @{ forcedTermination = $true; processId = $owned.Id; exitCode = $owned.ExitCode; elapsedSeconds = $timer.Elapsed.TotalSeconds } |
         ConvertTo-Json | Set-Content -LiteralPath "$faultPath/termination.json" -Encoding utf8
-    Invoke-Probe 'crash-read' $faultPath
+    Invoke-CheckedProbe $exe @('crash-read', $media, $faultPath) crash-read "$runPath/crash-read.log"
 } finally {
     $validationLock.ReleaseMutex()
     $validationLock.Dispose()
