@@ -6,6 +6,8 @@
 
 `gui.interface.main_window` 从空窗口打开第一条视频，检查正常起播没有额外的零秒定位。`gui.playlist.queue` 用 libmpv 的 `on_load` 钩子暂缓文件加载，检查同目录剧集入队后仍有计时和停止提示，取消后迟到的事件不会恢复播放。截图保存在 `reports/playlist.queue-*/dpi-*/slow-open.png`。
 
+文件打开到载入、报错或停止用时至少一秒时，标准错误流输出 \`slow open\`。\`before-submit\` 包含同名字幕查找、渲染器准备和前序命令等待，\`after-submit\` 从提交 \`loadfile\` 计到播放器切换状态。两者均以毫秒计。载入完成后到首帧显示、片头跳过或恢复进度的时间另计。
+
 [换片、卡顿和解码对照](gui/benchmarks/README.md)单独运行。先用 `headless.reports.playback` 检查记录和判定逻辑，再在独立桌面运行相应测量。保留普通软件解码回归及原有资源上限。单独运行的探针和注入复测不额外计入 CTest 通过数。
 
 [主窗口呈现对照](gui/presentation/README.md)另用独立目录比较 WGL 和 D3D11。两个构建均用软件解码，不改正常播放器的呈现方式。

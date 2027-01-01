@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QSize>
 #include <QString>
@@ -199,6 +200,8 @@ private:
     bool closing_ = false;
     bool rendererReady_ = false;
     std::optional<double> savedVideoTimingOffset_;
+    QElapsedTimer openTime_;
+    qint64 openSubmittedMs_ = -1;
     bool loadPending_ = false;
     bool stopPending_ = false;
     bool resetLoopsPending_ = false;

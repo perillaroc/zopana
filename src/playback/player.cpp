@@ -201,6 +201,8 @@ void Player::openFile(const QString &path, quint64 itemId, const QStringList &su
 {
     if (closing_ || !handle_ || path.isEmpty())
         return;
+    openTime_.start();
+    openSubmittedMs_ = -1;
     recovering_ = lastLoadWasRecovery_ = false;
     resumeAllowed_=!skipResumeNext_; skipResumeNext_=false; trackPreferencesPending_=true; automaticOpen_=automatic;
     initialSubtitles_.clear();
@@ -289,6 +291,7 @@ void Player::submitPendingLoad()
         changeState(State::Error, tr("Could not submit the open request"));
         return;
     }
+    if (openTime_.isValid()) openSubmittedMs_ = openTime_.elapsed();
     std::fprintf(stderr, "loadfile submitted: %s (%s)\n", path.constData(), options.constData());
 }
 
@@ -559,6 +562,16 @@ bool Player::submitControl(Command command, const char **args, const QString &su
 
 void Player::changeState(State state, const QString &error)
 {
+    if (state != State::Loading && openTime_.isValid()) {
+        const auto elapsed = openTime_.elapsed();
+        openTime_.invalidate();
+        if (elapsed >= 1000) {
+            const auto before = openSubmittedMs_ < 0 ? elapsed : openSubmittedMs_;
+            const auto outcome = state == State::Loaded ? "loaded" : state == State::Error ? "error" : "stopped";
+            std::fprintf(stderr, "slow open (%s): total=%lld ms before-submit=%lld ms after-submit=%lld ms\n",
+                         outcome, elapsed, before, elapsed - before);
+        }
+    }
     if (state == State::Error) recovering_ = false;
     state_ = state;
     if (state != State::Loaded) {
