@@ -108,6 +108,8 @@ bool Player::initialize()
     }
     const char *options[][2] = {
         {"vo", "libmpv"}, {"hwdec", "no"}, {"osc", "no"},
+        // Local files only. PlaybackSession owns resume and intro decisions.
+        {"ytdl", "no"}, {"load-auto-profiles", "no"}, {"resume-playback", "no"},
         {"input-default-bindings", "no"}, {"idle", "yes"}, {"sub-auto", "no"},
         {"keepaspect", "yes"}, {"video-unscaled", "no"}, {"panscan", "0"},
         {"video-align-x", "0"}, {"video-align-y", "0"},
@@ -277,8 +279,10 @@ void Player::submitPendingLoad()
         return;
     loadPending_ = false;
     const QByteArray path = path_.toUtf8();
-    QByteArray options = QByteArray("pause=") + ((recovering_ || startHeld_ || pauseTarget_) ? "yes" : "no")
-                       + ",start=" + QByteArray::number(position_, 'f', 3);
+    QByteArray options = (recovering_ || startHeld_ || pauseTarget_) ? "pause=yes" : "pause=no";
+    // Even start=0 forces a seek and can make Matroska read cues at EOF
+    // before decoding its first frame. Only a renderer reload needs an offset.
+    if (position_ > 0) options += ",start=" + QByteArray::number(position_, 'f', 3);
     if (limitReplayThreads_) options += ",vd-lavc-threads=8";
     const char *args[] = {"loadfile", path.constData(), "replace", "-1", options.constData(), nullptr};
     if (!submitControl(Command::Load, args)) {

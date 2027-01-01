@@ -333,6 +333,14 @@ public:
         openFixture("grid.mp4", emptyOpen);
         check("opening media dismisses the empty view", !emptyOpen->isVisible());
         checkVideoContextMenu();
+        bool opened = false, sought = false;
+        for (;;) {
+            const auto event = mpv_wait_event(observer, 0)->event_id;
+            if (event == MPV_EVENT_NONE) break;
+            if (event == MPV_EVENT_FILE_LOADED) opened = true;
+            if (event == MPV_EVENT_SEEK) sought = true;
+        }
+        check("first open starts playing without a synthetic seek to zero", opened && !sought);
         QTest::keyClick(video, Qt::Key_Space);
         require("Space pauses", until([this] { return paused(); }));
         layoutMatrix("paused");
