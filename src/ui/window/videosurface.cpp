@@ -94,6 +94,13 @@ VideoSurface::VideoSurface(VideoWidget *video, QWidget *parent) : QWidget(parent
     osd_->setAccessibleName(tr("Playback notification"));
     osdTimer_.setSingleShot(true);
     connect(&osdTimer_, &QTimer::timeout, this, [this] {
+        // A temporary notification (e.g. adding related episodes) may have
+        // replaced the opening notice while libmpv was still loading.
+        if (!openingNotice_.isEmpty()) {
+            showOsd("loading", tr("%1\n%2 s elapsed · Select Stop to cancel")
+                .arg(openingNotice_, QString::number(openingTime_.elapsed() / 1000)), 1000);
+            return;
+        }
         // During a pan, hiding the notice between moves can take an extra
         // swap. Share the next view update, with a fallback if motion stops.
         if (!zoomHidePending_ && video_->panningPicture() && osd_->property("kind") == "zoom") {
@@ -205,6 +212,18 @@ void VideoSurface::setFullscreen(bool fullscreen, int topInset)
     }
     arrange();
 }
+
+void VideoSurface::setOpeningNotice(const QString &notice)
+{
+    openingNotice_ = notice;
+    if (notice.isEmpty()) {
+        dismissOsd("loading");
+        return;
+    }
+    openingTime_.start();
+    showOsd("loading", notice, 3000);
+}
+
 void VideoSurface::showOsd(const QString &kind, const QString &text, int milliseconds)
 {
     if (kind == "zoom" && osd_->isVisible() && osd_->property("kind") == "reference") return;

@@ -635,15 +635,13 @@ void MainWindow::updateMedia(Player::State state, const QString &path, const QSt
     updateTimeline();
     surface_->setEmptyState(state == Player::State::Idle && file.isEmpty());
     updatePresentation();
+    surface_->setOpeningNotice(state == Player::State::Loading ? tr("Opening… %1").arg(file) : QString{});
     switch (state) {
     case Player::State::Idle:
         if (!file.isEmpty()) surface_->showOsd("playback", tr("Stopped"));
         break;
     case Player::State::Loading:
-        surface_->showOsd("loading", tr("Opening… %1").arg(file), 3000);
-        break;
     case Player::State::Loaded:
-        surface_->dismissOsd("loading");
         break;
     case Player::State::Ended:
         surface_->showOsd("playback", tr("Finished"));

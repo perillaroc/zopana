@@ -1,7 +1,8 @@
 #pragma once
 
-#include <QWidget>
+#include <QElapsedTimer>
 #include <QTimer>
+#include <QWidget>
 
 class QAction;
 class QImage;
@@ -28,6 +29,7 @@ public:
     void hideResumePrompt();
     bool resumePromptVisible() const { return resumePrompt_->isVisible(); }
     bool resumePromptOpen() const { return !resumePrompt_->isHidden(); }
+    void setOpeningNotice(const QString &notice);
     void showOsd(const QString &kind, const QString &text, int milliseconds = 1200);
     void showOpacityOsd(int percent, bool dragging = false);
     void showToggleOsd(const QString &label, bool enabled);
@@ -58,6 +60,8 @@ private:
     QLabel *resumeText_;
     QPushButton *resumeButton_;
     QTimer osdTimer_;
+    QString openingNotice_;
+    QElapsedTimer openingTime_;
     bool zoomHidePending_ = false;
     bool fullscreen_ = false;
     bool empty_ = false;

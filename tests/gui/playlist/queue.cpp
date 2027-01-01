@@ -19,10 +19,12 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QInputMethodEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
@@ -44,6 +46,8 @@
 #include <qt_windows.h>
 #include <cmath>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -213,6 +217,36 @@ public:
         check("playlist folder drop inserts at the marker and preserves playback", model.item(model.idAt(0))->path == nestedVideo
             && model.currentId() == initial.first() && paused() && starts.isEmpty());
     }
+    void slowOpen(const QString &path)
+    {
+        // Hold the real load while sibling discovery posts a temporary queue notice.
+        std::unique_ptr<mpv_handle, decltype(&mpv_destroy)> gate(mpv_create_client(player.handle(), "slow-open"), mpv_destroy);
+        require("install slow open hook", gate && mpv_hook_add(gate.get(), 1, "on_load", 0) >= 0);
+        window.ingestPaths({path}, true);
+        std::optional<uint64_t> hook;
+        require("engine reaches the open hook", until([&] {
+            if (hook) return true;
+            const auto *event = mpv_wait_event(gate.get(), 0);
+            if (event->event_id != MPV_EVENT_HOOK) return false;
+            hook = static_cast<mpv_event_hook *>(event->data)->id;
+            return true;
+        }));
+        auto *notice = window.findChild<QLabel *>("playerOsd");
+        auto *stop = action("play.stop");
+        const auto opening = [&] { return notice && notice->isVisible() && notice->property("kind") == "loading"; };
+        require("slow open remains visible after sibling discovery and explains Stop", until([&] {
+            return state == Player::State::Loading && queue->model().rowCount() == 3 && opening() && stop && stop->isEnabled()
+                && notice->text().contains(QFileInfo(path).fileName()) && notice->text().contains(stop->text());
+        }, 6500));
+        const QString first = notice->text();
+        check("elapsed time updates while opening", until([&] { return opening() && notice->text() != first; }, 2500));
+        shot("slow-open");
+        stop->trigger();
+        require("Stop cancels the pending open", state == Player::State::Idle && !opening());
+        require("release slow open hook", mpv_hook_continue(gate.get(), *hook) >= 0);
+        gate.reset();
+        check("the cancelled notice stays gone", !until(opening, 1500) && state == Player::State::Idle);
+    }
     void relatedVideos()
     {
         QTemporaryDir series;
@@ -240,6 +274,7 @@ public:
             QCoreApplication::processEvents();
         };
         const QStringList alpha{second, third, tenth};
+        slowOpen(third);
         QSignalSpy starts(&player, &Player::fileOpening);
         QSignalSpy captions(&player, &Player::subtitleLoaded);
         require("similar names is the default mode", window.relatedVideoMode() == RelatedVideoMode::SimilarNames);

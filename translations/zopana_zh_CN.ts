@@ -2528,6 +2528,12 @@ File not found</source>
 <context>
     <name>VideoSurface</name>
     <message>
+        <source>%1
+%2 s elapsed · Select Stop to cancel</source>
+        <translation>%1
+已等待 %2 秒 · 点击「停止」可取消</translation>
+    </message>
+    <message>
         <source>Playback notification</source>
         <translation>播放操作提示</translation>
     </message>
